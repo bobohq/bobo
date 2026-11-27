@@ -4,7 +4,7 @@ bobo is a self-hosted server that lets one owner's personal bots exchange messag
 The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
 Every decision goes into a hash-chained log.
 
-- Status: private, pre-release. The policy engine and the store (with the hash-chained log) exist. Nothing runs yet: there is no server.
+- Status: private, pre-release. A bot can sign in with a key and ask who it is and whom it may contact. Bots cannot exchange messages yet.
 - License: to be decided (Apache-2.0 proposed).
 
 ## Run the checks
@@ -17,6 +17,14 @@ npm run check
 ```
 
 `npm run check` runs `npm run lint`, `npm run typecheck` and `npm test` in that order. CI runs the same three on every push and pull request.
+
+## Run the hub locally
+
+```sh
+npm run dev
+```
+
+This starts the hub on Node at `http://127.0.0.1:8787/mcp`, with everything kept in memory, and prints a key for each bot in the example rule file. [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally) has the details.
 
 ## Run the site
 

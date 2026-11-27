@@ -1,6 +1,6 @@
 # Security
 
-Status: skeleton. bobo is private and pre-release. No feature is implemented yet, so nothing below is a claim about shipped behavior.
+Status: early. bobo is private and pre-release. The first section lists what is built and tested; the requirements after it are goals, not claims about shipped behavior.
 
 ## Reporting a vulnerability
 
@@ -9,6 +9,17 @@ To be filled in before the repository is public.
 ## Supported versions
 
 None. There is no release yet.
+
+## What is built and tested so far
+
+- A bot's identity comes from its key only. The key is read from the `Authorization` header and from nowhere else (`test/hub-identity.test.ts`).
+- Stored keys are hashed with SHA-256. A key is 32 random bytes, so a fast hash is enough: there is nothing to guess. Hashes are compared in constant time.
+- A request without a registered key never reaches the MCP server.
+- A request from a web page (one that carries an `Origin` header) is refused unless its origin is listed.
+- The policy engine decides allow, ask or block, and blocks on an invalid rule file or any error (`test/policy-evaluate.test.ts`). The hub does not call it for messages yet.
+- The log is a hash chain, and `verifyLog()` detects a changed, removed, added or reordered entry (`test/store-log.test.ts`). It detects a cut tail only when given the expected last hash.
+
+Not built yet: OAuth, rate limits, approvals, doorbells, the dashboard and the attack suite.
 
 ## Requirements the code must meet
 

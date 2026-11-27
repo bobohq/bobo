@@ -21,6 +21,7 @@ npm run check
 ## Where things are
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the four modules and the message pipeline.
+- [docs/policy/rule-file.md](docs/policy/rule-file.md): the rule file, field by field.
 - [SECURITY.md](SECURITY.md): security requirements and reporting.
 - [CONTRIBUTING.md](CONTRIBUTING.md): repository standards.
 - [CLAUDE.md](CLAUDE.md): notes for coding agents.

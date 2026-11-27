@@ -71,6 +71,8 @@ What CI runs today: lint, typecheck, unit tests and the site build. The other ch
 - Tests live in `test/`, not next to the code.
 - `src/policy` imports only from inside `src/policy`. Lint enforces it.
 - `src/` uses web-standard APIs only, so it runs on Cloudflare Workers and on Node. Node built-ins are allowed only in `node/`, which has its own `tsconfig.json`.
+- What a store promises is tested once, in `test/helpers/store-contract.ts`, and every adapter runs that suite. A new promise goes there. An adapter's own test file holds only what that adapter alone can get wrong.
+- The SQLite store is tested against real SQLite through Node's built-in `node:sqlite` (`test/helpers/sqlite.js`). That helper is JavaScript with a `.d.ts` beside it, because tests are typechecked without Node's types.
 - Hub tests drive the hub the way a bot does, through the MCP SDK's client (`test/helpers/hub.ts`). A stand-in policy may be injected in tests only, to show what the hub does with each kind of decision; tests named "the real policy" run the real one.
 - Never weaken a security test to pass a build.
 - `test/policy-examples.test.ts` holds the expected policy decisions. They are the contract of the policy engine. Never change an expected outcome to make a test pass.

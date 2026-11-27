@@ -1,5 +1,5 @@
-// The one storage interface. Every adapter (in-memory today; Durable Object
-// SQLite and Node SQLite later) implements exactly this, and the hub talks to
+// The one storage interface. Every adapter (in memory, SQLite in a Durable
+// Object, and Node SQLite later) implements exactly this, and the hub talks to
 // nothing else. All methods are async so that an adapter may sit behind a
 // network hop.
 

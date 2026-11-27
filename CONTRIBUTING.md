@@ -21,7 +21,7 @@ npm run dev
 
 This runs `node/serve.ts` on Node, with no build step. It:
 
-- reads the rule file at `node/rules.example.json`, or at the path in `HUB_RULES`. The file must be JSON for now, because the YAML loader is not written; JSON is also valid YAML.
+- reads the rule file at `node/rules.example.yaml`, or at the path in `HUB_RULES`. The file is YAML; a JSON file works too, because JSON is YAML and the same loader reads it. If the file has a problem, the hub does not start, and it prints the problem with its line and column.
 - registers every bot in the file's `bots` section and prints a new key for each. Keys are not stored and change on every start.
 - keeps everything in memory. A restart loses all of it.
 - listens on `http://127.0.0.1:8787/mcp`, on this machine only. Set `PORT` to change the port.
@@ -73,5 +73,7 @@ What CI runs today: lint, typecheck, unit tests and the site build. The other ch
 - `src/` uses web-standard APIs only, so it runs on Cloudflare Workers and on Node. Node built-ins are allowed only in `node/`, which has its own `tsconfig.json`.
 - Hub tests drive the hub the way a bot does, through the MCP SDK's client (`test/helpers/hub.ts`). A stand-in policy may be injected in tests only, to show what the hub does with each kind of decision; tests named "the real policy" run the real one.
 - Never weaken a security test to pass a build.
+- A rule file is read only by `parseRuleFile()` in `src/hub/rules.ts`, which takes text, so it runs on Workers too. Do not parse one any other way: what it refuses is listed in [docs/policy/rule-file.md](docs/policy/rule-file.md#how-the-file-is-read) and tested in `test/hub-rules.test.ts`.
+- `test/node-example-rules.test.js` loads `node/rules.example.yaml` and the example in `docs/policy/rule-file.md` from the files themselves. Change an example and the loader together.
 - `test/policy-examples.test.ts` holds the expected policy decisions. They are the contract of the policy engine. Never change an expected outcome to make a test pass.
 - The product name is "bobo", in lowercase. Display strings read `PRODUCT_NAME` from `src/hub/brand.ts`.

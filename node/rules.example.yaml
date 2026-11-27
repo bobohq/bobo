@@ -1,0 +1,16 @@
+# The rule file that `npm run dev` starts with.
+# Every field is explained in docs/policy/rule-file.md.
+
+bots:
+  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+  finance:  { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+
+rules:
+  - from: calendar
+    to: finance
+    topics: [budget-check]
+    answer: yes-no        # finance may only answer yes or no
+    decision: allow
+
+never_leaves:
+  finance: [card_number, bank_account]

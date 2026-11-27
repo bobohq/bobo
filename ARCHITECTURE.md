@@ -30,7 +30,7 @@ Every message, reply and note passes the same six steps, in this order:
 
 An error during evaluation blocks the message.
 
-None of this is implemented yet. The details of each step are fixed when the rule-file schema is written.
+None of this is implemented yet. What the find-rule, path-check and content-check steps decide is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md).
 
 ## One model, two views
 

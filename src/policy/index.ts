@@ -4,3 +4,18 @@
 
 /** Version of the rule model. Bump when the rule-file schema changes. */
 export const POLICY_VERSION = 1;
+
+export { evaluate } from './evaluate';
+export type {
+  BotId,
+  Decision,
+  DetectorName,
+  Evaluation,
+  NeverLeaves,
+  Outcome,
+  Reason,
+  ReplyShape,
+  RiskFacts,
+  Rule,
+  RuleFile,
+} from './schema';

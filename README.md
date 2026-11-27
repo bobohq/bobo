@@ -4,7 +4,7 @@ bobo is a self-hosted server that lets one owner's personal bots exchange messag
 The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
 Every decision goes into a hash-chained log.
 
-- Status: private, pre-release. Only the repository scaffold exists; no feature is implemented yet.
+- Status: private, pre-release. The policy engine and the store (with the hash-chained log) exist. Nothing runs yet: there is no server.
 - License: to be decided (Apache-2.0 proposed).
 
 ## Run the checks

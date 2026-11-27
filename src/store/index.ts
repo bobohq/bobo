@@ -1,4 +1,18 @@
-// store: persistence behind one interface, with two adapters planned
-// (Durable Object SQLite and Node SQLite). Nothing is implemented yet.
+// store: persistence behind one interface (types.ts). The in-memory adapter
+// exists; the Durable Object SQLite and Node SQLite adapters come later,
+// behind the same interface.
 
-export {};
+export { canonicalJson, GENESIS_HASH, nextEntry, sha256Hex, verifyLog } from './log';
+export type { LogCheck } from './log';
+export { MemoryStore } from './memory';
+export type {
+  BotRecord,
+  DecisionEvent,
+  InboxPage,
+  LogEntry,
+  LogEvent,
+  LogReason,
+  SaveResult,
+  Store,
+  StoredMessage,
+} from './types';

@@ -1,0 +1,78 @@
+/*
+ * The design system: colours, type, line styles, signals and stamps.
+ * Every page and screen builds from these. Do not add a colour, a typeface or
+ * a component anywhere else.
+ *
+ * Meaning is never carried by colour alone:
+ *   allow  solid line    check icon     stamp "Passed"
+ *   ask    dashed line   question icon  stamp "Held"
+ *   block  barred line   cross icon     stamp "Refused"
+ */
+
+/* Colours and type. Left-aligned copy over one loud signalling panel; the rest is quiet paper. */
+:root{
+  --paper:#EEF2EF;
+  --surface:#FBFCFB;
+  --ink:#0C2620;
+  --muted:#51665F;
+  --rule:#CBD6D0;
+  --panel:#0E3B31;
+  --plate:#165044;
+  --housing:#082A22;
+  --panel-ink:#EAF3EE;
+  --panel-muted:#A9C4B9;
+  --track:#C7D9D1;
+  --card-ink:#0C2620;
+  --go:#46E08A;
+  --ask:#FFC94A;
+  --stop:#FF7468;
+  --go-ink:#0B7A43;
+  --ask-ink:#8A5A00;
+  --stop-ink:#B93127;
+  --font-display:"Overpass Variable","Overpass","Helvetica Neue",Arial,sans-serif;
+  --font-body:"Overpass Variable","Overpass","Helvetica Neue",Arial,sans-serif;
+  --wrap:1120px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0A1E19; --surface:#11302A; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#234840;
+    --panel:#113A30; --plate:#1A5245; --housing:#06221C;
+    --go-ink:#46E08A; --ask-ink:#FFC94A; --stop-ink:#FF7468;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0A1E19; --surface:#11302A; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#234840;
+  --panel:#113A30; --plate:#1A5245; --housing:#06221C;
+  --go-ink:#46E08A; --ask-ink:#FFC94A; --stop-ink:#FF7468;
+  color-scheme:dark;
+}
+
+/* Line styles. A line is a rule: solid allows, dashed asks, barred blocks. */
+.trk{stroke:var(--track);stroke-width:3;stroke-linecap:round;fill:none;transition:opacity .25s}
+.trk[data-state="ask"]{stroke-dasharray:9 9}
+.trk[data-state="block"]{opacity:.32}
+.bar{stroke:var(--stop);stroke-width:5;stroke-linecap:round;opacity:0;transition:opacity .2s}
+.bar[data-state="block"]{opacity:1}
+/* A line bobo does not control: a stranger's own channel into a bot. */
+.trk-out{stroke:var(--panel-muted);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:1 8;fill:none}
+
+/* Signals. One sits on each line and shows its rule with a colour and an icon. */
+.signal{position:absolute;z-index:4;width:44px;height:44px;transform:translate(-50%,-50%);border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.signal i{width:32px;height:32px;border-radius:50%;background:var(--housing);border:2px solid var(--sig);box-shadow:0 0 0 4px color-mix(in srgb,var(--sig) 20%,transparent);color:var(--sig);display:grid;place-items:center;transition:transform .15s,border-color .2s,box-shadow .2s}
+.signal:hover i{transform:scale(1.1)}
+.signal svg{width:16px;height:16px;display:none}
+.signal[data-state="allow"]{--sig:var(--go)}
+.signal[data-state="ask"]{--sig:var(--ask)}
+.signal[data-state="block"]{--sig:var(--stop)}
+.signal[data-state="allow"] .i-allow,.signal[data-state="ask"] .i-ask,.signal[data-state="block"] .i-block{display:block}
+.signal.flash i{animation:flash .6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 4px color-mix(in srgb,var(--sig) 70%,transparent)}100%{box-shadow:0 0 0 20px color-mix(in srgb,var(--sig) 0%,transparent)}}
+
+/* Stamps. Every decision in a log is stamped Passed, Held or Refused. */
+.stamp{justify-self:start;display:inline-block;padding:3px 8px 0;border:2px solid currentColor;border-radius:5px;font-weight:800;font-size:13px;line-height:1.3;transform:rotate(-3deg)}
+.s-passed{color:var(--go)}
+.s-held{color:var(--ask)}
+.s-refused{color:var(--stop)}
+@keyframes thump{from{transform:rotate(-3deg) scale(1.7);opacity:0}to{transform:rotate(-3deg) scale(1);opacity:1}}

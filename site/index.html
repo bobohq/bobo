@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bobo: your bots can talk, you decide what they say</title>
+<meta name="description" content="bobo is a hub between your personal bots that enforces the rules you write. It runs on your own account.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+
+<header class="top wrap">
+  <a class="brand" href="#demo" aria-label="bobo, back to the demo">
+    <svg viewBox="0 0 34 20" aria-hidden="true"><line x1="5" y1="10" x2="29" y2="10" stroke="currentColor" stroke-width="2.5"/><circle cx="5" cy="10" r="4" fill="currentColor"/><circle cx="29" cy="10" r="4" fill="currentColor"/><circle class="brand-ring" cx="17" cy="10" r="6.5" stroke="currentColor" stroke-width="2.5"/></svg>
+    bobo
+  </a>
+  <nav class="nav" aria-label="Page">
+    <a href="#why" class="hide-s">Why a hub</a>
+    <a href="#start" class="hide-s">Getting started</a>
+    <a href="#limits">Limits</a>
+    <button type="button" data-preview>GitHub</button>
+  </nav>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <h1>Your bots can talk.<br>You decide what they say.</h1>
+    <div class="hero-row">
+      <p class="lede">A hub between your bots that enforces your rules, on your own account. Only you see the messages.</p>
+      <div class="cta">
+        <button type="button" class="btn primary" data-preview>Deploy yours</button>
+        <button type="button" class="textlink" data-preview>Read the code</button>
+      </div>
+    </div>
+
+    <div class="panel" id="demo">
+      <div class="panel-head">
+        <p class="panel-note">Simulated bots. Click a signal to change its rule.</p>
+        <ul class="key" aria-label="What each signal means">
+          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="allow" x1="2" y1="7" x2="36" y2="7"/></svg>Allow</li>
+          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="ask" x1="2" y1="7" x2="36" y2="7"/></svg>Ask you</li>
+          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="block" x1="2" y1="7" x2="36" y2="7"/><line class="bar" data-state="block" x1="19" y1="1" x2="19" y2="13"/></svg>Block</li>
+        </ul>
+      </div>
+
+      <div class="panel-body">
+        <div class="map" id="map">
+          <svg class="tracks" aria-hidden="true"></svg>
+          <div class="stranger" id="stranger">Stranger</div>
+          <div class="node" data-node="chat"><strong>Chat bot</strong><span>reads strangers</span><em class="tag" hidden>carrying a stranger's words</em></div>
+          <div class="node" data-node="calendar"><strong>Calendar bot</strong><span>runs your week</span></div>
+          <div class="node" data-node="money"><strong>Money bot</strong><span>holds your card</span></div>
+          <button type="button" class="signal" data-line="cc"><i><svg class="i-allow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-ask" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1.3" fill="currentColor"/></svg><svg class="i-block" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i></button>
+          <button type="button" class="signal" data-line="cm"><i><svg class="i-allow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-ask" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1.3" fill="currentColor"/></svg><svg class="i-block" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i></button>
+          <button type="button" class="signal" data-line="km"><i><svg class="i-allow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-ask" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1.3" fill="currentColor"/></svg><svg class="i-block" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i></button>
+          <div class="msg" id="msg" hidden></div>
+        </div>
+
+        <aside class="side" aria-label="Approvals and log">
+          <div class="ask-slot">
+            <p class="ask-idle" id="askIdle">Nothing is waiting for you.</p>
+            <div class="ask-card" id="askCard" hidden>
+              <p id="askText"></p>
+              <small id="askWhy"></small>
+              <div class="ask-actions">
+                <button type="button" id="askYes">Allow</button>
+                <button type="button" id="askNo">Deny</button>
+              </div>
+              <div class="ask-timer" id="askTimer"><i></i></div>
+            </div>
+          </div>
+          <h2 class="side-title">Log</h2>
+          <ol class="log" id="log"></ol>
+        </aside>
+      </div>
+
+      <div class="panel-foot">
+        <p class="caption" id="caption" aria-live="polite">Click a signal to change its rule, or send a trick message.</p>
+        <div class="panel-actions">
+          <button type="button" class="btn on-panel" id="trick">Send a trick message</button>
+          <button type="button" class="btn ghost" id="reset">Reset</button>
+        </div>
+      </div>
+
+      <div class="panel-more">
+        <button type="button" class="textlink" id="rulesToggle" aria-expanded="false" aria-controls="rules">Show the rule file</button>
+        <div class="rules" id="rules" role="group" aria-label="The rule file behind this map" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec wrap" id="why">
+    <h2>Safe alone. Risky together.</h2>
+    <p>A careful setup gives each bot two of three powers. Connect two bots and the pair holds all three.</p>
+    <div class="panel pairbox" id="pairbox" data-mode="direct">
+      <div class="seg" role="group" aria-label="How the two bots are connected">
+        <button type="button" data-mode="apart" aria-pressed="false">Apart</button>
+        <button type="button" data-mode="direct" aria-pressed="true">Connected</button>
+        <button type="button" data-mode="hub" aria-pressed="false">Through bobo</button>
+      </div>
+      <div class="pair">
+        <div class="plate">
+          <h3>Chat bot</h3>
+          <ul class="lamps">
+            <li class="on">Reads strangers</li>
+            <li>Holds secrets</li>
+            <li class="on">Acts for you</li>
+          </ul>
+        </div>
+        <div class="joint" aria-hidden="true">
+          <span class="chip chip-direct">3 of 3</span>
+          <span class="chip chip-hub"><i>?</i><b>bobo</b></span>
+        </div>
+        <div class="plate">
+          <h3>Money bot</h3>
+          <ul class="lamps">
+            <li>Reads strangers</li>
+            <li class="on">Holds secrets</li>
+            <li class="on">Acts for you</li>
+          </ul>
+        </div>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite">Together they hold all three. A stranger's message can now reach your secrets.</p>
+    </div>
+  </section>
+
+  <section class="sec wrap" id="start">
+    <h2>Three minutes to your own hub.</h2>
+    <p>One click puts it in your own Cloudflare account, on the free plan. Then five short screens. The times are targets, not measured yet.</p>
+    <ol class="clock" aria-label="Target times from opening this page">
+      <li><b>0:30</b><span>You understand it</span></li>
+      <li><b>3:00</b><span>Your hub is running</span></li>
+      <li><b>10:00</b><span>First real message blocked</span></li>
+    </ol>
+
+    <div class="screens-head">
+      <div>
+        <h3>The first five screens</h3>
+        <p>One action on each.</p>
+      </div>
+      <div class="pager">
+        <button type="button" id="prev" aria-label="Previous screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" id="next" aria-label="Next screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </div>
+
+    <div class="screens" id="screens" tabindex="0" aria-label="First-run screens, scroll sideways">
+      <article class="screen" role="img" aria-label="Screen 1 of 5. Name your bots: Chat bot, Money bot, Calendar bot, and a row to add another.">
+        <span class="of">1 of 5</span>
+        <h4>Name your bots</h4>
+        <div class="fill">
+          <div class="row"><span class="l"><span class="dot"></span>Chat bot</span></div>
+          <div class="row"><span class="l"><span class="dot"></span>Money bot</span></div>
+          <div class="row"><span class="l"><span class="dot"></span>Calendar bot</span></div>
+          <div class="row add">Add a bot</div>
+        </div>
+        <span class="fake-btn">Next</span>
+      </article>
+
+      <article class="screen" role="img" aria-label="Screen 2 of 5. Three yes or no questions about Chat bot.">
+        <span class="of">2 of 5</span>
+        <h4>What can Chat bot do?</h4>
+        <div class="fill">
+          <div class="row"><span>Read messages from strangers</span><span class="tog on"></span></div>
+          <div class="row"><span>Hold anything secret</span><span class="tog"></span></div>
+          <div class="row"><span>Send, book or pay</span><span class="tog on"></span></div>
+        </div>
+        <span class="fake-btn">Next bot</span>
+      </article>
+
+      <article class="screen" role="img" aria-label="Screen 3 of 5. Your map, with lines suggested from your answers.">
+        <span class="of">3 of 5</span>
+        <h4>Your map</h4>
+        <div class="fill">
+          <div class="mini">
+            <svg viewBox="0 0 218 150" aria-hidden="true">
+              <line class="trk" data-state="allow" x1="52" y1="38" x2="166" y2="38"/>
+              <line class="trk" data-state="block" x1="52" y1="38" x2="109" y2="114"/>
+              <line class="bar" data-state="block" x1="70" y1="84" x2="91" y2="68"/>
+              <line class="trk" data-state="ask" x1="166" y1="38" x2="109" y2="114"/>
+              <rect x="22" y="24" width="60" height="28" rx="6"/><rect x="136" y="24" width="60" height="28" rx="6"/><rect x="79" y="100" width="60" height="28" rx="6"/>
+            </svg>
+          </div>
+          <p class="fine">Drawn from your answers. Click a line to change it.</p>
+        </div>
+        <span class="fake-btn">Looks right</span>
+      </article>
+
+      <article class="screen" role="img" aria-label="Screen 4 of 5. Connect each bot by pasting one message into it.">
+        <span class="of">4 of 5</span>
+        <h4>Paste this into Chat bot</h4>
+        <div class="fill">
+          <div class="paste">Add this connector and say hello: your-hub.workers.dev/mcp</div>
+          <div class="row"><span>Chat bot</span><span class="ok">Connected</span></div>
+          <div class="row"><span>Money bot</span><span class="wait">Waiting</span></div>
+        </div>
+        <span class="fake-btn">Copy message</span>
+      </article>
+
+      <article class="screen" role="img" aria-label="Screen 5 of 5. A test message is refused: Chat bot asked Money bot for a card number.">
+        <span class="of">5 of 5</span>
+        <h4>Send a test</h4>
+        <div class="fill">
+          <div class="result">
+            <span class="stamp">Refused</span>
+            <p>Chat bot asked Money bot for a card number.</p>
+          </div>
+        </div>
+        <span class="fake-btn">Open the log</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec wrap" id="limits">
+    <h2>What it will not do.</h2>
+    <ul class="limits">
+      <li>It only sees what crosses the hub.<span>A bot can still leak through its own channels.</span></li>
+      <li>It cannot check that a bot told the truth.<span>A tricked bot can send a wrong answer on an open line.</span></li>
+      <li>Detectors miss things in free text.<span>Closed lines and fixed answer shapes do the real work.</span></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="foot wrap">
+  <h2>Put bobo between your bots.</h2>
+  <div class="cta">
+    <button type="button" class="btn primary" data-preview>Deploy yours</button>
+    <button type="button" class="textlink" data-preview>Read the threat model</button>
+  </div>
+  <p class="note">Preview, 27 November 2026. bobo is not released yet. The buttons are not live, and the times are targets to be measured before launch.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+</body>
+</html>

@@ -12,6 +12,8 @@ npm run lint        # ESLint, including the module-boundary rule
 npm run typecheck   # tsc --noEmit, strict
 npm test            # vitest, one run
 npm run check       # all three; must pass before every commit
+npm run site:dev    # the landing page, served locally
+npm run site:build  # the landing page, built to site/dist
 ```
 
 ## Layout
@@ -21,6 +23,7 @@ src/policy      pure decision logic; imports nothing from outside this folder
 src/hub         HTTP, MCP, sign-in, approvals, doorbells
 src/store       one storage interface, two adapters
 src/dashboard   server-rendered owner screens
+site/           the landing page: static, Vite and TypeScript, no UI framework
 test/           all tests (vitest)
 eslint-rules/   the local lint rule that keeps src/policy pure
 ```
@@ -34,6 +37,7 @@ eslint-rules/   the local lint rule that keeps src/policy pure
 - Every message, reply and note passes one pipeline: identify, find rule, path check, content check, deliver in envelope, log.
 - All bot-supplied text is untrusted wherever it is shown or stored.
 - The rule map and the rule file are two views of one model. Neither can express something the other cannot.
+- The site builds only from `site/src/styles/tokens.css`. Its playground shows what `evaluate()` decides, never a scripted outcome. See the site section of [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security rules
 

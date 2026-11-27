@@ -19,6 +19,10 @@ bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare
 
 The other modules are written against web-standard APIs (`Request`, `Response`, `fetch`, Web Crypto), so the same code runs on Workers and on Node. They use no Node built-in.
 
+## The site
+
+`site/` holds the landing page. It is not a module of the hub and nothing in `src` imports it. It imports `src/policy` and runs it in the browser, which works because `policy` is pure. The page is static: there is no server behind it and it sends nothing anywhere.
+
 ## The pipeline
 
 Every message, reply and note passes the same six steps, in this order:

@@ -20,5 +20,6 @@ coverage/
 .idea/
 .vscode/
 
-# Local agent notes (not part of the repository)
+# Local agent notes and worktrees (not part of the repository)
 CLAUDE.local.md
+.claude/worktrees/

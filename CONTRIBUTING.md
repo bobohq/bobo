@@ -28,5 +28,5 @@ What CI runs today: lint, typecheck and unit tests. The other checks in the list
 - Tests live in `test/`, not next to the code.
 - `src/policy` imports only from inside `src/policy`. Lint enforces it.
 - Never weaken a security test to pass a build.
-- `test/policy-examples.test.ts` holds the expected policy decisions, run as expected failures until the engine exists. When one starts to pass, add its name to `passing` in that file. Never change an expected outcome to make it pass.
+- `test/policy-examples.test.ts` holds the expected policy decisions. They are the contract of the policy engine. Never change an expected outcome to make a test pass.
 - The product name is "bobo", in lowercase. Display strings read `PRODUCT_NAME` from `src/hub/brand.ts`.

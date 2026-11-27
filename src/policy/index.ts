@@ -6,6 +6,8 @@
 export const POLICY_VERSION = 1;
 
 export { evaluate } from './evaluate';
+export { peersOf } from './peers';
+export { checkRuleFile, type RuleFileCheck } from './validate';
 export type {
   AnswerShape,
   BotId,
@@ -14,6 +16,7 @@ export type {
   DetectorName,
   Evaluation,
   Outcome,
+  Peer,
   Reason,
   RiskFacts,
   Rule,

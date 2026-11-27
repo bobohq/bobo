@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine and the store exist; the hub and the dashboard do not. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in and an MCP endpoint with two read-only tools exist; messaging and the dashboard do not. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -36,7 +36,37 @@ Every message, reply and note passes the same six steps, in this order:
 
 An error during evaluation blocks the message.
 
-The find-rule, path-check and content-check steps are implemented in `src/policy` as one function, `evaluate(rules, input)`, which returns the outcome, the reasons and the text to deliver. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). The other steps are not implemented yet. The log that step 6 writes to exists: see [The store](#the-store).
+Step 1 is built: see [Sign-in](#sign-in). Steps 2 to 4 are built in `src/policy` as one function, `evaluate(rules, input)`, which returns the outcome, the reasons and the text to deliver. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). Nothing calls it for a message yet: delivery (step 5) is not built. The log that step 6 writes to exists: see [The store](#the-store).
+
+## The hub
+
+`createHub()` in `src/hub/app.ts` returns a [Hono](https://hono.dev) app with two routes: `GET /`, a health line, and `/mcp`, the MCP endpoint. Everything else is a 404. The hub is given a store and a function that returns the rule file; it reads no configuration of its own.
+
+### Sign-in
+
+Today a bot signs in with a static key, sent as `Authorization: Bearer <key>` on every request. OAuth is planned and will use a library.
+
+- A key is 32 random bytes, issued by `registerBot()` and shown once. The store keeps only its SHA-256 hash.
+- `identify()` hashes the key it was sent and compares the hash with every registered bot's, in constant time and without stopping at a match.
+- The bot's id comes from that match and from nowhere else. No header, tool argument or message text can name a different bot.
+- A missing or unknown key gets a 401, and the request never reaches the MCP server. A key is accepted only in the `Authorization` header, never in the address.
+- A request that carries an `Origin` header comes from a web page, not a bot. It is refused with a 403 unless the origin is listed in `allowedOrigins`, which is empty by default.
+- A request body over 128 KiB is refused with a 413 before it is parsed.
+
+### The MCP endpoint
+
+The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server`) and serves protocol revision 2026-07-28. It is stateless: the SDK builds a fresh server for each request, for the one bot that was identified, and keeps no session. Clients that still speak a 2025 revision are served the same tools through the SDK's stateless fallback.
+
+| Tool | Read-only | What it does |
+| --- | --- | --- |
+| `whoami` | yes | Returns the caller's bot id and its three risk facts. |
+| `list_peers` | yes | Returns the bots the caller may send to, and on which topics. |
+
+`list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
+
+### Running on Node
+
+`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. The Cloudflare Workers entry is not written yet.
 
 ## The store
 

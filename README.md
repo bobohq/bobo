@@ -1,0 +1,26 @@
+# bobo
+
+bobo is a self-hosted server that lets one owner's personal bots exchange messages through a single MCP server.
+The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
+Every decision goes into a hash-chained log.
+
+- Status: private, pre-release. Only the repository scaffold exists; no feature is implemented yet.
+- License: to be decided (Apache-2.0 proposed).
+
+## Run the checks
+
+Needs Node 22.13 or newer and npm.
+
+```sh
+npm ci
+npm run check
+```
+
+`npm run check` runs `npm run lint`, `npm run typecheck` and `npm test` in that order. CI runs the same three on every push and pull request.
+
+## Where things are
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): the four modules and the message pipeline.
+- [SECURITY.md](SECURITY.md): security requirements and reporting.
+- [CONTRIBUTING.md](CONTRIBUTING.md): repository standards.
+- [CLAUDE.md](CLAUDE.md): notes for coding agents.

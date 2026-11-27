@@ -1,0 +1,23 @@
+{
+  "name": "bobo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Self-hosted hub that lets one owner's personal bots exchange messages through a single MCP server, under rules the owner writes.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

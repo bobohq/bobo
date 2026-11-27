@@ -36,7 +36,7 @@ curl -s -X POST http://127.0.0.1:8787/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'
 ```
 
-With the example rule file, `list_peers` shows `finance` to `calendar`, and nothing to `finance`.
+With the example rule file, `calendar` may send to `finance` on the topic `budget-check`, and `finance` may answer yes or no. Anything else is blocked, and every decision gets a log entry.
 
 ## The site
 
@@ -71,7 +71,7 @@ What CI runs today: lint, typecheck, unit tests and the site build. The other ch
 - Tests live in `test/`, not next to the code.
 - `src/policy` imports only from inside `src/policy`. Lint enforces it.
 - `src/` uses web-standard APIs only, so it runs on Cloudflare Workers and on Node. Node built-ins are allowed only in `node/`, which has its own `tsconfig.json`.
-- Hub tests drive the hub the way a bot does, through the MCP SDK's client (`test/helpers/hub.ts`).
+- Hub tests drive the hub the way a bot does, through the MCP SDK's client (`test/helpers/hub.ts`). A stand-in policy may be injected in tests only, to show what the hub does with each kind of decision; tests named "the real policy" run the real one.
 - Never weaken a security test to pass a build.
 - `test/policy-examples.test.ts` holds the expected policy decisions. They are the contract of the policy engine. Never change an expected outcome to make a test pass.
 - The product name is "bobo", in lowercase. Display strings read `PRODUCT_NAME` from `src/hub/brand.ts`.

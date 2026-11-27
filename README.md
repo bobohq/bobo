@@ -4,7 +4,7 @@ bobo is a self-hosted server that lets one owner's personal bots exchange messag
 The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
 Every decision goes into a hash-chained log.
 
-- Status: private, pre-release. A bot can sign in with a key and ask who it is and whom it may contact. Bots cannot exchange messages yet.
+- Status: private, pre-release. Bots can sign in with a key and send, read and answer messages under the owner's rules, and every decision is logged. Everything is kept in memory for now. Approvals, the Cloudflare Workers entry and the dashboard are not built.
 - License: to be decided (Apache-2.0 proposed).
 
 ## Run the checks

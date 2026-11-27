@@ -16,7 +16,12 @@ None. There is no release yet.
 - Stored keys are hashed with SHA-256. A key is 32 random bytes, so a fast hash is enough: there is nothing to guess. Hashes are compared in constant time.
 - A request without a registered key never reaches the MCP server.
 - A request from a web page (one that carries an `Origin` header) is refused unless its origin is listed.
-- The policy engine decides allow, ask or block, and blocks on an invalid rule file or any error (`test/policy-evaluate.test.ts`). The hub does not call it for messages yet.
+- The policy engine decides allow, ask or block, and blocks on an invalid rule file or any error (`test/policy-evaluate.test.ts`). If the rules cannot be loaded, or the policy fails or returns something malformed, the hub blocks.
+- Every message and reply passes one pipeline, and every decision is logged (`test/hub-pipeline.test.ts`, `test/hub-messaging.test.ts`). A blocked message is stored nowhere, and its log entry does not hold its text.
+- Only the text the decision returned is stored and delivered. The text as it was sent is not kept.
+- A bot reads only its own inbox, and can answer only a message that was delivered to it, once.
+- Text from a bot is delivered as one JSON string inside an envelope written by the hub. It is never placed in the hub's own wording.
+- A message text is limited to 16 KiB and a request body to 128 KiB.
 - The log is a hash chain, and `verifyLog()` detects a changed, removed, added or reordered entry (`test/store-log.test.ts`). It detects a cut tail only when given the expected last hash.
 
 Not built yet: OAuth, rate limits, approvals, doorbells, the dashboard and the attack suite.

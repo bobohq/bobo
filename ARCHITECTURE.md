@@ -17,6 +17,10 @@ bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare
 
 `policy` imports from no other module, no npm package and no Node built-in. A local ESLint rule (`eslint-rules/policy-purity.js`) fails the build on any such import, and `test/policy-purity.test.js` checks that the rule still catches them.
 
+## The site
+
+`site/` holds the landing page. It is not a module of the hub and nothing in `src` imports it. It imports `src/policy` and runs it in the browser, which works because `policy` is pure. The page is static: there is no server behind it and it sends nothing anywhere.
+
 ## The pipeline
 
 Every message, reply and note passes the same six steps, in this order:

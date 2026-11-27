@@ -1,0 +1,84 @@
+// The site's page, as written: nothing in it needs a looser content security
+// policy, nothing loads from another origin, and the claims stay honest.
+
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { PRODUCT_NAME } from '../src/hub/brand';
+
+const site = path.resolve(import.meta.dirname, '..', 'site');
+const html = readFileSync(path.join(site, 'index.html'), 'utf8');
+const stylesDir = path.join(site, 'src', 'styles');
+const styles = readdirSync(stylesDir).map((file) => readFileSync(path.join(stylesDir, file), 'utf8'));
+
+/** The words a visitor reads in a piece of markup. */
+const wordsIn = (markup) =>
+  markup
+    .replace(/<svg[\s\S]*?<\/svg>/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+describe('site page: strict content security policy', () => {
+  it('has no inline style', () => {
+    expect(html).not.toMatch(/<style[\s>]/i);
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+  });
+
+  it('has no inline script and no inline event handler', () => {
+    const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
+    expect(scripts).toEqual(['<script type="module" src="/src/main.ts"></script>']);
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(html).not.toMatch(/javascript:/i);
+  });
+
+  it('loads nothing from another origin', () => {
+    expect(html).not.toMatch(/(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
+    for (const css of styles) {
+      expect(css).not.toMatch(/url\(\s*["']?(?:https?:)?\/\//i);
+      expect(css).not.toMatch(/@import/i);
+    }
+  });
+});
+
+describe('site page: honest claims', () => {
+  it('uses the product name, in lowercase, and not the old working name', () => {
+    expect(PRODUCT_NAME).toBe('bobo');
+    expect(html).not.toMatch(/chaperone/i);
+    expect(html).not.toMatch(/\bBobo\b|\bBOBO\b/);
+  });
+
+  it('marks every button that leads nowhere yet', () => {
+    for (const label of ['GitHub', 'Deploy yours', 'Read the code', 'Read the threat model']) {
+      const buttons = html.match(new RegExp(`<button[^>]*>${label}</button>`, 'g')) ?? [];
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) expect(button).toContain('data-preview');
+    }
+    expect(html).toContain('The buttons are not live');
+  });
+
+  it('labels the times as targets, next to the times and in the footer', () => {
+    expect(html).toContain('The times are targets, not measured yet.');
+    expect(html).toContain('aria-label="Target times from opening this page"');
+    expect(html).toContain('the times are targets to be measured before launch');
+  });
+
+  it('has no link that leaves the page', () => {
+    const links = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1]);
+    expect(links.length).toBeGreaterThan(0);
+    for (const href of links) expect(href).toMatch(/^#/);
+  });
+});
+
+describe('site page: few words', () => {
+  // The budget is 40 words above the fold. Counted: everything before the
+  // playground, which is the top bar, the headline, the lede and the buttons.
+  // Not counted: the playground itself, whose labels are the thing shown.
+  it('has at most 40 words before the playground', () => {
+    const before = html.slice(html.indexOf('<body>'), html.indexOf('<div class="panel" id="demo">'));
+    expect(before.length).toBeGreaterThan(0);
+    expect(wordsIn(before).length).toBeLessThanOrEqual(40);
+  });
+});

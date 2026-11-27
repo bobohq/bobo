@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 import policyPurity from './eslint-rules/policy-purity.js';
 
 export default defineConfig(
-  globalIgnores(['node_modules/', 'dist/', 'coverage/']),
+  globalIgnores(['node_modules/', 'dist/', 'site/dist/', 'coverage/']),
   js.configs.recommended,
   {
     files: ['**/*.ts'],

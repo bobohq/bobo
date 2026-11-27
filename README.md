@@ -18,6 +18,16 @@ npm run check
 
 `npm run check` runs `npm run lint`, `npm run typecheck` and `npm test` in that order. CI runs the same three on every push and pull request.
 
+## Run the site
+
+The landing page, with a playground that runs the policy engine in the browser, is in `site/`.
+
+```sh
+npm run site:dev
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md#the-site) has the rest.
+
 ## Where things are
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the four modules and the message pipeline.

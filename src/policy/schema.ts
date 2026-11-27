@@ -83,26 +83,42 @@ export interface Evaluation {
 /**
  * Why a decision came out the way it did. Reasons name rules, bots and
  * detectors. They never contain the message text or what matched.
+ *
+ * - `rule`: the rule that decided, by its position in the file, counting from 0.
+ * - `unknown_bot`: `bot` is empty when the name is not written like a bot id,
+ *   so that a bot cannot write text of its choosing into a reason.
+ * - `invalid_topic`: the topic is not written like a topic. Always blocks.
+ * - `invalid_rules`: `path` says where the first problem is, such as `rules.2.to`.
  */
 export type Reason =
   | { code: 'rule'; rule: number }
   | { code: 'no_rule' }
   | { code: 'unknown_bot'; bot: BotId }
+  | { code: 'invalid_topic' }
   | { code: 'path_check' }
   | { code: 'answer_shape'; rule: number }
   | { code: 'redacted'; detector: DetectorName }
   | { code: 'never_leaves'; bot: BotId; detector: DetectorName }
   | { code: 'invalid_rules'; path: string }
-  | { code: 'error' }
-  | { code: 'not_implemented' };
+  | { code: 'error' };
 
 export interface Decision {
   outcome: Outcome;
   reasons: Reason[];
   /**
    * The text to deliver, with every detector hit replaced by the detector's
-   * name in brackets, such as `[card_number]`. Present only when the outcome
-   * is `allow` or `ask`.
+   * name in brackets, such as `[card_number]`. A reply with an answer shape is
+   * delivered in its plain form: trimmed, and lower case for yes-no. Present
+   * only when the outcome is `allow` or `ask`.
    */
   text?: string;
+}
+
+/** A bot that another bot may contact: one entry of what `list_peers` shows. */
+export interface Peer {
+  bot: BotId;
+  /** The named topics a rule opens, in alphabetical order. */
+  topics: Topic[];
+  /** Whether a rule without `topics` opens every topic. A stricter rule can still block one. */
+  any_topic: boolean;
 }

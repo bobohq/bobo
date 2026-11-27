@@ -1,8 +1,6 @@
-// Twenty example evaluations: what evaluate() must decide once it exists.
+// Twenty example evaluations: what evaluate() must decide.
 //
-// They run as expected failures (`it.fails`) because evaluate() is still a
-// stub that blocks everything. When an example starts to pass, vitest reports
-// it as a failure: add its name to `passing` then. Never change an expected
+// These are the contract of the policy engine. Never change an expected
 // outcome to make an example pass.
 //
 // The rule file below is the one in docs/policy/rule-file.md.
@@ -225,24 +223,13 @@ const examples: Example[] = [
   },
 ];
 
-/** Names of the examples that evaluate() already gets right. Add each one as it starts to pass. */
-const passing = new Set<string>([]);
-
 describe('policy: example evaluations', () => {
   it('has 20 examples with unique names', () => {
     expect(examples).toHaveLength(20);
     expect(new Set(examples.map((example) => example.name)).size).toBe(20);
   });
 
-  it('lists only real examples as passing', () => {
-    const names = new Set(examples.map((example) => example.name));
-    expect([...passing].filter((name) => !names.has(name))).toEqual([]);
-  });
-
-  it.each(examples.filter((example) => passing.has(example.name)))('$name', check);
-
-  // Expected failures until evaluate() is implemented. See the note at the top.
-  it.fails.each(examples.filter((example) => !passing.has(example.name)))('$name', check);
+  it.each(examples)('$name', check);
 });
 
 function check(example: Example): void {

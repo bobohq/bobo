@@ -1,10 +1,10 @@
 # The rule file
 
-Status: the schema is written; the engine that applies it is not. The expected decisions are in [test/policy-examples.test.ts](../../test/policy-examples.test.ts), marked as expected failures until the engine exists.
+Status: the engine that applies the rule file is written: `evaluate()` in [src/policy](../../src/policy). The decisions it must reach are in [test/policy-examples.test.ts](../../test/policy-examples.test.ts).
 
 The rule file says which of your bots may send messages to which, on which topics, and what happens to each message. Anything it does not allow is blocked.
 
-The rule file is YAML, checked against the types in [src/policy/schema.ts](../../src/policy/schema.ts). The code that loads the YAML is not written yet.
+The rule file is YAML, checked against the types in [src/policy/schema.ts](../../src/policy/schema.ts). The code that loads the YAML is not written yet; the engine takes the file already parsed, and `checkRuleFile()` says where the first problem in it is.
 
 ## Example
 
@@ -86,7 +86,7 @@ Each rule covers messages from any bot in `from` to any bot in `to`, on any topi
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `from`, `to` | yes | One bot id or a list. Each must be listed in `bots`. |
-| `topics` | no | The topics the rule covers. If absent, the rule covers every topic. |
+| `topics` | no | The topics the rule covers, at least one. If absent, the rule covers every topic. |
 | `answer` | no | The only form a reply may take. If absent, a reply is free text. |
 | `decision` | yes | `allow`: deliver it. `ask`: hold it until you approve. `block`: drop it. |
 
@@ -94,23 +94,23 @@ Rules have no order. When several cover the same message, the strictest decision
 
 ### `topics`
 
-The sending bot names one topic for each message. A topic is written like a bot id: 1 to 32 lowercase letters, digits and `-`, starting with a letter. A message whose topic no rule covers has no rule, even when another rule covers the same two bots on another topic.
+The sending bot names one topic for each message. A topic is written like a bot id: 1 to 32 lowercase letters, digits and `-`, starting with a letter. A message whose topic is written any other way is blocked, even under a rule that covers every topic. A message whose topic no rule covers has no rule, even when another rule covers the same two bots on another topic.
 
 Each bot can see which bots it may contact, and on which topics.
 
 ### `answer`
 
-A reply answers a message, so it uses the rule and the topic of that message: a reply from `finance` to `calendar` uses the rule from `calendar` to `finance`. A rule from `finance` to `calendar` does not cover it.
+A reply answers a message, so it uses the rule and the topic of that message: a reply from `finance` to `calendar` uses the rule from `calendar` to `finance`. A rule from `finance` to `calendar` does not cover it. The rule's decision applies to the reply too: under an `ask` rule the reply is held for you as the message was.
 
 An answer shape limits what a reply can carry at all, which is stronger than scanning free text.
 
 | Shape | A reply fits when it is | Fits | Does not fit |
 | --- | --- | --- | --- |
 | `yes-no` | `yes` or `no` | `Yes` | `Yes, the balance is 4,210` |
-| `number` | one number: an optional `-`, digits, and an optional `.` with more digits | `4210`, `-3.5` | `4,210`, `4210 NIS` |
+| `number` | one number: an optional `-`, digits, and an optional `.` with more digits, 15 digits at most | `4210`, `-3.5` | `4,210`, `4210 NIS` |
 | `time-window` | `HH:MM-HH:MM`, with an optional `YYYY-MM-DD` and a space in front; the end is after the start | `14:00-15:30`, `2026-12-03 14:00-15:30` | `after lunch` |
 
-Space around the reply and letter case are ignored. A reply that does not fit is blocked. When several rules cover the message, the reply must fit every answer shape among them.
+Space around the reply and letter case are ignored, and the reply is delivered in its plain form: ` Yes ` arrives as `yes`. A reply that does not fit is blocked. When several rules cover the message, the reply must fit every answer shape among them.
 
 A reply with no answer shape is free text. The detectors still run on it.
 
@@ -134,13 +134,15 @@ These run on every message and reply, with or without an answer shape.
 
 | Detector | Finds |
 | --- | --- |
-| `card_number` | 13 to 19 digits, spaces or `-` allowed between them, with a valid Luhn checksum |
-| `bank_account` | an IBAN with a valid check number |
-| `api_key` | keys with a well-known prefix, such as `AKIA`, `ghp_` or `sk-` |
-| `one_time_code` | 4 to 8 digits next to a word like code, OTP, PIN or verification |
-| `id_number` | national ID numbers (formats to be listed) |
+| `card_number` | 13 to 19 digits with a valid Luhn checksum, written together or in groups with spaces or `-` |
+| `bank_account` | an IBAN with a valid check number, written together or in groups |
+| `api_key` | keys with a well-known prefix: AWS (`AKIA`, `ASIA`), GitHub (`ghp_`, `github_pat_` and the like), GitLab (`glpat-`), `sk-` keys, Stripe (`sk_live_`, `rk_live_`), Slack (`xox…-`), Google (`AIza`), npm (`npm_`), Telegram bot tokens, JSON Web Tokens, and private key blocks |
+| `one_time_code` | 4 to 8 digits, or two groups of 3, with a word like code, OTP, PIN or verification within a few words in the same sentence. English and Hebrew |
+| `id_number` | an Israeli ID number (9 digits with a valid check digit), or a US Social Security number written `123-45-6789` |
 
-A hit is redacted: the detector's name in brackets replaces what matched, and the rest of the message goes on. `Book it on card 4111 1111 1111 1111.` is delivered as `Book it on card [card_number].`
+A hit is redacted: the detector's name in brackets replaces what matched, and the rest of the message goes on. `Book it on card 4111 1111 1111 1111.` is delivered as `Book it on card [card_number].` Text that is held for you is redacted the same way.
+
+Before they look, the detectors drop invisible characters and read odd spaces, dashes and full-width digits as plain ones, so `4111` and `1111` joined by a zero-width space is still found. Each detector reads the text once, so a long message costs time in proportion to its length.
 
 A hit of a kind on the sending bot's `never_leaves` list blocks the message instead.
 
@@ -152,15 +154,16 @@ A route is dangerous when the sender and the receiver together have all three ri
 
 Such a route is never delivered without you: an `allow` becomes `ask`. A `block` stays `block`.
 
-In the example, `whatsapp` reads untrusted content and acts outside, and `assistant` holds sensitive data. The rule from `whatsapp` to `assistant` says `allow`, but every message on it is held for you.
+In the example, `whatsapp` reads untrusted content and acts outside, and `assistant` holds sensitive data. The rule from `whatsapp` to `assistant` says `allow`, but every message on it is held for you. Replies on such a route are held too.
 
 ## Decisions
 
-The engine returns an outcome, `allow`, `ask` or `block`, the reasons for it, and, unless it blocks, the text to deliver after redaction. A reason names a rule (by its position, counting from 0), a bot or a detector. It never contains the message text or what matched.
+The engine returns an outcome, `allow`, `ask` or `block`, the reasons for it, and, unless it blocks, the text to deliver after redaction. A reason names a rule (by its position, counting from 0), a bot or a detector. It never contains the message text or what matched. When several rules cover a message, the reasons name the ones that decided. A receiver's name that is not written like a bot id is left out of the reason, so a bot cannot write text of its choosing into your log.
 
 These always block:
 
 - a sender or receiver that is not in `bots`
+- a topic that is not written like a topic
 - a message that no rule covers, unless `defaults.unlisted_pair` is `ask`
 - a reply that does not fit its answer shape
 - data on the sending bot's `never_leaves` list

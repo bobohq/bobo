@@ -5,14 +5,20 @@
 //   GET /     -> a health line
 //   ANY /mcp  -> the MCP endpoint, for a request that carries a registered key
 // A request is identified before the MCP SDK sees a byte of it.
+//
+// The body limit must leave room for the largest message text once it is
+// written as JSON, where one byte can take six.
 
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { Hono } from 'hono';
 
+import { evaluate as policyEvaluate } from '../policy';
 import type { Store } from '../store';
 import { PRODUCT_NAME } from './brand';
+import type { Evaluate } from './decide';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
+import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 
 export interface HubOptions {
   store: Store;
@@ -23,6 +29,11 @@ export interface HubOptions {
    */
   loadRules: () => unknown;
   /**
+   * The policy. Only tests pass one, to show what the hub does with each kind
+   * of decision, including a broken one. Everything else gets the real `evaluate`.
+   */
+  evaluate?: Evaluate;
+  /**
    * Web origins that may call the MCP endpoint from a browser. Empty by
    * default: bots are not browsers, so a request that carries an `Origin`
    * header is refused unless its origin is listed here.
@@ -30,6 +41,10 @@ export interface HubOptions {
   allowedOrigins?: readonly string[];
   /** The largest request body the MCP endpoint reads, in bytes. */
   maxBodyBytes?: number;
+  /** The largest message text, in UTF-8 bytes. A longer one is blocked and logged. */
+  maxTextBytes?: number;
+  /** The clock. Only tests pass one. */
+  now?: () => Date;
 }
 
 export const DEFAULT_MAX_BODY_BYTES = 128 * 1024;
@@ -41,7 +56,14 @@ const refusal = (status: 401 | 403 | 404 | 500, error: string, headers?: Headers
 const CALLER = 'caller';
 
 export function createHub(options: HubOptions): Hono {
-  const deps: McpDeps = { store: options.store, loadRules: options.loadRules };
+  const deps: McpDeps = {
+    store: options.store,
+    loadRules: options.loadRules,
+    evaluate: options.evaluate ?? policyEvaluate,
+    now: options.now ?? (() => new Date()),
+    newId: () => crypto.randomUUID(),
+    maxTextBytes: options.maxTextBytes ?? DEFAULT_MAX_TEXT_BYTES,
+  };
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
 
   // Stateless: the SDK builds a fresh server for each request and keeps

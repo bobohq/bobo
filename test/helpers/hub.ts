@@ -1,11 +1,15 @@
-// Shared set-up for hub tests: a hub with an in-memory store, and simulated
-// bots that talk to it through the MCP SDK's own client.
+// Shared set-up for hub tests: a hub with an in-memory store, simulated bots
+// that talk to it through the MCP SDK's own client, and a stand-in policy.
+//
+// The stand-in is for tests of the hub itself: what it does with an allow, an
+// ask, a block, and a policy that fails. Tests named "the real policy" run
+// the real evaluate() on a real rule file.
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { Hono } from 'hono';
 
-import { createHub, registerBot, type HubOptions } from '../../src/hub/index';
-import type { RiskFacts } from '../../src/policy/index';
+import { createHub, registerBot, type Evaluate, type HubOptions } from '../../src/hub/index';
+import type { Decision, Evaluation, RiskFacts } from '../../src/policy/index';
 import { MemoryStore } from '../../src/store/index';
 
 export const HUB_URL = 'http://hub.test/mcp';
@@ -33,6 +37,22 @@ export async function startHub(options: Partial<HubOptions> = {}): Promise<TestH
   }
   const app = createHub({ store, loadRules: () => ({ bots: BOTS, rules: [] }), ...options });
   return { app, store, keys };
+}
+
+/**
+ * A stand-in policy driven by a table. A key is `from>to:topic`, or `from>to`
+ * for every topic of that pair; the more specific key wins. A reply is looked
+ * up under the message it answers, as the real policy does. Anything not in
+ * the table is blocked.
+ */
+export function tablePolicy(table: Record<string, Decision['outcome']>): Evaluate {
+  return (_rules: unknown, input: Evaluation): Decision => {
+    const [from, to] = input.kind === 'reply' ? [input.to, input.from] : [input.from, input.to];
+    const outcome = table[`${from}>${to}:${input.topic}`] ?? table[`${from}>${to}`];
+    if (outcome === undefined) return { outcome: 'block', reasons: [{ code: 'no_rule' }] };
+    if (outcome === 'block') return { outcome, reasons: [{ code: 'rule', rule: 0 }] };
+    return { outcome, reasons: [{ code: 'rule', rule: 0 }], text: input.text };
+  };
 }
 
 /** A simulated bot: the SDK's client, sending `key` as its bearer credential. */

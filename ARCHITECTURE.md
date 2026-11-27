@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in and an MCP endpoint with two read-only tools exist; messaging and the dashboard do not. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules, in memory. Approvals, doorbells, lasting storage, the Workers entry and the dashboard are not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -36,7 +36,43 @@ Every message, reply and note passes the same six steps, in this order:
 
 An error during evaluation blocks the message.
 
-Step 1 is built: see [Sign-in](#sign-in). Steps 2 to 4 are built in `src/policy` as one function, `evaluate(rules, input)`, which returns the outcome, the reasons and the text to deliver. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). Nothing calls it for a message yet: delivery (step 5) is not built. The log that step 6 writes to exists: see [The store](#the-store).
+The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `reply` both call it, and nothing reaches an inbox any other way.
+
+| Step | Where it happens |
+| --- | --- |
+| 1. Identify | Before `submit()`: see [Sign-in](#sign-in). The sender is the caller. A submission has no field for it. |
+| 2 to 4 | One call to the policy's `evaluate(rules, input)`, which returns a decision: `allow`, `ask` or `block`, the reasons, and the text to deliver after redaction. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). The call goes through `decide()` in `src/hub/decide.ts`, which turns a failure into a block. |
+| 5. Deliver | `allow`: the message is stored as `delivered` and shows in the receiver's inbox. `ask`: it is stored as `pending` and shows nowhere until the owner approves it (the approval screens are not built). `block`: nothing is stored. |
+| 6. Log | One entry per submission, whatever the outcome, written together with the message: see [The store](#the-store). |
+
+What `submit()` guarantees:
+
+- **The stored text is the text the decision returned**, never the text that was sent. What a detector redacted is kept nowhere.
+- **A blocked message leaves only a log entry**, and the entry holds the reasons but not the text.
+- **Anything unexpected ends blocked:** the rules fail to load, the policy throws or returns something that is not a well-formed decision, or the store fails. If even the block cannot be logged, the caller gets an error and no receipt. The policy does not fail this way itself; the hub does not rely on that.
+- **A message text is at most 16 KiB** (UTF-8 bytes). A longer one is blocked and logged before the policy is asked.
+- **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered. A blocked reply does not use up the one answer.
+- **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log.
+
+The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule` or `too_large`. Which rule matched and which detector fired stay in the log, for the owner.
+
+### The envelope
+
+A delivered message is shown to its receiver in an envelope (`src/hub/envelope.ts`):
+
+```json
+{
+  "id": "5f0c…",
+  "kind": "message",
+  "from": "whatsapp",
+  "topic": "scheduling",
+  "sender_reads_untrusted": true,
+  "sent_at": "2026-12-04T09:00:00.000Z",
+  "text": "Lunch at 1?"
+}
+```
+
+`from`, `topic` and `sender_reads_untrusted` are stated by the hub. `text` is what the sender wrote, and it is data: it travels as one JSON string and is never joined into a sentence of the hub's, so nothing in it can pass for something the hub said. Every inbox page carries the same fixed notice saying so.
 
 ## The hub
 
@@ -61,6 +97,9 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | --- | --- | --- |
 | `whoami` | yes | Returns the caller's bot id and its three risk facts. |
 | `list_peers` | yes | Returns the bots the caller may send to, and on which topics. |
+| `send` | no | Sends a message to a bot on a named topic, through the pipeline. Returns a receipt. |
+| `inbox` | yes | Returns the caller's delivered messages, oldest first, each in an envelope. It changes nothing: a bot passes the `next_after` cursor to see only newer messages. There is no argument that names another bot's inbox. |
+| `reply` | no | Answers a message from the caller's inbox, through the pipeline. Returns a receipt. |
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 

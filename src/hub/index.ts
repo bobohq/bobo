@@ -4,6 +4,11 @@
 export { createHub, DEFAULT_MAX_BODY_BYTES } from './app';
 export type { HubOptions } from './app';
 export { PRODUCT_NAME } from './brand';
+export type { Evaluate } from './decide';
+export { INBOX_NOTICE } from './envelope';
+export type { Envelope, InboxPage } from './envelope';
 export { generateKey, hashKey, identify, registerBot } from './keys';
 export type { Caller } from './keys';
+export { DEFAULT_MAX_TEXT_BYTES, submit } from './pipeline';
+export type { HubReason, PipelineDeps, Receipt, Submission } from './pipeline';
 export { botsInRuleFile } from './registration';

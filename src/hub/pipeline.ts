@@ -1,0 +1,178 @@
+// The pipeline. Every message and every reply goes through submit(), and
+// nothing reaches a bot's inbox any other way.
+//
+//   1. Identify            the caller comes in already identified, from its key
+//   2. Find rule      \
+//   3. Path check      >   the policy decides all three in one call
+//   4. Content check  /
+//   5. Deliver in envelope  the store keeps the text the decision returned
+//   6. Log                 one entry per submission, whatever the outcome
+//
+// Default deny: anything unexpected ends as a block, and the log entry of a
+// block never holds the text.
+
+import type { BotId, Reason, Topic } from '../policy';
+import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
+import { decide, type DecideDeps } from './decide';
+import type { Caller } from './keys';
+import { isBotId, isTopic } from './names';
+
+/** The largest message text, in UTF-8 bytes. */
+export const DEFAULT_MAX_TEXT_BYTES = 16 * 1024;
+
+/** Longer than any id the hub issues. */
+const MAX_ID_LENGTH = 64;
+
+export interface PipelineDeps extends DecideDeps {
+  store: Store;
+  now: () => Date;
+  newId: () => string;
+  maxTextBytes: number;
+}
+
+/**
+ * What a bot asks the hub to carry. Every field is `unknown` on purpose: it
+ * arrived from a bot. There is no field for the sender, because the sender is
+ * the caller.
+ */
+export type Submission =
+  | { kind: 'message'; to: unknown; topic: unknown; text: unknown }
+  | { kind: 'reply'; in_reply_to: unknown; text: unknown };
+
+/** The reasons the hub itself can give, next to the policy's. */
+export type HubReason =
+  | Reason
+  /** A bot id, topic or text that is not one. */
+  | { code: 'invalid_request' }
+  | { code: 'too_large'; limit: number }
+  /** A reply to something the caller did not receive. Deliberately says no more than that. */
+  | { code: 'no_such_message' }
+  | { code: 'already_replied' };
+
+/** What the sender is told. Reason codes only: which rule or which detector stays with the owner. */
+export interface Receipt {
+  status: 'delivered' | 'held' | 'blocked';
+  reasons: string[];
+  /** Present when the message was delivered or held. */
+  message_id?: string;
+}
+
+const codes = (reasons: readonly HubReason[]): string[] => [
+  ...new Set(reasons.map((reason) => reason.code)),
+];
+
+const utf8Bytes = (text: string): number => new TextEncoder().encode(text).length;
+
+interface Route {
+  to: BotId | null;
+  topic: Topic | null;
+  in_reply_to?: string;
+}
+
+export async function submit(
+  deps: PipelineDeps,
+  caller: Caller,
+  submission: Submission,
+): Promise<Receipt> {
+  const at = deps.now().toISOString();
+  const { kind } = submission;
+
+  const event = (
+    route: Route,
+    outcome: DecisionEvent['outcome'],
+    reasons: readonly HubReason[],
+  ): DecisionEvent => ({
+    type: 'decision',
+    at,
+    kind,
+    from: caller.id,
+    to: route.to,
+    topic: route.topic,
+    outcome,
+    reasons: reasons as LogReason[],
+    ...(route.in_reply_to === undefined ? {} : { in_reply_to: route.in_reply_to }),
+  });
+
+  const block = async (route: Route, reasons: readonly HubReason[]): Promise<Receipt> => {
+    await deps.store.appendLog(event(route, 'block', reasons));
+    return { status: 'blocked', reasons: codes(reasons) };
+  };
+
+  let route: Route = { to: null, topic: null };
+  try {
+    // Where is it going? A message says. A reply goes back along the message
+    // it answers, on that message's topic.
+    let to: BotId;
+    let topic: Topic;
+    if (submission.kind === 'message') {
+      if (!isBotId(submission.to) || !isTopic(submission.topic)) {
+        return await block(route, [{ code: 'invalid_request' }]);
+      }
+      ({ to, topic } = submission);
+      route = { to, topic };
+    } else {
+      const id = submission.in_reply_to;
+      const original =
+        typeof id === 'string' && id.length <= MAX_ID_LENGTH
+          ? await deps.store.getMessage(id)
+          : undefined;
+      // Only the bot a message was delivered to may answer it, and only a
+      // message can be answered, not a reply.
+      const answerable =
+        original?.to === caller.id && original.state === 'delivered' && original.kind === 'message';
+      if (!answerable) return await block(route, [{ code: 'no_such_message' }]);
+      to = original.from;
+      ({ topic } = original);
+      route = { to, topic, in_reply_to: original.id };
+    }
+
+    const { text } = submission;
+    if (typeof text !== 'string') return await block(route, [{ code: 'invalid_request' }]);
+    if (utf8Bytes(text) > deps.maxTextBytes) {
+      return await block(route, [{ code: 'too_large', limit: deps.maxTextBytes }]);
+    }
+    if ((await deps.store.getBot(to)) === undefined) {
+      return await block(route, [{ code: 'unknown_bot', bot: to }]);
+    }
+
+    // Steps 2 to 4. `from` is the caller, whatever the text claims.
+    const decision = await decide(deps, { kind, from: caller.id, to, topic, text });
+    if (decision.outcome === 'block' || decision.text === undefined) {
+      return await block(route, decision.reasons);
+    }
+    if (utf8Bytes(decision.text) > deps.maxTextBytes) {
+      return await block(route, [{ code: 'error' }]);
+    }
+
+    // Steps 5 and 6, as one write: the text the decision returned, never the
+    // text that was sent.
+    const delivered = decision.outcome === 'allow';
+    const message: StoredMessage = {
+      id: deps.newId(),
+      kind,
+      from: caller.id,
+      to,
+      topic,
+      text: decision.text,
+      state: delivered ? 'delivered' : 'pending',
+      sent_at: at,
+      sender_reads_untrusted: caller.facts.reads_untrusted,
+      ...(route.in_reply_to === undefined ? {} : { in_reply_to: route.in_reply_to }),
+    };
+    const saved = await deps.store.saveMessage(message, {
+      ...event(route, decision.outcome, decision.reasons),
+      message_id: message.id,
+    });
+    if (!saved.saved) return await block(route, [{ code: saved.why }]);
+
+    return {
+      status: delivered ? 'delivered' : 'held',
+      reasons: codes(decision.reasons),
+      message_id: message.id,
+    };
+  } catch {
+    // Something failed that should not have. Record a block. If even that
+    // cannot be written, the error goes up and the caller gets no receipt.
+    return block(route, [{ code: 'error' }]);
+  }
+}

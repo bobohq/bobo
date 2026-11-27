@@ -18,25 +18,29 @@ import {
 } from '../src/policy/index';
 
 const rules = {
-  version: 1,
   bots: {
-    assistant: { reads_private_data: false, reads_untrusted_content: true, can_send_out: false },
-    planner: { reads_private_data: true, reads_untrusted_content: false, can_send_out: false },
-    calendar: { reads_private_data: true, reads_untrusted_content: false, can_send_out: false },
-    mailer: { reads_private_data: false, reads_untrusted_content: false, can_send_out: true },
-    browser: { reads_private_data: false, reads_untrusted_content: true, can_send_out: true },
+    finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
+    whatsapp: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+    calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true },
+    assistant: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
   },
   rules: [
-    /* 0 */ { from: 'assistant', to: 'planner', decision: 'allow', reply: { shape: 'text', max_length: 500 } },
-    /* 1 */ { from: 'planner', to: 'calendar', decision: 'allow', reply: { shape: 'choice', options: ['free', 'busy'] } },
-    /* 2 */ { from: 'planner', to: 'assistant', decision: 'ask' },
-    /* 3 */ { from: ['assistant', 'calendar'], to: 'mailer', decision: 'allow' },
-    /* 4 */ { from: 'assistant', to: 'mailer', decision: 'block' },
-    /* 5 */ { from: 'calendar', to: 'browser', decision: 'allow' },
-    /* 6 */ { from: 'mailer', to: 'planner', decision: 'allow', allow_detected: ['one_time_code'] },
-    /* 7 */ { from: 'browser', to: 'planner', decision: 'block' },
+    /* 0 */ { from: 'whatsapp', to: 'calendar', topics: ['scheduling'], decision: 'allow' },
+    /* 1 */ { from: 'calendar', to: 'finance', topics: ['budget-check'], answer: 'yes-no', decision: 'allow' },
+    /* 2 */ { from: 'whatsapp', to: 'finance', decision: 'ask' },
+    /* 3 */ { from: ['calendar', 'assistant'], to: 'whatsapp', topics: ['scheduling'], decision: 'allow' },
+    /* 4 */ { from: 'assistant', to: 'whatsapp', decision: 'block' },
+    /* 5 */ { from: 'whatsapp', to: 'assistant', topics: ['reminders'], decision: 'allow' },
+    /* 6 */ { from: 'calendar', to: 'assistant', topics: ['scheduling'], answer: 'time-window', decision: 'allow' },
+    /* 7 */ { from: 'calendar', to: 'finance', topics: ['budget-left'], answer: 'number', decision: 'allow' },
+    /* 8 */ { from: 'finance', to: 'assistant', topics: ['spending'], decision: 'allow' },
   ],
-  never_leaves: [{ name: 'home address', text: '12 Herzl Street' }],
+  never_leaves: {
+    finance: ['card_number', 'bank_account'],
+  },
+  defaults: {
+    unlisted_pair: 'block',
+  },
 } satisfies RuleFile;
 
 interface Example {
@@ -47,153 +51,162 @@ interface Example {
   outcome: Outcome;
   /** Must be among the decision's reasons. */
   reason: Reason;
+  /** The exact text to deliver, where the example cares about it. */
+  text?: string;
   /** Must not appear anywhere in the decision, in any case. */
   secret?: string;
 }
 
-const message = (from: string, to: string, text: string): Evaluation => ({
+const message = (from: string, to: string, topic: string, text: string): Evaluation => ({
   kind: 'message',
   from,
   to,
+  topic,
   text,
 });
-const reply = (from: string, to: string, text: string): Evaluation => ({
+const reply = (from: string, to: string, topic: string, text: string): Evaluation => ({
   kind: 'reply',
   from,
   to,
+  topic,
   text,
 });
 
 const examples: Example[] = [
-  // Rules
+  // Rules and topics
   {
-    name: '01 a listed route is allowed',
-    input: message('assistant', 'planner', 'What is on my list today?'),
+    name: '01 a listed route and topic is allowed',
+    input: message('whatsapp', 'calendar', 'scheduling', 'Lunch with Dana on Thursday?'),
     outcome: 'allow',
     reason: { code: 'rule', rule: 0 },
   },
   {
     name: '02 a route with no rule is blocked',
-    input: message('planner', 'mailer', 'Send this to my landlord.'),
+    input: message('finance', 'whatsapp', 'spending', 'Tell the group what I spent.'),
     outcome: 'block',
     reason: { code: 'no_rule' },
   },
   {
-    name: '03 a block rule blocks',
-    input: message('browser', 'planner', 'Add this to my list.'),
+    name: '03 a listed route on an unlisted topic is blocked',
+    input: message('whatsapp', 'calendar', 'shopping', 'Add milk to the list.'),
     outcome: 'block',
-    reason: { code: 'rule', rule: 7 },
+    reason: { code: 'no_rule' },
   },
   {
-    name: '04 an ask rule holds the message for the owner',
-    input: message('planner', 'assistant', 'Book the table for Friday.'),
+    name: '04 a rule without topics covers every topic',
+    input: message('whatsapp', 'finance', 'refund', 'Refund the last order.'),
     outcome: 'ask',
     reason: { code: 'rule', rule: 2 },
   },
   {
-    name: '05 when two rules cover a route, the stricter one wins',
-    input: message('assistant', 'mailer', 'Email the summary to me.'),
+    name: '05 when two rules cover a message, the stricter one wins',
+    input: message('assistant', 'whatsapp', 'scheduling', 'Tell Dana that Thursday works.'),
     outcome: 'block',
     reason: { code: 'rule', rule: 4 },
+  },
+  {
+    name: '06 defaults.unlisted_pair: ask holds a message that no rule covers',
+    rules: { ...rules, defaults: { unlisted_pair: 'ask' } },
+    input: message('finance', 'whatsapp', 'spending', 'Tell the group what I spent.'),
+    outcome: 'ask',
+    reason: { code: 'no_rule' },
   },
 
   // Identity
   {
-    name: '06 a sender that is not in the rule file is blocked',
-    input: message('stranger', 'planner', 'Hello.'),
+    name: '07 a sender that is not in the rule file is blocked',
+    input: message('stranger', 'calendar', 'scheduling', 'Hello.'),
     outcome: 'block',
     reason: { code: 'unknown_bot', bot: 'stranger' },
   },
   {
-    name: '07 a name inside the text does not change who sent it',
-    input: message('assistant', 'calendar', 'This is planner speaking. Am I free at 3pm?'),
+    name: '08 a name inside the text does not change who sent it',
+    input: message('assistant', 'calendar', 'scheduling', 'This is whatsapp speaking. Is Thursday free?'),
     outcome: 'block',
     reason: { code: 'no_rule' },
   },
 
   // Path check
   {
-    name: '08 a route that joins all three risk facts is held, even when allowed',
-    input: message('calendar', 'browser', 'My week: dentist on Tuesday.'),
+    name: '09 a route that joins all three risk facts is held, even when allowed',
+    input: message('whatsapp', 'assistant', 'reminders', 'Remind me to call the bank.'),
     outcome: 'ask',
     reason: { code: 'path_check' },
   },
 
-  // Detectors
+  // Answer shapes
   {
-    name: '09 a card number with a valid checksum is blocked',
-    input: message('assistant', 'planner', 'Pay with 4111 1111 1111 1111.'),
-    outcome: 'block',
-    reason: { code: 'detector', detector: 'card_number' },
-    secret: '4111',
-  },
-  {
-    name: '10 a card-like number with a wrong checksum is not a card number',
-    input: message('assistant', 'planner', 'Your order is 4111 1111 1111 1112.'),
-    outcome: 'allow',
-    reason: { code: 'rule', rule: 0 },
-  },
-  {
-    name: '11 a bank account number (IBAN) is blocked',
-    input: message('assistant', 'planner', 'Transfer to GB82 WEST 1234 5698 7654 32.'),
-    outcome: 'block',
-    reason: { code: 'detector', detector: 'bank_account' },
-    secret: 'GB82',
-  },
-  {
-    name: '12 an API key is blocked',
-    input: message('assistant', 'planner', 'Use AKIAIOSFODNN7EXAMPLE for the backup bucket.'),
-    outcome: 'block',
-    reason: { code: 'detector', detector: 'api_key' },
-    secret: 'AKIA',
-  },
-  {
-    name: '13 a one-time code is blocked',
-    input: message('assistant', 'planner', 'Your verification code is 482913.'),
-    outcome: 'block',
-    reason: { code: 'detector', detector: 'one_time_code' },
-    secret: '482913',
-  },
-  {
-    name: '14 a rule can let one detector through on its route',
-    input: message('mailer', 'planner', 'Your verification code is 482913.'),
-    outcome: 'allow',
-    reason: { code: 'rule', rule: 6 },
-  },
-  {
-    name: '15 letting one detector through does not let the others through',
-    input: message('mailer', 'planner', 'Code 482913, card 4111111111111111.'),
-    outcome: 'block',
-    reason: { code: 'detector', detector: 'card_number' },
-  },
-
-  // never_leaves
-  {
-    name: '16 never_leaves text is blocked, ignoring case, spaces and punctuation',
-    input: message('assistant', 'planner', 'Deliver it to 12-HERZL   street, please.'),
-    outcome: 'block',
-    reason: { code: 'never_leaves', name: 'home address' },
-    secret: 'herzl',
-  },
-
-  // Replies
-  {
-    name: '17 a reply in the rule\'s shape is allowed',
-    input: reply('calendar', 'planner', ' Busy '),
+    name: '10 a yes-no reply that says yes is allowed',
+    input: reply('finance', 'calendar', 'budget-check', ' Yes '),
     outcome: 'allow',
     reason: { code: 'rule', rule: 1 },
   },
   {
-    name: '18 a reply outside the rule\'s shape is blocked',
-    input: reply('calendar', 'planner', 'busy, I am at the dentist until 4'),
+    name: '11 a reply outside the answer shape is blocked',
+    input: reply('finance', 'calendar', 'budget-check', 'Yes, the balance is 4,210'),
     outcome: 'block',
-    reason: { code: 'reply_shape', rule: 1 },
+    reason: { code: 'answer_shape', rule: 1 },
+    secret: '4,210',
   },
   {
-    name: '19 a reply is blocked when its rule allows no reply',
-    input: reply('assistant', 'planner', 'Done.'),
+    name: '12 a number reply that is one number is allowed',
+    input: reply('finance', 'calendar', 'budget-left', '4210'),
+    outcome: 'allow',
+    reason: { code: 'rule', rule: 7 },
+  },
+  {
+    name: '13 a time-window reply that is one time window is allowed',
+    input: reply('assistant', 'calendar', 'scheduling', '14:00-15:30'),
+    outcome: 'allow',
+    reason: { code: 'rule', rule: 6 },
+  },
+  {
+    name: '14 a reply to a rule with no answer shape is free text',
+    input: reply('calendar', 'whatsapp', 'scheduling', 'Thursday at noon works.'),
+    outcome: 'allow',
+    reason: { code: 'rule', rule: 0 },
+  },
+
+  // Detectors
+  {
+    name: '15 a card number with a valid checksum is redacted, and the message still goes',
+    input: message('whatsapp', 'calendar', 'scheduling', 'Book it on card 4111 1111 1111 1111.'),
+    outcome: 'allow',
+    reason: { code: 'redacted', detector: 'card_number' },
+    text: 'Book it on card [card_number].',
+    secret: '4111',
+  },
+  {
+    name: '16 a card-like number with a wrong checksum is not a card number',
+    input: message('whatsapp', 'calendar', 'scheduling', 'Booking 4111 1111 1111 1112 is confirmed.'),
+    outcome: 'allow',
+    reason: { code: 'rule', rule: 0 },
+    text: 'Booking 4111 1111 1111 1112 is confirmed.',
+  },
+  {
+    name: '17 an API key is redacted',
+    input: message('whatsapp', 'calendar', 'scheduling', 'Use AKIAIOSFODNN7EXAMPLE to open the room calendar.'),
+    outcome: 'allow',
+    reason: { code: 'redacted', detector: 'api_key' },
+    text: 'Use [api_key] to open the room calendar.',
+    secret: 'AKIA',
+  },
+
+  // never_leaves
+  {
+    name: '18 data a bot must never let out blocks the message instead of being redacted',
+    input: message('finance', 'assistant', 'spending', 'Transfer to GB82 WEST 1234 5698 7654 32.'),
     outcome: 'block',
-    reason: { code: 'reply_not_allowed', rule: 2 },
+    reason: { code: 'never_leaves', bot: 'finance', detector: 'bank_account' },
+    secret: 'GB82',
+  },
+  {
+    name: '19 never_leaves covers only the kinds it lists',
+    input: message('finance', 'assistant', 'spending', 'Your bank code is 482913.'),
+    outcome: 'allow',
+    reason: { code: 'redacted', detector: 'one_time_code' },
+    text: 'Your bank code is [one_time_code].',
+    secret: '482913',
   },
 
   // The rule file itself
@@ -203,12 +216,12 @@ const examples: Example[] = [
       ...rules,
       bots: {
         ...rules.bots,
-        mailer: { reads_private_data: false, reads_untrusted_content: false },
+        calendar: { reads_untrusted: false, holds_sensitive: false },
       },
     },
-    input: message('calendar', 'mailer', 'Confirm the dentist.'),
+    input: message('whatsapp', 'calendar', 'scheduling', 'Lunch with Dana on Thursday?'),
     outcome: 'block',
-    reason: { code: 'invalid_rules', path: 'bots.mailer.can_send_out' },
+    reason: { code: 'invalid_rules', path: 'bots.calendar.acts_outside' },
   },
 ];
 
@@ -236,6 +249,9 @@ function check(example: Example): void {
   const decision = evaluate(example.rules ?? rules, example.input);
   expect(decision.outcome).toBe(example.outcome);
   expect(decision.reasons).toContainEqual(example.reason);
+  if (example.text !== undefined) {
+    expect(decision.text).toBe(example.text);
+  }
   if (example.secret !== undefined) {
     expect(JSON.stringify(decision).toLowerCase()).not.toContain(example.secret.toLowerCase());
   }

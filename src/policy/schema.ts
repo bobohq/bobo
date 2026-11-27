@@ -8,17 +8,20 @@
 /** A bot's id in the rule file: lowercase letters, digits and `-`, 1 to 32 characters, starting with a letter. */
 export type BotId = string;
 
+/** What a message is about. The sender names it. Written like a bot id. */
+export type Topic = string;
+
 /** What happens to a message. */
 export type Outcome = 'allow' | 'ask' | 'block';
 
 /** The three risk facts the owner gives when registering a bot. All three are required. */
 export interface RiskFacts {
-  /** Can it read the owner's private data: mail, files, calendar, accounts? */
-  reads_private_data: boolean;
   /** Does it read content that strangers can write: web pages, inbound mail, group chats? */
-  reads_untrusted_content: boolean;
-  /** Can it send anything outside bobo: email, posts, web requests? */
-  can_send_out: boolean;
+  reads_untrusted: boolean;
+  /** Does it hold private or sensitive data: money, mail, files, accounts? */
+  holds_sensitive: boolean;
+  /** Can it act outside bobo: send email, post, pay, make web requests? */
+  acts_outside: boolean;
 }
 
 /** The detectors that run on every message and reply. */
@@ -29,38 +32,41 @@ export type DetectorName =
   | 'one_time_code'
   | 'id_number';
 
-/** The shape a reply must have. A reply that does not fit is blocked. */
-export type ReplyShape =
-  | { shape: 'text'; max_length?: number }
-  | { shape: 'yes_no' }
-  | { shape: 'choice'; options: string[] }
-  | { shape: 'number'; min?: number; max?: number }
-  | { shape: 'date' };
+/**
+ * The only form a reply may take. A reply that does not fit is blocked.
+ * - `yes-no`: yes or no.
+ * - `number`: one number, with no separators and no unit.
+ * - `time-window`: `HH:MM-HH:MM`, with an optional `YYYY-MM-DD ` in front.
+ */
+export type AnswerShape = 'yes-no' | 'number' | 'time-window';
 
-/** One line of the rule file: which bots may send to which, and what happens. */
+/** One line of the rule file: which bots may send to which, on which topics, and what happens. */
 export interface Rule {
   from: BotId | BotId[];
   to: BotId | BotId[];
+  /** The topics this rule covers. If absent, it covers every topic. */
+  topics?: Topic[];
+  /** If present, a reply must have this shape. If absent, a reply is free text. */
+  answer?: AnswerShape;
   decision: Outcome;
-  /** If present, the receiver may reply, in this shape. If absent, replies are blocked. */
-  reply?: ReplyShape;
-  /** Detectors that do not block on this route. Every other detector still runs. */
-  allow_detected?: DetectorName[];
 }
 
-/** A piece of text that must never appear in any message or reply. */
-export interface NeverLeaves {
-  /** Shown in the log and the dashboard instead of the text itself. */
-  name: string;
-  /** Matched ignoring case, spaces and punctuation. At least 4 letters or digits. */
-  text: string;
+export interface Defaults {
+  /**
+   * What happens to a message between two listed bots that no rule covers.
+   * `block` if absent. There is no `allow`: nothing passes without a rule.
+   */
+  unlisted_pair?: 'block' | 'ask';
 }
 
 export interface RuleFile {
-  version: 1;
+  /** `1` if absent. Any other value makes the file invalid. */
+  version?: 1;
   bots: Record<BotId, RiskFacts>;
   rules: Rule[];
-  never_leaves?: NeverLeaves[];
+  /** Per bot: the kinds of data that must never leave it. A hit blocks what that bot sends. */
+  never_leaves?: Record<BotId, DetectorName[]>;
+  defaults?: Defaults;
 }
 
 /** One message or reply to decide on. The hub fills `from` from the caller's credential. */
@@ -69,22 +75,23 @@ export interface Evaluation {
   kind: 'message' | 'reply';
   from: BotId;
   to: BotId;
+  /** For a reply, the topic of the message it answers. */
+  topic: Topic;
   text: string;
 }
 
 /**
- * Why a decision came out the way it did. Reasons name rules, detectors and
- * never_leaves entries. They never contain the message text or what matched.
+ * Why a decision came out the way it did. Reasons name rules, bots and
+ * detectors. They never contain the message text or what matched.
  */
 export type Reason =
   | { code: 'rule'; rule: number }
   | { code: 'no_rule' }
   | { code: 'unknown_bot'; bot: BotId }
   | { code: 'path_check' }
-  | { code: 'detector'; detector: DetectorName }
-  | { code: 'never_leaves'; name: string }
-  | { code: 'reply_shape'; rule: number }
-  | { code: 'reply_not_allowed'; rule: number }
+  | { code: 'answer_shape'; rule: number }
+  | { code: 'redacted'; detector: DetectorName }
+  | { code: 'never_leaves'; bot: BotId; detector: DetectorName }
   | { code: 'invalid_rules'; path: string }
   | { code: 'error' }
   | { code: 'not_implemented' };
@@ -92,4 +99,10 @@ export type Reason =
 export interface Decision {
   outcome: Outcome;
   reasons: Reason[];
+  /**
+   * The text to deliver, with every detector hit replaced by the detector's
+   * name in brackets, such as `[card_number]`. Present only when the outcome
+   * is `allow` or `ask`.
+   */
+  text?: string;
 }

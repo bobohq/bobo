@@ -7,15 +7,16 @@ export const POLICY_VERSION = 1;
 
 export { evaluate } from './evaluate';
 export type {
+  AnswerShape,
   BotId,
   Decision,
+  Defaults,
   DetectorName,
   Evaluation,
-  NeverLeaves,
   Outcome,
   Reason,
-  ReplyShape,
   RiskFacts,
   Rule,
   RuleFile,
+  Topic,
 } from './schema';

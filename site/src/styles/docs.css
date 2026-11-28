@@ -86,3 +86,6 @@
   .steps li{grid-template-columns:34px minmax(0,1fr)}
   .outcomes li{gap:12px}
 }
+
+/* The page for an address that has no page. */
+.lost{padding-top:56px;padding-bottom:24px}

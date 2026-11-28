@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
 import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
+import { withLaunch } from '../site/src/launch';
 import { PRODUCT_NAME } from '../src/hub/brand';
 
 const site = path.resolve(import.meta.dirname, '..', 'site');
@@ -52,13 +53,14 @@ describe('site page: honest claims', () => {
     expect(html).not.toMatch(/\bBobo\b|\bBOBO\b/);
   });
 
-  it('marks every button that leads nowhere yet', () => {
+  // What each of these is, a button that says when it opens or a link, is decided in one
+  // place, site/src/launch.ts. test/site-launch.test.js checks both states.
+  it('writes no button or link of its own for what waits for the launch', () => {
     for (const label of ['GitHub', 'Deploy yours', 'Read the code', 'Read the threat model']) {
-      const buttons = html.match(new RegExp(`<button[^>]*>${label}</button>`, 'g')) ?? [];
-      expect(buttons.length).toBeGreaterThan(0);
-      for (const button of buttons) expect(button).toContain('data-preview');
+      expect(html, label).not.toMatch(new RegExp(`<(?:button|a)\\b[^>]*>${label}</(?:button|a)>`));
     }
-    expect(html).toContain('The buttons are not live');
+    for (const slot of ['github', 'hero', 'foot', 'status']) expect(html).toContain(`<!-- launch:${slot} -->`);
+    expect(html.match(/<!-- launch:hero -->/g)).toHaveLength(1);
   });
 
   it('labels the times as targets, next to the times and in the footer', () => {
@@ -86,9 +88,12 @@ describe('site page: few words', () => {
   // The budget is 40 words above the fold. Counted: everything before the
   // playground, which is the top bar, the headline, the lede and the buttons.
   // Not counted: the playground itself, whose labels are the thing shown.
-  it('has at most 40 words before the playground', () => {
-    const before = html.slice(html.indexOf('<body>'), html.indexOf('<div class="panel" id="demo">'));
+  // Counted with the buttons written in, before the launch and after it.
+  it.each(['pre-launch', 'launched'])('has at most 40 words before the playground, %s', (state) => {
+    const page = withLaunch(html, state);
+    const before = page.slice(page.indexOf('<body>'), page.indexOf('<div class="panel" id="demo">'));
     expect(before.length).toBeGreaterThan(0);
+    expect(wordsIn(before).length).toBeGreaterThan(30);
     expect(wordsIn(before).length).toBeLessThanOrEqual(40);
   });
 });

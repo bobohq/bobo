@@ -1,17 +1,19 @@
-// Hosting for the site only, which is the landing page and the docs pages: the
+// Hosting for the site only, which is the landing page, the docs pages and the cookbook: the
 // built files in site/dist, served as static assets from Cloudflare at
 // bobo.fyi. There is no Worker code here.
 // This is separate from the hub's own Workers configuration and must stay so.
 //
 // Publish, from the repository root, signed in to the owner's Cloudflare account:
 //   npm run site:build
-//   npx wrangler deploy --config site/wrangler.jsonc
+//   npm run site:deploy
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "bobo-site",
   "compatibility_date": "2026-11-01",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    // An address with no page gets site/dist/404.html and the status 404.
+    "not_found_handling": "404-page"
   },
   // Only the real address. No workers.dev copy and no preview copies.
   "workers_dev": false,

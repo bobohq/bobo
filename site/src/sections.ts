@@ -11,7 +11,8 @@ export const startPreviewButtons = (): void => {
   let timer: number | undefined;
   for (const button of all('[data-preview]')) {
     button.addEventListener('click', () => {
-      toast.textContent = `Not live yet. ${PRODUCT_NAME} is not released.`;
+      // The build writes what to say on the button itself (see launch.ts).
+      toast.textContent = button.dataset['preview'] || `Not live yet. ${PRODUCT_NAME} is not released.`;
       toast.hidden = false;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {

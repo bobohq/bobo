@@ -17,6 +17,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { ruleFileText, scenarioFor, scenarioOf } from '../site/src/cookbook/load';
 import { COOKBOOK_FILE, COOKBOOK_PATH, RECIPES, recipeFile, recipePath } from '../site/src/cookbook/recipes';
+import { withoutLaunchLinks } from './site-launch-links';
 import { DEMO } from '../site/src/playground/demo';
 import { judgeUnder, linesOf, namesOf, questionOn, settle } from '../site/src/playground/model';
 import { parseRuleFile } from '../src/hub/index';
@@ -70,6 +71,12 @@ const text = (markup) =>
     .replaceAll('&quot;', '"')
     .replaceAll('&#39;', "'")
     .replaceAll('&amp;', '&');
+
+/** A built page without the link that names its own address: that link loads nothing. */
+const withoutCanonical = (markup) => {
+  expect(markup.match(/<link rel="canonical" href="https:\/\/bobo\.fyi\/[^"]*">/g)).toHaveLength(1);
+  return markup.replace(/<link rel="canonical" href="https:\/\/bobo\.fyi\/[^"]*">/, '');
+};
 
 const all = (markup, pattern) => [...markup.matchAll(pattern)].map((match) => match[1]);
 const idsIn = (markup) => new Set(all(markup, /\sid="([^"]+)"/g));
@@ -590,7 +597,7 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
   const recipe = recipeOf(slug);
   const rules = load(slug);
   const scenario = scenarioOf(recipe);
-  const page = () => built.get(recipeFile(slug)) ?? '';
+  const page = () => withoutLaunchLinks(built.get(recipeFile(slug)) ?? '');
 
   describe('its rule file', () => {
     it('is read by the loader and accepted by the policy', () => {
@@ -744,7 +751,7 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       expect(html).not.toMatch(/\sstyle\s*=/i);
       expect(html).not.toMatch(/\son[a-z]+\s*=/i);
       expect(html).not.toMatch(/javascript:/i);
-      expect(html).not.toMatch(/(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
+      expect(withoutCanonical(html)).not.toMatch(/(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
       expect(html).not.toMatch(/<!--/);
       const scripts = all(html, /(<script\b[^>]*>[\s\S]*?<\/script>)/g);
       expect(scripts.length).toBeGreaterThan(0);
@@ -752,7 +759,8 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
         expect(script).toMatch(/^<script type="module" crossorigin src="\/assets\/[^"]+\.js"><\/script>$/);
       }
       // Every file the page loads was built.
-      const files = [...all(html, /<link\b[^>]*\shref="([^"]*)"/g), ...all(html, /<script\b[^>]*\ssrc="([^"]*)"/g)];
+      const head = withoutCanonical(html);
+      const files = [...all(head, /<link\b[^>]*\shref="([^"]*)"/g), ...all(head, /<script\b[^>]*\ssrc="([^"]*)"/g)];
       expect(files.length).toBeGreaterThan(2);
       for (const file of files) {
         expect(built.has(file.slice(1)) || existsSync(path.join(site, 'public', file)), file).toBe(true);
@@ -836,7 +844,7 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
 });
 
 describe('cookbook: the page that lists the recipes', () => {
-  const page = () => built.get(COOKBOOK_FILE) ?? '';
+  const page = () => withoutLaunchLinks(built.get(COOKBOOK_FILE) ?? '');
 
   it('is built under the same policy, with its title and one h1', () => {
     const html = page();

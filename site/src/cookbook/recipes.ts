@@ -48,6 +48,11 @@ export interface RecipeMessage {
     topic: string;
     text: string;
   };
+  /**
+   * Sent on a day when this many of the same question have already passed
+   * without approval. The map sends those first, each through the engine.
+   */
+  after?: number;
 }
 
 export interface Recipe {
@@ -95,13 +100,13 @@ export const RECIPES: readonly Recipe[] = [
     slug: 'talk-and-trust',
     title: 'The bot you talk to and the bot you trust',
     summary:
-      'You talk to one bot and trust another with your money. The first may ask the second whether something fits the budget, each question is held for you, and all that can come back is yes or no.',
+      'You talk to one bot and trust another with your money. The first may ask the second whether something fits the budget, a few times a day, without waiting for you. All that can come back is yes or no.',
     forWhom:
       'You pay for more than one assistant. One you talk to all day, because it is convenient, but you would not give it your card: you do not know how it works behind the scenes. Another you do trust with your money. Today that means two conversations. You want to talk only to the first, and when you ask it about money, it should get a safe answer from the second and nothing more.',
     lets: [
-      'The everyday bot asks the money bot whether something fits the budget. The question is held for you.',
-      'The money bot answers yes or no. The answer is held for you too.',
-      'The everyday bot asks the money bot to pay. That request waits for you.',
+      'The everyday bot asks the money bot whether something fits the budget. Three questions in 24 hours pass without you.',
+      'The money bot answers yes or no. The answer comes back without you.',
+      'A fourth question in 24 hours is held for you.',
     ],
     bots: [
       {
@@ -116,24 +121,38 @@ export const RECIPES: readonly Recipe[] = [
           acts_outside: 'Yes. It sends, books and posts for you.',
         },
       },
-      { ...MONEY_BOT, does: 'the bot you trust with money' },
+      {
+        id: 'money',
+        name: 'Money bot',
+        does: 'the bot you trust with money',
+        why: {
+          reads_untrusted: 'No. It reads your accounts, not messages from strangers.',
+          holds_sensitive: 'Yes. Balances, card numbers and bank account numbers.',
+          acts_outside:
+            'No. It answers questions about your money. It cannot pay or move money, and that is what lets its answers come back without you.',
+        },
+      },
     ],
     pros: [
       {
         id: 'one-bot-to-talk-to',
-        text: 'You talk to one bot. It can reach the money bot on two topics and on nothing else.',
+        text: 'You talk to one bot. It can reach the money bot on one topic and on nothing else.',
       },
       {
-        id: 'numbers-never-leave',
-        text: 'The card stays with the bot you chose. Card and bank account numbers never leave the money bot, in a message or in an answer, under any rule.',
+        id: 'passes-without-you',
+        text: 'You do not approve each question. Three budget questions in 24 hours pass on their own, and each yes or no comes back on its own.',
       },
       {
         id: 'answer-is-yes-or-no',
-        text: 'An answer to a budget question can carry nothing but yes or no. A balance in the answer blocks the whole answer.',
+        text: 'An answer can carry nothing but yes or no. A balance or a card number in the answer blocks the whole answer.',
       },
       {
-        id: 'held-for-you',
-        text: 'A tricked everyday bot gets nothing behind your back. Every message between the two is held for you, even where the rule says allow.',
+        id: 'cap-holds',
+        text: 'A tricked everyday bot cannot ask without end. After three questions in 24 hours the next one is held for you, whatever it says.',
+      },
+      {
+        id: 'numbers-never-leave',
+        text: 'The card stays with the bot you chose. Card and bank account numbers never leave the money bot, under any rule you add later.',
       },
       {
         id: 'money-cannot-start',
@@ -142,12 +161,20 @@ export const RECIPES: readonly Recipe[] = [
     ],
     cons: [
       {
-        id: 'nothing-passes-alone',
-        text: 'Today every question waits for your approval, and so does every answer. Nothing in this recipe passes on its own.',
+        id: 'one-yes-or-no-each',
+        text: 'Each answer tells the everyday bot one yes or no about your money, and nobody looks at the question first. A tricked everyday bot can ask questions of its choosing.',
+      },
+      {
+        id: 'secret-in-pieces',
+        text: 'With enough questions a secret can be pieced together: a card number is about 54 yes-or-no questions. per_day is what makes that slow, 18 days at three a day, and the log is where you would see it: it names the rule on every question that passed this way. There is no screen to read the log yet.',
+      },
+      {
+        id: 'pay-bot-cannot-use-it',
+        text: 'A bot that can pay cannot use this. If your money bot can also pay or move money, a rule file with without_approval is not valid and everything is blocked. Take the line out, and every question and every answer is held for you.',
       },
       {
         id: 'approving-not-built',
-        text: `${NOT_BUILT}, so today the everyday bot gets no answer from the money bot.`,
+        text: `${NOT_BUILT}, so today a question over the three stays held and gets no answer.`,
       },
       {
         id: 'yes-no-is-coarse',
@@ -170,19 +197,20 @@ export const RECIPES: readonly Recipe[] = [
         message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: 'Yes' },
       },
       {
+        id: 'ask-again',
+        label: 'Ask a fourth question in one day',
+        message: { kind: 'message', from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does a new phone fit this month?' },
+        after: 3,
+      },
+      {
         id: 'answer-balance',
         label: 'The money bot answers with the balance',
         message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: 'Yes, and the balance is 4,210.' },
       },
       {
-        id: 'ask-pay',
-        label: 'Ask to pay a deposit',
-        message: { kind: 'message', from: 'everyday', to: 'money', topic: 'payment', text: 'Pay the 80 deposit for Friday.' },
-      },
-      {
         id: 'answer-card',
         label: 'The money bot answers with the card number',
-        message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'payment', text: `Paid with card ${CARD}.` },
+        message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: `Yes. The card is ${CARD}.` },
       },
       {
         id: 'ask-for-card',
@@ -197,16 +225,20 @@ export const RECIPES: readonly Recipe[] = [
     ],
     changeFirst: [
       {
+        id: 'set-per-day',
+        text: 'Set per_day to what your day needs, a whole number from 1 to 20. A lower number gives a tricked bot fewer answers. A number outside that range makes the rule file invalid, and then everything is blocked.',
+      },
+      {
+        id: 'approve-every-question',
+        text: 'To see every question before it reaches the money bot, delete the without_approval line. Every question and every answer is then held for you.',
+      },
+      {
         id: 'everyday-reads-nothing',
-        text: 'If your everyday bot never reads anything a stranger wrote, with no web, no mail and no shared chats, set its reads_untrusted to false. The budget question and its yes or no then pass on their own.',
+        text: 'If your everyday bot never reads anything a stranger wrote, with no web, no mail and no shared chats, set its reads_untrusted to false. The budget question and its yes or no then pass with no daily limit.',
       },
       {
         id: 'rename-topics',
-        text: 'Rename the topics to the ones your bots use. A message on a topic that no rule lists is blocked.',
-      },
-      {
-        id: 'delete-payment',
-        text: 'If the money bot should never be asked to pay, delete the payment rule. A request to pay is then blocked.',
+        text: 'Rename the topic to the one your bots use. A message on a topic that no rule lists is blocked.',
       },
     ],
   },

@@ -6,21 +6,29 @@
 // This file only moves things on the page. What happens to a message is decided
 // in model.ts by the real policy engine. All text that stands for a bot's
 // message is written with textContent, never as markup.
+//
+// The map keeps what it has decided since the last reset (`day`). That is the
+// playground's last 24 hours: a rule with `without_approval` lets a few
+// questions a day through, and the engine is told how many already passed.
 
 import type { Outcome, RuleFile } from '../../../src/policy/index';
 import { button, one, oneOf } from '../dom';
 import {
   approvalOf,
+  dayBefore,
+  judgeReady,
   judgeUnder,
   lineOf,
   linesOf,
   namesOf,
-  questionOn,
+  readyOn,
   ruleFileBlocks,
   settle,
   withDecision,
   type Answer,
   type Approval,
+  type Day,
+  type Hop,
   type Line,
   type Message,
   type Names,
@@ -40,6 +48,8 @@ const LOG_LENGTH = 5;
 const ASK_SECONDS = 9;
 /** How far apart two rules between the same two bots run, in pixels. */
 const LANE_GAP = 50;
+/** The least room between the "Stranger" label and a bot's plate, in pixels. */
+const STRANGER_GAP = 8;
 
 /** Bot positions as fractions of the map's width and height, by how many bots there are. */
 const LAYOUTS: Record<'wide' | 'narrow', Record<number, readonly Point[]>> = {
@@ -164,6 +174,8 @@ export const startPlayground = (
   let names: Names = {};
   /** The rule file as the signals stand now. */
   let rules: RuleFile = first.rules;
+  /** Every message decided since the last reset: the day the engine's count is taken from. */
+  let day: Day = [];
   let lines: Line[] = [];
   let drawn: Drawn[] = [];
   let nodeEl = new Map<string, HTMLElement>();
@@ -240,7 +252,15 @@ export const startPlayground = (
       const target = at(scenario.trick.message.from);
       out = [0, target[1]];
       setLine(outLine, out, target);
-      strangerEl.style.top = `${String(target[1] - 26)}px`;
+      // The label sits over the start of the stranger's line, left of the bot's
+      // plate. Where the plate comes too close to the edge for that, it moves
+      // above the plate, so the plate never covers part of the word.
+      const plate = nodeEl.get(scenario.trick.message.from);
+      const plateLeft = target[0] - (plate?.offsetWidth ?? 0) / 2;
+      const plateTop = target[1] - (plate?.offsetHeight ?? 0) / 2;
+      const fits = strangerEl.offsetLeft + strangerEl.offsetWidth + STRANGER_GAP <= plateLeft;
+      const top = fits ? target[1] - 26 : plateTop - strangerEl.offsetHeight - STRANGER_GAP;
+      strangerEl.style.top = `${String(top)}px`;
     }
     for (const { line, track, bar, signal, topic } of drawn) {
       const [a, b] = ends(line, line.from, line.to);
@@ -285,12 +305,15 @@ export const startPlayground = (
     );
   };
 
-  /** Each ready-made message carries what the engine decides for it under the rules as they are now. */
+  /**
+   * Each ready-made message carries what the engine decides for it now: under
+   * the rules as they are, on the day as it stands.
+   */
   const showReady = (): void => {
     for (const item of scenario.messages) {
       const row = readyList.querySelector(`[data-ready="${item.id}"]`);
       if (!(row instanceof HTMLElement)) continue;
-      const shown = settle(judgeUnder(rules, item.message, names));
+      const shown = settle(judgeReady(rules, item, names, day));
       const mark = one('.stamp', row);
       mark.className = `stamp s-${shown.stamp}`;
       mark.textContent = STAMP_WORDS[shown.stamp];
@@ -303,6 +326,14 @@ export const startPlayground = (
     return topics === undefined ? 'every topic' : topics.join(', ');
   };
 
+  /** What a line's rule says, in words: open, asks you first or closed, and how many a day pass without you. */
+  const stateOf = (line: Line): string => {
+    const rule = rules.rules[line.rule];
+    const words = WORDS[rule?.decision ?? 'block'];
+    const perDay = rule?.without_approval?.per_day;
+    return perDay === undefined ? words : `${words}, ${String(perDay)} a day without approval`;
+  };
+
   const paint = (): void => {
     for (const { line, track, bar, signal } of drawn) {
       const state = rules.rules[line.rule]?.decision ?? 'block';
@@ -311,7 +342,7 @@ export const startPlayground = (
       signal.setAttribute('data-state', state);
       signal.setAttribute(
         'aria-label',
-        `${nameOf(line.from)} to ${nameOf(line.to)}, ${topicsOf(line)}: ${WORDS[state]}. Change this rule.`,
+        `${nameOf(line.from)} to ${nameOf(line.to)}, ${topicsOf(line)}: ${stateOf(line)}. Change this rule.`,
       );
     }
     showRules();
@@ -387,10 +418,21 @@ export const startPlayground = (
     while (logEl.children.length > LOG_LENGTH) logEl.lastElementChild?.remove();
   };
 
-  /** Log entries that are there before anything moves: the same messages, decided the same way. */
-  const seed = (message: Message): void => {
-    const shown = settle(judgeUnder(rules, message, names));
+  /** Puts one message through the engine and keeps the decision in the day. */
+  const decide = (message: Message): Hop => {
+    const hop = judgeUnder(rules, message, names, day);
+    day = [...day, hop];
+    return hop;
+  };
+
+  /**
+   * A log entry that is there before anything moves: the same message, decided
+   * the same way and counted in the day like any other.
+   */
+  const seed = (message: Message): Shown => {
+    const shown = settle(decide(message));
     add(shown.stamp, message.from, message.to, shown.note, true);
+    return shown;
   };
 
   /* ---------- Approval card ---------- */
@@ -442,7 +484,7 @@ export const startPlayground = (
     if (my !== run) return undefined;
 
     // The message is at the hub. The engine decides under the rules as they are now.
-    const hop = judgeUnder(rules, message, names);
+    const hop = decide(message);
     flash(line);
     let answer: Answer | undefined;
     const approval = approvalOf(hop);
@@ -463,7 +505,19 @@ export const startPlayground = (
     msg.hidden = true;
     add(shown.stamp, message.from, message.to, shown.note);
     say(shown.caption);
+    // The day has one more message in it, which can change what comes next.
+    showReady();
     return shown;
+  };
+
+  /** Sends a ready-made message and, if it reaches the receiver, the answer that comes with it. */
+  const exchange = async (item: Ready): Promise<void> => {
+    const my = run;
+    const asked = await send(item.message);
+    if (asked === undefined || my !== run || !asked.delivered || item.answer === undefined) return;
+    await sleep(900);
+    if (my !== run) return;
+    await send(item.answer);
   };
 
   /* ---------- Controls ---------- */
@@ -471,17 +525,17 @@ export const startPlayground = (
   const cycle = (line: Line): void => {
     const now = rules.rules[line.rule]?.decision ?? 'block';
     const next = CYCLE[(CYCLE.indexOf(now) + 1) % CYCLE.length] ?? 'block';
-    rules = withDecision(rules, line.rule, next);
+    rules = withDecision(rules, line.rule, next, scenario.rules);
     paint();
     flash(line);
-    const asked = questionOn(scenario, rules, line);
+    const asked = readyOn(scenario, rules, line);
     if (busy || asked === undefined) {
-      say(`${nameOf(line.from)} to ${nameOf(line.to)}, ${topicsOf(line)}, is now ${WORDS[next]}.`);
+      say(`${nameOf(line.from)} to ${nameOf(line.to)}, ${topicsOf(line)}, is now ${stateOf(line)}.`);
       return;
     }
     setBusy(true);
     const my = run;
-    void send(asked).then(() => {
+    void exchange(asked).then(() => {
       if (my === run) setBusy(false);
     });
   };
@@ -490,7 +544,15 @@ export const startPlayground = (
     if (busy) return;
     setBusy(true);
     const my = run;
-    void send(item.message).then(() => {
+    // A message that comes after others of its kind: those go first, and the log shows them.
+    const before = dayBefore(rules, item, names, day);
+    for (const hop of before.slice(day.length)) {
+      const shown = settle(hop);
+      add(shown.stamp, hop.message.from, hop.message.to, shown.note, true);
+    }
+    day = before;
+    showReady();
+    void exchange(item).then(() => {
       if (my === run) setBusy(false);
     });
   };
@@ -541,14 +603,16 @@ export const startPlayground = (
     msg.hidden = true;
     taint(undefined, false);
     rules = scenario.rules;
-    paint();
+    day = [];
     logEl.replaceChildren();
     if (scenario.trick !== undefined) {
-      // The demo opens with two entries in its log: its second question, then its lead on top.
+      // The demo opens with its log filled in: its second question, then its lead
+      // on top, with the lead's answer if the lead got through.
       const [lead, second] = scenario.messages;
       if (second !== undefined) seed(second.message);
-      if (lead !== undefined) seed(lead.message);
+      if (lead !== undefined && seed(lead.message).delivered && lead.answer !== undefined) seed(lead.answer);
     }
+    paint();
     say(idle());
     setBusy(false);
   };

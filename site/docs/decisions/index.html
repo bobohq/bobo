@@ -23,7 +23,7 @@
     <ol class="steps">
       <li><div><strong>Identify</strong><p>The hub works out which bot is calling from its key, and from nothing else. A name written inside a message changes nothing.</p></div></li>
       <li><div><strong>Find the rule</strong><p>It looks for the rules that cover this sender, this receiver and this topic. If there is none, the message is blocked, or held if you set <code>defaults.unlisted_pair</code> to <code>ask</code>.</p></div></li>
-      <li><div><strong>Path check</strong><p>It looks at the three risk facts of both bots. If together they have all three, the message is never delivered without you.</p></div></li>
+      <li><div><strong>Path check</strong><p>It looks at the three risk facts of both bots. If together they have all three, the message is not delivered without you. There is <a href="#without-approval">one exception</a>, and it is one you write yourself.</p></div></li>
       <li><div><strong>Content check</strong><p>A reply must fit the answer shape of its rule. The detectors then read the text. What they find is redacted, or blocks the message if the sender must never let that kind of data out.</p></div></li>
       <li><div><strong>Deliver in an envelope</strong><p>An allowed message goes to the receiver's inbox inside an envelope that the hub writes: who sent it, on what topic, and whether the sender reads untrusted content. The sender's text is carried as data, apart from the hub's own words.</p></div></li>
       <li><div><strong>Log</strong><p>The decision is added to the log, whatever it was. A log entry holds the reasons and never the message text.</p></div></li>
@@ -59,12 +59,18 @@
     <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>
     <p>On such a route an <code>allow</code> becomes <code>ask</code>, and a <code>block</code> stays <code>block</code>. Replies on the route are held too.</p>
 
+    <h3 id="without-approval">The one exception: without_approval</h3>
+    <p>A rule may carry <code>without_approval</code> with a number, <code>per_day</code>. A question under that rule then passes the path check without you, while fewer than <code>per_day</code> questions from that bot to that bot have passed in the last 24 hours. Its yes or no comes back without you too. The next question is held for you, with the reason <code>daily_cap</code>.</p>
+    <p>It is accepted only on a rule with <code>decision: allow</code>, <code>answer: yes-no</code> and named <code>topics</code>, where every bot in <code>to</code> has <code>acts_outside: false</code>, and with a <code>per_day</code> that is a whole number from 1 to 20. A rule that asks for more makes the whole file invalid, and an invalid file blocks everything. An answer that is not yes or no is blocked, as always.</p>
+    <p data-cost="without-approval">What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
+    <p>The example and the full list are under <a href="/docs/rule-file/#without-approval">Without approval</a> on the rule file page.</p>
+
     <h3 id="always-blocked">What is always blocked</h3>
     <ul>
       <li>a sender or a receiver that is not listed in <code>bots</code></li>
       <li>a topic that is not written like a topic</li>
       <li>a message that no rule covers, unless <code>defaults.unlisted_pair</code> is <code>ask</code></li>
-      <li>a reply that does not fit its answer shape</li>
+      <li>a reply that does not fit its answer shape, with or without <code>without_approval</code></li>
       <li>data on the sending bot's <code>never_leaves</code> list</li>
       <li>a message text over 16 KiB</li>
       <li>a rule file that is invalid in any way</li>

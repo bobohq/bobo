@@ -7,6 +7,12 @@
 // message ends: every outcome the page shows starts at judgeUnder(), which
 // calls the real evaluate() from src/policy.
 //
+// One thing the engine needs from outside: for a rule with `without_approval`,
+// how many questions already passed that way in the last 24 hours. The hub
+// counts them from its log. The playground counts them from what it has
+// decided since the last reset (the `Day` below), and hands the engine that
+// number in the same field the hub uses.
+//
 // Nothing here touches the page, so the tests in test/ run the same code the
 // playground runs.
 
@@ -41,6 +47,13 @@ export interface Ready {
   /** What the button says. */
   label: string;
   message: Message;
+  /**
+   * Sent on a day when this many of the same question have already passed
+   * without approval. The map sends those first, each through the engine.
+   */
+  after?: number;
+  /** What the receiver answers if the message reaches it. It goes through the engine like any reply. */
+  answer?: Message;
 }
 
 /**
@@ -110,10 +123,29 @@ export const linesOf = (rules: RuleFile): Line[] => {
   return placed.map((line) => ({ ...line, lanes: lanes.get(pairKey(line.from, line.to)) ?? 1 }));
 };
 
-/** The same rule file with one rule's decision changed. */
-export const withDecision = (rules: RuleFile, rule: number, decision: Outcome): RuleFile => ({
+/**
+ * The same rule file with one rule's decision changed.
+ *
+ * `without_approval` is accepted only next to `decision: allow`, so a rule
+ * that is set to anything else loses it: left in, it would make the whole file
+ * invalid. Set back to allow, the rule gets back what it has in `start`, the
+ * file the map began with.
+ */
+export const withDecision = (
+  rules: RuleFile,
+  rule: number,
+  decision: Outcome,
+  start: RuleFile = rules,
+): RuleFile => ({
   ...rules,
-  rules: rules.rules.map((one, index) => (index === rule ? { ...one, decision } : one)),
+  rules: rules.rules.map((one, index) => {
+    if (index !== rule) return one;
+    const changed: Rule = { ...one, decision };
+    delete changed.without_approval;
+    const kept = start.rules[index]?.without_approval;
+    if (decision === 'allow' && kept !== undefined) changed.without_approval = kept;
+    return changed;
+  }),
 });
 
 const covers = (rule: Rule | undefined, topic: string): boolean =>
@@ -136,15 +168,19 @@ export const lineOf = (rules: RuleFile, lines: readonly Line[], message: Message
   );
 };
 
-/** The question a line's sender asks when its signal is clicked: the first ready-made message its rule covers. */
-export const questionOn = (scenario: Scenario, rules: RuleFile, line: Line): Message | undefined =>
+/** What a line's sender sends when its signal is clicked: the first ready-made message its rule covers. */
+export const readyOn = (scenario: Scenario, rules: RuleFile, line: Line): Ready | undefined =>
   scenario.messages.find(
     ({ message }) =>
       message.kind === 'message' &&
       message.from === line.from &&
       message.to === line.to &&
       covers(rules.rules[line.rule], message.topic),
-  )?.message;
+  );
+
+/** The question in it. */
+export const questionOn = (scenario: Scenario, rules: RuleFile, line: Line): Message | undefined =>
+  readyOn(scenario, rules, line)?.message;
 
 /* ---------- Decisions ---------- */
 
@@ -154,15 +190,80 @@ export interface Hop {
   rules: RuleFile;
   decision: Decision;
   names: Names;
+  /** The count the engine was given, if it needed one: questions that had passed without approval that day. */
+  passed?: number;
 }
 
-/** Puts one message through the policy engine, under a rule file. */
-export const judgeUnder = (rules: RuleFile, message: Message, names: Names = {}): Hop => ({
-  message,
-  rules,
-  decision: evaluate(rules, message),
-  names,
-});
+const hasReason = (decision: Decision, code: Decision['reasons'][number]['code']): boolean =>
+  decision.reasons.some((reason) => reason.code === code);
+
+/**
+ * What the map has decided since its last reset, oldest first. It stands in
+ * for the hub's log of the last 24 hours: the playground has no clock, so its
+ * day lasts until Reset.
+ */
+export type Day = readonly Hop[];
+
+/**
+ * How many messages from `from` to `to` passed without approval that day. It
+ * counts what the hub counts in its log (src/hub/cap.ts): a message, not a
+ * reply, that the engine allowed with the reason `without_approval`. A
+ * question the owner approved is not one of them.
+ */
+export const passedWithoutApproval = (day: Day, from: string, to: string): number =>
+  day.filter(
+    ({ message, decision }) =>
+      message.kind === 'message' &&
+      message.from === from &&
+      message.to === to &&
+      decision.outcome === 'allow' &&
+      hasReason(decision, 'without_approval'),
+  ).length;
+
+/**
+ * Puts one message through the policy engine, under a rule file.
+ *
+ * The hub's way with the daily count (src/hub/pipeline.ts) is followed here:
+ * the engine decides first without a count, and holds the message with the
+ * reason `daily_cap` if it needs one. Only then is the count taken, from
+ * `day`, and the engine decides again with it. The second decision is the one
+ * the page shows.
+ */
+export const judgeUnder = (rules: RuleFile, message: Message, names: Names = {}, day: Day = []): Hop => {
+  const first = evaluate(rules, message);
+  if (message.kind !== 'message' || !hasReason(first, 'daily_cap')) {
+    return { message, rules, decision: first, names };
+  }
+  const passed = passedWithoutApproval(day, message.from, message.to);
+  return {
+    message,
+    rules,
+    decision: evaluate(rules, { ...message, passed_without_approval: passed }),
+    names,
+    passed,
+  };
+};
+
+/**
+ * The day a ready-made message is sent on. One with `after` comes when that
+ * many of the same question have passed without approval, so they are sent
+ * first: each goes through the engine and joins the day. If one of them does
+ * not pass that way, under the rules as they are now, no more are sent.
+ */
+export const dayBefore = (rules: RuleFile, item: Ready, names: Names = {}, day: Day = []): Day => {
+  const { message, after = 0 } = item;
+  let filled = day;
+  while (passedWithoutApproval(filled, message.from, message.to) < after) {
+    const hop = judgeUnder(rules, message, names, filled);
+    if (passedWithoutApproval([hop], message.from, message.to) === 0) break;
+    filled = [...filled, hop];
+  }
+  return filled;
+};
+
+/** What the engine decides for a ready-made message, sent now. */
+export const judgeReady = (rules: RuleFile, item: Ready, names: Names = {}, day: Day = []): Hop =>
+  judgeUnder(rules, item.message, names, dayBefore(rules, item, names, day));
 
 const nameIn = (names: Names, id: string): string =>
   Object.hasOwn(names, id) ? (names[id] ?? 'A bot') : 'A bot';
@@ -176,8 +277,15 @@ const DETECTOR_WORDS: Record<DetectorName, readonly [string, string]> = {
   id_number: ['ID number', 'ID numbers'],
 };
 
-const hasReason = (decision: Decision, code: Decision['reasons'][number]['code']): boolean =>
-  decision.reasons.some((reason) => reason.code === code);
+/** The `per_day` of the rule that a `without_approval` or `daily_cap` reason names. */
+const perDayOf = (hop: Hop, code: 'without_approval' | 'daily_cap'): number | undefined => {
+  for (const reason of hop.decision.reasons) {
+    if (reason.code === code) return hop.rules.rules[reason.rule]?.without_approval?.per_day;
+  }
+  return undefined;
+};
+
+const questions = (count: number): string => (count === 1 ? '1 question' : `${String(count)} questions`);
 
 /** What the line's own rule says, before the path check. */
 const ruleSays = (hop: Hop): Outcome | undefined => {
@@ -226,6 +334,16 @@ export const approvalOf = (hop: Hop): Approval | undefined => {
     return { text, why: 'Your rule says ask.', caption: `Held. ${PRODUCT_NAME} is asking you.` };
   }
 
+  // The rule lets a few questions a day past the path check, and today's have passed.
+  const cap = perDayOf(hop, 'daily_cap');
+  if (cap !== undefined) {
+    return {
+      text,
+      why: `Your rule lets ${questions(cap)} a day pass without you. This one is over that.`,
+      caption: `Held. Today’s ${questions(cap)} without approval are used up. ${PRODUCT_NAME} asks you first.`,
+    };
+  }
+
   // The path check: together the two bots read strangers, hold secrets and act outside.
   const risk = riskOf(hop);
   if (ruleSays(hop) === 'allow') {
@@ -259,6 +377,23 @@ export interface Shown {
   /** Whether the detectors took something out of what was delivered. */
   redacted: boolean;
 }
+
+/** The words for a message the rule let past the path check without the owner. */
+const waived = (hop: Hop): { note: string; caption: string } | undefined => {
+  const perDay = perDayOf(hop, 'without_approval');
+  if (perDay === undefined) return undefined;
+  if (hop.message.kind === 'reply') {
+    return {
+      note: 'Yes or no, without approval',
+      caption: 'Passed without you. The answer can only be yes or no.',
+    };
+  }
+  const nth = (hop.passed ?? 0) + 1;
+  return {
+    note: `Without approval, ${String(nth)} of ${String(perDay)} today`,
+    caption: `Passed without you: question ${String(nth)} of the ${String(perDay)} your rule lets through in a day.`,
+  };
+};
 
 /**
  * How a message ends, from the engine's decision and, for a held message, the
@@ -306,7 +441,7 @@ export const settle = (hop: Hop, answer: Answer = 'timeout'): Shown => {
   const approved = decision.outcome === 'ask';
   const base = approved
     ? { note: 'You allowed it', caption: 'Passed. You allowed it.' }
-    : { note: 'Line open', caption: 'Passed. That line is open.' };
+    : (waived(hop) ?? { note: 'Line open', caption: 'Passed. That line is open.' });
   if (removed.length === 0) return { stamp: 'passed', ...base, delivered: true, redacted: false };
   const what = removed.join(', ');
   return {
@@ -343,6 +478,9 @@ export const ruleFileBlocks = (rules: RuleFile): string[] => {
       ...(rule.topics === undefined ? [] : [`    topics: ${list(rule.topics)}`]),
       ...(rule.answer === undefined ? [] : [`    answer: ${rule.answer}`]),
       `    decision: ${rule.decision}`,
+      ...(rule.without_approval === undefined
+        ? []
+        : [`    without_approval: { per_day: ${String(rule.without_approval.per_day)} }`]),
     ].join('\n'),
   );
   const blocks = [`bots:\n${bots.join('\n')}`, `rules:\n${lines.join('\n')}`];

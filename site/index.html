@@ -79,7 +79,7 @@
 
       <div class="ready" id="ready" hidden>
         <h2 class="side-title">Ready-made messages</h2>
-        <p class="panel-note">Each one shows what the policy engine decides for it under the signals as they are now. Click one to send it.</p>
+        <p class="panel-note">Each one shows what the policy engine decides for it now: under the signals as they are, after the messages already sent. Click one to send it. Reset starts the day again.</p>
         <ul class="ready-list" id="readyList"></ul>
       </div>
 
@@ -134,7 +134,7 @@
   <section class="sec wrap" id="why">
     <h2>Safe alone. Risky together.</h2>
     <p>You talk to one bot all day, but you would not give it your card: it reads what strangers write, and one of them could talk it into anything. So your card stays with a bot you trust, and you end up running two conversations.</p>
-    <p>A careful setup like that gives each bot two of three powers. Connect the two and the pair holds all three. With bobo between them, the everyday bot can ask a money question, the question is held for you, and only yes or no can come back. <span id="approving-note">Approving a held message is not built yet, so today it stays held.</span></p>
+    <p>A careful setup like that leaves no bot with all three powers. Connect the two and the pair holds all three. With bobo between them, a message on that path is held for you, unless you write a rule that lets a few yes-or-no questions a day through: the everyday bot asks a money question, and only yes or no can come back. <span id="approving-note">Approving a held message is not built yet, so today a held message stays held.</span></p>
     <div class="panel pairbox" id="pairbox" data-mode="direct">
       <div class="seg" role="group" aria-label="How the two bots are connected">
         <button type="button" data-mode="apart" aria-pressed="false">Apart</button>
@@ -159,7 +159,7 @@
           <ul class="lamps">
             <li>Reads strangers</li>
             <li class="on">Holds secrets</li>
-            <li class="on">Acts for you</li>
+            <li>Acts for you</li>
           </ul>
         </div>
       </div>
@@ -176,14 +176,15 @@
         <h3>The bot you talk to and the bot you trust</h3>
         <ul class="case-bots" aria-label="Bots involved">
           <li data-bot="everyday" data-facts="reads_untrusted acts_outside">Everyday bot<span>reads strangers, acts for you</span></li>
-          <li data-bot="money" data-facts="holds_sensitive acts_outside">Money bot<span>holds secrets, acts for you</span></li>
+          <li data-bot="money" data-facts="holds_sensitive">Money bot<span>holds secrets</span></li>
         </ul>
-        <p>You talk to one bot and keep your card with another. The first asks whether a dinner fits the budget. bobo holds the question for you, and only yes or no can come back: no balance and no card number can ride along.</p>
+        <p>You talk to one bot and trust another with your money: it answers, and it cannot pay. The first asks whether a dinner fits the budget, and yes or no comes back without waiting for you. No balance and no card number can ride along. Each answer still tells the first bot one yes or no, so the rule stops at three questions a day: the fourth is held for you.</p>
         <pre class="case-rule" tabindex="0"><code>- from: everyday
   to: money
   topics: [budget-check]
   answer: yes-no
-  decision: allow</code></pre>
+  decision: allow
+  without_approval: { per_day: 3 }</code></pre>
         <p class="case-more"><a class="textlink" href="/cookbook/talk-and-trust/">Try this recipe</a></p>
       </article>
 

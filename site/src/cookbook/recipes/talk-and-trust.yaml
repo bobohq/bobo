@@ -7,24 +7,28 @@
 #
 # The everyday bot reads what strangers write and can act for you, and the
 # money bot holds your accounts. Together they have all three risk facts, so
-# the hub holds every message between them for you, even where a rule says
-# allow.
+# the hub would hold every message between them for you. without_approval
+# lets three budget questions in 24 hours pass without you, and the yes or no
+# come back. The fourth question is held for you.
+#
+# The hub accepts without_approval only because the money bot cannot act
+# outside: it answers, it does not pay. Each answer still tells the everyday
+# bot one yes or no about your money, so keep per_day as low as your day needs.
 
 bots:
   everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
-  money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+  money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
 
 rules:
   - from: everyday
     to: money
     topics: [budget-check]
-    answer: yes-no        # the money bot may only answer yes or no
-    decision: allow       # held anyway: the path check
-  - from: everyday
-    to: money
-    topics: [payment]
-    decision: ask         # every request to pay goes to you first
+    answer: yes-no                    # the money bot may only answer yes or no
+    decision: allow
+    without_approval: { per_day: 3 }  # three questions in 24 hours pass without you
 
+# A second lock. Under the rule above the yes-or-no form already refuses an
+# answer with a number in it. This holds if you ever add a rule with free text.
 never_leaves:
   money: [card_number, bank_account]
 

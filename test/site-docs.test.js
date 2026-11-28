@@ -450,3 +450,203 @@ describe('docs pages: the examples on the decisions page', () => {
     expect(read('ARCHITECTURE.md')).toContain('A message text is at most 16 KiB');
   });
 });
+
+// `without_approval` is the one way past the path check. The pages say what the
+// reference says about it, limit for limit, with the same statement of what it
+// costs, and the engine does what they say.
+describe('docs pages: without_approval', () => {
+  const reference = read('docs/policy/rule-file.md').replaceAll('\r\n', '\n');
+  const section = reference.slice(
+    reference.indexOf('\n### Without approval\n'),
+    reference.indexOf('\n## ', reference.indexOf('\n### Without approval\n') + 1),
+  );
+  /** Markdown as a reader sees it: no code marks. */
+  const plain = (markdown) => markdown.replaceAll('`', '');
+  /** The list that follows a line of the reference's section. */
+  const listAfter = (line) => {
+    const from = section.indexOf(`\n${line}\n\n`) + line.length + 3;
+    return section.slice(from, section.indexOf('\n\n', from)).split('\n').map((item) => plain(item.replace(/^- /, '')));
+  };
+  const cost = plain(section.split('\n').find((line) => line.startsWith('What it costs you:')) ?? '');
+
+  const ruleFilePage = written['rule-file'].replaceAll('\r\n', '\n');
+  const decisionsPage = written['decisions'].replaceAll('\r\n', '\n');
+  const itemsOf = (page, name) =>
+    all(new RegExp(`<ul data-list="${name}">([\\s\\S]*?)</ul>`).exec(page)?.[1] ?? '', /<li>([\s\S]*?)<\/li>/g).map(text);
+  const costOn = (page) => all(page, /<p data-cost="without-approval">([\s\S]*?)<\/p>/g).map(text);
+
+  const example = text(/<code data-rule-file="without-approval">([\s\S]*?)<\/code>/.exec(ruleFilePage)?.[1] ?? '');
+  const load = (source) => {
+    const result = parseRuleFile(source);
+    if (!result.ok) throw new Error(result.problem.message);
+    return result.rules;
+  };
+  const question = (rules, passed) =>
+    evaluate(rules, {
+      kind: 'message',
+      from: 'everyday',
+      to: 'money',
+      topic: 'budget-check',
+      text: 'Can I afford a 300 dinner?',
+      ...(passed === undefined ? {} : { passed_without_approval: passed }),
+    });
+  const answer = (rules, words) =>
+    evaluate(rules, { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: words });
+  const codes = (decision) => decision.reasons.map((reason) => reason.code);
+
+  it('the reference has the section the pages are held to', () => {
+    expect(section.length).toBeGreaterThan(1000);
+    expect(cost.length).toBeGreaterThan(200);
+    expect(listAfter('It is accepted only where a tricked bot can do little:')).toHaveLength(4);
+    expect(listAfter('What happens then:')).toHaveLength(5);
+  });
+
+  it('the rule-file page lists the fields of a rule that the reference lists, in its order', () => {
+    const table = reference.slice(reference.indexOf('\n### `rules`\n'));
+    const rows = table.slice(table.indexOf('| --- |'), table.indexOf('\n\n', table.indexOf('| --- |'))).split('\n').slice(1);
+    const fields = rows.flatMap((row) => all(row.split('|')[1] ?? '', /`([a-z_]+)`/g));
+    expect(fields).toEqual(['from', 'to', 'topics', 'answer', 'without_approval', 'decision']);
+    expect(namesInTable(ruleFilePage, 'rules')).toEqual(fields);
+  });
+
+  it('the example on the rule-file page is the example of the reference, and a valid rule file', () => {
+    const inReference = /```yaml\n([\s\S]*?)```/.exec(section)?.[1] ?? '';
+    expect(example).toBe(inReference);
+    expect(parseRuleFile(example)).toMatchObject({ ok: true });
+    expect(checkRuleFile(load(example))).toEqual({ ok: true });
+    expect(load(example).rules).toEqual([
+      {
+        from: 'everyday',
+        to: 'money',
+        topics: ['budget-check'],
+        answer: 'yes-no',
+        decision: 'allow',
+        without_approval: { per_day: 5 },
+      },
+    ]);
+  });
+
+  it('the example decides what the page says: five questions pass, the sixth is held, and only yes or no comes back', () => {
+    const rules = load(example);
+    expect(example).toContain('# the sixth question in 24 hours is held for you');
+    // These two bots have all three risk facts between them: the path check would hold every question.
+    const { everyday, money } = rules.bots;
+    for (const fact of ['reads_untrusted', 'holds_sensitive', 'acts_outside']) expect(everyday[fact] || money[fact]).toBe(true);
+    for (const passed of [0, 1, 2, 3, 4]) {
+      const decision = question(rules, passed);
+      expect(decision.outcome).toBe('allow');
+      expect(decision.reasons).toEqual([{ code: 'rule', rule: 0 }, { code: 'without_approval', rule: 0 }]);
+    }
+    const sixth = question(rules, 5);
+    expect(sixth.outcome).toBe('ask');
+    expect(codes(sixth)).toEqual(['rule', 'path_check', 'daily_cap']);
+    // Without a count from the hub a question is held, never passed.
+    expect(codes(question(rules))).toEqual(['rule', 'path_check', 'daily_cap']);
+    expect(answer(rules, 'Yes')).toMatchObject({ outcome: 'allow', text: 'yes' });
+    expect(answer(rules, 'no')).toMatchObject({ outcome: 'allow', text: 'no' });
+    for (const words of ['Yes, the balance is 4,210', '4210', 'maybe']) {
+      expect(answer(rules, words)).toEqual({ outcome: 'block', reasons: [{ code: 'answer_shape', rule: 0 }] });
+    }
+    // Taken off, the same file holds the question and the answer: the path check.
+    const without = load(example);
+    delete without.rules[0].without_approval;
+    expect(codes(question(without, 0))).toEqual(['rule', 'path_check']);
+    expect(answer(without, 'yes').outcome).toBe('ask');
+  });
+
+  it('the rule-file page gives the limits and the effects of the reference, word for word', () => {
+    expect(itemsOf(ruleFilePage, 'without-approval-limits')).toEqual(
+      listAfter('It is accepted only where a tricked bot can do little:'),
+    );
+    expect(itemsOf(ruleFilePage, 'without-approval-effects')).toEqual(listAfter('What happens then:'));
+    expect(text(ruleFilePage)).toContain(
+      'A rule that asks for more makes the whole file invalid, and an invalid file blocks everything.',
+    );
+    expect(plain(section)).toContain(
+      'A rule that asks for more makes the whole file invalid, and an invalid file blocks everything.',
+    );
+  });
+
+  it('every limit the pages give is one the policy enforces', () => {
+    const rules = load(example);
+    const withRule = (change, bots = rules.bots) => {
+      const rule = { ...rules.rules[0], ...change };
+      for (const [key, value] of Object.entries(rule)) if (value === undefined) delete rule[key];
+      return { ...rules, bots, rules: [rule] };
+    };
+    const invalid = [
+      withRule({ decision: 'ask' }),
+      withRule({ decision: 'block' }),
+      withRule({ answer: 'number' }),
+      withRule({ answer: 'time-window' }),
+      withRule({ answer: undefined }),
+      withRule({ topics: undefined }),
+      withRule({}, { ...rules.bots, money: { ...rules.bots.money, acts_outside: true } }),
+    ];
+    for (const file of invalid) {
+      expect(checkRuleFile(file)).toEqual({ ok: false, path: 'rules.0.without_approval' });
+      // An invalid file blocks everything: the question, and the answer too.
+      expect(codes(question(file, 0))).toEqual(['invalid_rules']);
+      expect(codes(answer(file, 'yes'))).toEqual(['invalid_rules']);
+    }
+    for (const perDay of [0, 21, 2.5, -1]) {
+      const file = withRule({ without_approval: { per_day: perDay } });
+      expect(checkRuleFile(file)).toEqual({ ok: false, path: 'rules.0.without_approval.per_day' });
+      expect(question(file, 0).outcome).toBe('block');
+    }
+    for (const perDay of [1, 20]) {
+      const file = withRule({ without_approval: { per_day: perDay } });
+      expect(checkRuleFile(file)).toEqual({ ok: true });
+      expect(question(file, perDay - 1).outcome).toBe('allow');
+      expect(question(file, perDay).outcome).toBe('ask');
+    }
+  });
+
+  it('both pages state what it costs, in the words of the reference', () => {
+    expect(cost).toContain('a card number is about 54 yes-or-no questions');
+    expect(cost).toContain('per_day is what makes that slow, and the log is where you would see it');
+    expect(costOn(ruleFilePage)).toEqual([cost]);
+    expect(costOn(decisionsPage)).toEqual([cost]);
+  });
+
+  it('the decisions page says the path check has one exception, with the same limits', () => {
+    const page = text(decisionsPage);
+    expect(page).not.toContain('never delivered without you');
+    expect(page).toContain('the message is not delivered without you. There is one exception, and it is one you write yourself.');
+    expect(decisionsPage).toContain('<h3 id="without-approval">The one exception: without_approval</h3>');
+    const part = text(decisionsPage.slice(decisionsPage.indexOf('id="without-approval"'), decisionsPage.indexOf('id="always-blocked"')));
+    for (const limit of [
+      'decision: allow',
+      'answer: yes-no',
+      'named topics',
+      'every bot in to has acts_outside: false',
+      'a whole number from 1 to 20',
+      'A rule that asks for more makes the whole file invalid, and an invalid file blocks everything.',
+      'An answer that is not yes or no is blocked',
+      'with the reason daily_cap',
+    ]) {
+      expect(part, limit).toContain(limit);
+    }
+    expect(page).toContain('a reply that does not fit its answer shape, with or without without_approval');
+    expect(plain(reference)).toContain('a reply that does not fit its answer shape, with or without without_approval');
+    // Both pages lead to each other's section, and the rule-file page to the recipe built on it.
+    expect(decisionsPage).toContain('href="/docs/rule-file/#without-approval"');
+    expect(ruleFilePage).toContain('href="#without-approval"');
+    expect(ruleFilePage).toContain('href="/cookbook/talk-and-trust/"');
+  });
+
+  it('says what is true of the count and the log today', () => {
+    // The hub counts from its log, and the hub that runs today keeps its log in memory.
+    expect(read('src/hub/pipeline.ts')).toContain('await deps.store.readLog()');
+    const limits = text(written['limits']);
+    expect(limits).toContain('A running hub keeps everything in memory. Stopping it loses every key, every message and the log.');
+    expect(limits).toContain('There is no screen for the rule map, for approvals or for reading the log.');
+    expect(limits).toContain(
+      'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',
+    );
+    expect(limits).toContain('per_day makes guessing slow. It does not stop it.');
+    expect(text(ruleFilePage)).toContain(
+      'There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again.',
+    );
+  });
+});

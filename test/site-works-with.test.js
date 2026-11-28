@@ -14,6 +14,7 @@ import path from 'node:path';
 import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { BOT_NAMES, DEMO } from '../site/src/playground/demo';
 import { parseRuleFile } from '../src/hub/index';
 import { checkRuleFile, evaluate } from '../src/policy/index';
 
@@ -331,15 +332,25 @@ describe('use cases: examples, not reviews', () => {
     }
   });
 
-  it('the bot you talk to and the bot you trust: the question is held, only yes or no can come back, and any other answer is blocked', () => {
+  it('the bot you talk to and the bot you trust: three questions a day pass without the owner, the fourth is held, only yes or no can come back, and any other answer is blocked', () => {
     const rules = load(card('talk-and-trust'));
-    expect(rules.rules[0].decision).toBe('allow');
+    expect(rules.rules[0]).toMatchObject({ decision: 'allow', without_approval: { per_day: 3 } });
+    expect(rules.bots.money.acts_outside).toBe(false);
     const ask = { kind: 'message', from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' };
+    // The count is the hub's: how many such questions passed in the last 24 hours.
+    for (const passed of [0, 1, 2]) {
+      const decision = evaluate(rules, { ...ask, passed_without_approval: passed });
+      expect(decision.outcome).toBe('allow');
+      expect(codes(decision)).toEqual(['rule', 'without_approval']);
+    }
+    const fourth = evaluate(rules, { ...ask, passed_without_approval: 3 });
+    expect(fourth.outcome).toBe('ask');
+    expect(codes(fourth)).toEqual(['rule', 'path_check', 'daily_cap']);
+    // With no count the question never passes on a guess.
     expect(evaluate(rules, ask).outcome).toBe('ask');
-    expect(codes(evaluate(rules, ask))).toContain('path_check');
     const answer = (words) => evaluate(rules, { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: words });
-    expect(answer('yes')).toMatchObject({ outcome: 'ask', text: 'yes' });
-    expect(answer('no')).toMatchObject({ outcome: 'ask', text: 'no' });
+    expect(answer('yes')).toMatchObject({ outcome: 'allow', text: 'yes' });
+    expect(answer('no')).toMatchObject({ outcome: 'allow', text: 'no' });
     const long = answer('Yes, the balance is 4,210 and the card is 4111 1111 1111 1111');
     expect(long.outcome).toBe('block');
     expect(codes(long)).toContain('answer_shape');
@@ -370,5 +381,51 @@ describe('use cases: examples, not reviews', () => {
   it('says that approving a held message is not built yet', () => {
     expect(text(examples)).toContain('Approving a held message is not built yet, so today a held message stays held.');
     expect(examples).toContain('href="/docs/decisions/"');
+  });
+});
+
+// "Safe alone. Risky together." shows the same two bots the map leads with.
+describe('landing page: the pair of bots above the examples', () => {
+  const why = landing.slice(landing.indexOf('id="why"'), landing.indexOf('id="examples"'));
+  const LAMPS = { 'Reads strangers': 'reads_untrusted', 'Holds secrets': 'holds_sensitive', 'Acts for you': 'acts_outside' };
+  const plates = [...why.matchAll(/<div class="plate">\s*<h3>([^<]+)<\/h3>\s*<ul class="lamps">([\s\S]*?)<\/ul>/g)].map(
+    ([, name, lamps]) => ({
+      name,
+      lamps: Object.fromEntries(
+        [...lamps.matchAll(/<li( class="on")?>([^<]+)<\/li>/g)].map(([, on, label]) => [LAMPS[label], on !== undefined]),
+      ),
+    }),
+  );
+
+  it('lights for each bot the risk facts the map gives it', () => {
+    expect(plates.map((plate) => plate.name)).toEqual([BOT_NAMES.everyday, BOT_NAMES.money]);
+    expect(plates[0].lamps).toEqual(DEMO.rules.bots.everyday);
+    expect(plates[1].lamps).toEqual(DEMO.rules.bots.money);
+  });
+
+  it('has no bot with all three, and a pair with all three', () => {
+    for (const plate of plates) expect(Object.values(plate.lamps).filter(Boolean).length).toBeLessThan(3);
+    for (const fact of Object.values(LAMPS)) expect(plates.some((plate) => plate.lamps[fact]), fact).toBe(true);
+    expect(read('site/src/sections.ts')).toContain("apart: 'Neither bot holds all three. Neither can leak on its own.'");
+  });
+
+  it('says what the map does with that pair: held, unless a rule lets a few yes-or-no questions a day through', () => {
+    const words = text(why);
+    expect(words).toContain(
+      'a message on that path is held for you, unless you write a rule that lets a few yes-or-no questions a day through',
+    );
+    expect(words).toContain('only yes or no can come back');
+    expect(words).toContain('Approving a held message is not built yet, so today a held message stays held.');
+    // The map's lead rule is that rule, and without it the same question is held.
+    const [lead] = DEMO.rules.rules;
+    expect(lead).toMatchObject({ from: 'everyday', to: 'money', answer: 'yes-no', decision: 'allow', without_approval: { per_day: 3 } });
+    const ask = { kind: 'message', from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' };
+    expect(evaluate(DEMO.rules, { ...ask, passed_without_approval: 0 }).outcome).toBe('allow');
+    const plain = JSON.parse(JSON.stringify(DEMO.rules));
+    for (const rule of plain.rules) delete rule.without_approval;
+    expect(checkRuleFile(plain)).toEqual({ ok: true });
+    const held = evaluate(plain, { ...ask, passed_without_approval: 0 });
+    expect(held.outcome).toBe('ask');
+    expect(held.reasons.map((reason) => reason.code)).toEqual(['rule', 'path_check']);
   });
 });

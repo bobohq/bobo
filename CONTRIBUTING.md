@@ -54,7 +54,7 @@ npm run site:preview  # serve site/dist, under the same content security policy 
 - `site/src/playground/model.ts` holds the playground's rule file and messages, and calls `evaluate()`. It does not touch the page, so the tests run the same code the page runs. Every outcome shown on the page must come from a decision of the engine.
 - A built page has no inline script or style and loads nothing from another origin. The font is self-hosted. `test/site-page.test.js` checks the landing page as written, and `test/site-docs.test.js` builds the site and checks every docs page as built. Check the built pages yourself with `npm run site:preview` and an open browser console.
 - Text that stands for a bot's message is written with `textContent`, never as markup.
-- Nothing here deploys the site.
+- The site is built to be hosted on Cloudflare as static files at bobo.fyi. `site/wrangler.jsonc` is its hosting configuration, separate from the hub's, and `site/public/_headers` holds the response headers, including the same content security policy the page is built with (`test/site-hosting.test.js` keeps the two the same). Only the owner publishes: `npm run site:build`, then `npx wrangler deploy --config site/wrangler.jsonc`. CI does not deploy.
 
 ### Docs pages
 

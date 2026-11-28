@@ -86,8 +86,8 @@ defaults:
         <tr><td><code>from</code>, <code>to</code></td><td>yes</td><td>One bot id or a list of them. Each must be listed in <code>bots</code>.</td></tr>
         <tr><td><code>topics</code></td><td>no</td><td>The topics the rule covers, at least one. Without it, the rule covers every topic.</td></tr>
         <tr><td><code>answer</code></td><td>no</td><td>The only form a reply may take: <code>yes-no</code>, <code>number</code> or <code>time-window</code>. Without it, a reply is free text.</td></tr>
-        <tr><td><code>decision</code></td><td>yes</td><td><code>allow</code>: deliver it. <code>ask</code>: hold it until you approve. <code>block</code>: drop it.</td></tr>
         <tr><td><code>without_approval</code></td><td>no</td><td>Lets a few yes-or-no questions a day pass the path check without you. See <a href="#without-approval">Without approval</a>.</td></tr>
+        <tr><td><code>decision</code></td><td>yes</td><td><code>allow</code>: deliver it. <code>ask</code>: hold it until you approve. <code>block</code>: drop it.</td></tr>
       </tbody>
     </table>
     <p>Rules have no order. When several cover the same message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>

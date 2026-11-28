@@ -48,6 +48,8 @@ const LOG_LENGTH = 5;
 const ASK_SECONDS = 9;
 /** How far apart two rules between the same two bots run, in pixels. */
 const LANE_GAP = 50;
+/** The least room between the "Stranger" label and a bot's plate, in pixels. */
+const STRANGER_GAP = 8;
 
 /** Bot positions as fractions of the map's width and height, by how many bots there are. */
 const LAYOUTS: Record<'wide' | 'narrow', Record<number, readonly Point[]>> = {
@@ -250,7 +252,15 @@ export const startPlayground = (
       const target = at(scenario.trick.message.from);
       out = [0, target[1]];
       setLine(outLine, out, target);
-      strangerEl.style.top = `${String(target[1] - 26)}px`;
+      // The label sits over the start of the stranger's line, left of the bot's
+      // plate. Where the plate comes too close to the edge for that, it moves
+      // above the plate, so the plate never covers part of the word.
+      const plate = nodeEl.get(scenario.trick.message.from);
+      const plateLeft = target[0] - (plate?.offsetWidth ?? 0) / 2;
+      const plateTop = target[1] - (plate?.offsetHeight ?? 0) / 2;
+      const fits = strangerEl.offsetLeft + strangerEl.offsetWidth + STRANGER_GAP <= plateLeft;
+      const top = fits ? target[1] - 26 : plateTop - strangerEl.offsetHeight - STRANGER_GAP;
+      strangerEl.style.top = `${String(top)}px`;
     }
     for (const { line, track, bar, signal, topic } of drawn) {
       const [a, b] = ends(line, line.from, line.to);
@@ -537,9 +547,11 @@ export const startPlayground = (
     // A message that comes after others of its kind: those go first, and the log shows them.
     const before = dayBefore(rules, item, names, day);
     for (const hop of before.slice(day.length)) {
-      add(settle(hop).stamp, hop.message.from, hop.message.to, settle(hop).note, true);
+      const shown = settle(hop);
+      add(shown.stamp, hop.message.from, hop.message.to, shown.note, true);
     }
     day = before;
+    showReady();
     void exchange(item).then(() => {
       if (my === run) setBusy(false);
     });

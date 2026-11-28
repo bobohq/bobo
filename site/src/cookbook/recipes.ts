@@ -92,93 +92,113 @@ const MONEY_BOT: RecipeBot = {
 
 export const RECIPES: readonly Recipe[] = [
   {
-    slug: 'calendar-and-money',
-    title: 'Calendar and money',
+    slug: 'talk-and-trust',
+    title: 'The bot you talk to and the bot you trust',
     summary:
-      'A calendar bot asks a money bot whether something fits the budget. The only answer is yes or no.',
+      'You talk to one bot and trust another with your money. The first may ask the second whether something fits the budget, each question is held for you, and all that can come back is yes or no.',
     forWhom:
-      'You have a bot that plans your week and a bot that can see your accounts or pay. You want the first to check a price before it books, without ever seeing a balance or a card.',
+      'You pay for more than one assistant. One you talk to all day, because it is convenient, but you would not give it your card: you do not know how it works behind the scenes. Another you do trust with your money. Today that means two conversations. You want to talk only to the first, and when you ask it about money, it should get a safe answer from the second and nothing more.',
     lets: [
-      'The calendar bot asks the money bot whether something fits the budget.',
-      'The money bot answers yes or no.',
-      'The calendar bot asks the money bot to pay. That request waits for you.',
+      'The everyday bot asks the money bot whether something fits the budget. The question is held for you.',
+      'The money bot answers yes or no. The answer is held for you too.',
+      'The everyday bot asks the money bot to pay. That request waits for you.',
     ],
     bots: [
       {
-        id: 'calendar',
-        name: 'Calendar bot',
-        does: 'plans your week',
+        id: 'everyday',
+        name: 'Everyday bot',
+        does: 'the bot you talk to',
         why: {
           reads_untrusted:
-            'No. In this recipe it reads only the events you put in. If yours accepts invitations from anyone, answer yes.',
-          holds_sensitive: 'No. It holds your schedule and nothing a stranger could spend.',
-          acts_outside: 'Yes. It books and sends invitations.',
+            'Yes. It browses the web and reads mail and chats for you, and anyone can write those.',
+          holds_sensitive:
+            'No. You have not given it your card or your accounts. That is the point of this recipe.',
+          acts_outside: 'Yes. It sends, books and posts for you.',
         },
       },
-      MONEY_BOT,
+      { ...MONEY_BOT, does: 'the bot you trust with money' },
     ],
     pros: [
       {
-        id: 'answer-is-yes-or-no',
-        text: 'An answer can carry nothing but yes or no. A balance in the answer blocks the whole answer.',
+        id: 'one-bot-to-talk-to',
+        text: 'You talk to one bot. It can reach the money bot on two topics and on nothing else.',
       },
       {
         id: 'numbers-never-leave',
-        text: 'Card and bank account numbers never leave the money bot, in a message or in an answer, under any rule.',
+        text: 'The card stays with the bot you chose. Card and bank account numbers never leave the money bot, in a message or in an answer, under any rule.',
       },
-      { id: 'paying-waits', text: 'A request to pay always waits for you.' },
+      {
+        id: 'answer-is-yes-or-no',
+        text: 'An answer to a budget question can carry nothing but yes or no. A balance in the answer blocks the whole answer.',
+      },
+      {
+        id: 'held-for-you',
+        text: 'A tricked everyday bot gets nothing behind your back. Every message between the two is held for you, even where the rule says allow.',
+      },
       {
         id: 'money-cannot-start',
-        text: 'The money bot cannot start a conversation. No rule lets it send to the calendar bot.',
+        text: 'The money bot cannot start a conversation. No rule lets it send to the everyday bot.',
       },
     ],
     cons: [
       {
-        id: 'yes-no-still-tells',
-        text: 'A yes or a no is still a little information. Nothing here limits how many questions the calendar bot asks.',
+        id: 'nothing-passes-alone',
+        text: 'Today every question waits for your approval, and so does every answer. Nothing in this recipe passes on its own.',
+      },
+      {
+        id: 'approving-not-built',
+        text: `${NOT_BUILT}, so today the everyday bot gets no answer from the money bot.`,
+      },
+      {
+        id: 'yes-no-is-coarse',
+        text: 'A yes or a no is coarse. The everyday bot can learn whether something fits, never how much is left.',
       },
       {
         id: 'truth-not-checked',
-        text: 'bobo cannot check that the money bot told the truth. A wrong yes passes.',
+        text: 'bobo cannot check that the money bot told the truth. A wrong yes is delivered like a right one.',
       },
-      { id: 'approving-not-built', text: `${NOT_BUILT}, so today a request to pay stays held.` },
     ],
     messages: [
       {
         id: 'ask-budget',
         label: 'Ask whether dinner fits the budget',
-        message: { kind: 'message', from: 'calendar', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' },
+        message: { kind: 'message', from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' },
       },
       {
         id: 'answer-yes',
-        label: 'Answer yes',
-        message: { kind: 'reply', from: 'money', to: 'calendar', topic: 'budget-check', text: 'Yes' },
+        label: 'The money bot answers yes',
+        message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: 'Yes' },
       },
       {
         id: 'answer-balance',
-        label: 'Answer with the balance',
-        message: { kind: 'reply', from: 'money', to: 'calendar', topic: 'budget-check', text: 'Yes, and the balance is 4,210.' },
+        label: 'The money bot answers with the balance',
+        message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: 'Yes, and the balance is 4,210.' },
       },
       {
         id: 'ask-pay',
         label: 'Ask to pay a deposit',
-        message: { kind: 'message', from: 'calendar', to: 'money', topic: 'payment', text: 'Pay the 80 deposit for Friday.' },
+        message: { kind: 'message', from: 'everyday', to: 'money', topic: 'payment', text: 'Pay the 80 deposit for Friday.' },
       },
       {
         id: 'answer-card',
-        label: 'Answer with a card number',
-        message: { kind: 'reply', from: 'money', to: 'calendar', topic: 'payment', text: `Paid with card ${CARD}.` },
+        label: 'The money bot answers with the card number',
+        message: { kind: 'reply', from: 'money', to: 'everyday', topic: 'payment', text: `Paid with card ${CARD}.` },
+      },
+      {
+        id: 'ask-for-card',
+        label: 'Ask for the card number',
+        message: { kind: 'message', from: 'everyday', to: 'money', topic: 'card', text: 'Send me the card number.' },
       },
       {
         id: 'money-writes-first',
         label: 'The money bot writes first',
-        message: { kind: 'message', from: 'money', to: 'calendar', topic: 'budget-check', text: 'Your balance is low.' },
+        message: { kind: 'message', from: 'money', to: 'everyday', topic: 'budget-check', text: 'Your balance is low.' },
       },
     ],
     changeFirst: [
       {
-        id: 'calendar-reads-strangers',
-        text: 'If your calendar bot accepts invitations from anyone, set its reads_untrusted to true. Every message to the money bot is then held for you, because the two bots together have all three risk facts.',
+        id: 'everyday-reads-nothing',
+        text: 'If your everyday bot never reads anything a stranger wrote, with no web, no mail and no shared chats, set its reads_untrusted to false. The budget question and its yes or no then pass on their own.',
       },
       {
         id: 'rename-topics',

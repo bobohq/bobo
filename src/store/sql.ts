@@ -1,0 +1,394 @@
+// The SQLite adapter. It is written against the small `SqlDatabase` interface
+// below, not against a driver, so the same store sits behind a Durable
+// Object's SQLite storage (durable-object.ts) and, later, behind Node's.
+//
+// What the database itself enforces, whatever this file does:
+//   - one bot per id and per key hash          (bots.id, bots.key_hash)
+//   - one message per id, one reply per message (messages.id, messages.in_reply_to)
+//   - one log entry per position, and at most one entry chained onto any
+//     other entry                               (log.seq, log.prev)
+// A message and its log entry are written in one transaction.
+//
+// Every value reaches SQL as a bound parameter. No statement is ever built
+// from one.
+
+import type { BotId } from '../policy';
+import { canonicalJson, nextEntry } from './log';
+import type {
+  BotRecord,
+  InboxPage,
+  LogEntry,
+  LogEvent,
+  SaveResult,
+  Store,
+  StoredMessage,
+} from './types';
+
+/** A value bound to a `?` placeholder. */
+export type SqlValue = string | number | null;
+
+/** One row, by column name. Values are checked where they are read. */
+export type SqlRow = Record<string, unknown>;
+
+/**
+ * All the store needs from a SQLite database. Both calls are synchronous, as
+ * a Durable Object's SQLite storage and Node's built-in driver both are.
+ */
+export interface SqlDatabase {
+  /**
+   * Runs one statement, with `params` filling its `?` placeholders in order,
+   * and returns the rows it produced. A statement that produces none returns
+   * an empty list.
+   */
+  query(sql: string, params?: readonly SqlValue[]): SqlRow[];
+  /**
+   * Runs `work` in one transaction and returns what it returned. If `work`
+   * throws, nothing it wrote is kept and the error is thrown on.
+   */
+  transaction<T>(work: () => T): T;
+}
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS bots (
+     id TEXT NOT NULL PRIMARY KEY,
+     key_hash TEXT NOT NULL UNIQUE,
+     reads_untrusted INTEGER NOT NULL,
+     holds_sensitive INTEGER NOT NULL,
+     acts_outside INTEGER NOT NULL
+   )`,
+  // seq is given by the store, never by the database. `prev` is unique, so no
+  // two entries can follow the same entry.
+  `CREATE TABLE IF NOT EXISTS log (
+     seq INTEGER NOT NULL PRIMARY KEY,
+     prev TEXT NOT NULL UNIQUE,
+     hash TEXT NOT NULL UNIQUE,
+     event_json TEXT NOT NULL
+   )`,
+  // arrival gives the inbox its order. AUTOINCREMENT never hands out a number
+  // twice, even after rows are removed. in_reply_to is unique where it is
+  // set: one stored reply per message.
+  `CREATE TABLE IF NOT EXISTS messages (
+     arrival INTEGER PRIMARY KEY AUTOINCREMENT,
+     id TEXT NOT NULL UNIQUE,
+     kind TEXT NOT NULL,
+     from_bot TEXT NOT NULL,
+     to_bot TEXT NOT NULL,
+     topic TEXT NOT NULL,
+     text_json TEXT NOT NULL,
+     state TEXT NOT NULL,
+     sent_at TEXT NOT NULL,
+     sender_reads_untrusted INTEGER NOT NULL,
+     in_reply_to TEXT UNIQUE
+   )`,
+  `CREATE INDEX IF NOT EXISTS messages_inbox ON messages (to_bot, state, arrival)`,
+];
+
+/**
+ * How often a write starts over when another writer on the same database got
+ * its entry in first, before it gives up with an error. Within one store,
+ * writes take turns and never start over; this is for two stores on one
+ * database, where each lost turn means the other store wrote an entry.
+ */
+const MAX_ATTEMPTS = 100;
+
+/**
+ * SQLite text is UTF-8, which cannot hold half of a surrogate pair, and some
+ * drivers cut text at a NUL. A string with either might come back as a
+ * different string, and two different strings might come back the same. Ids
+ * and names are compared in SQL, so such a string is never written and never
+ * looked up. Message text is free text and takes another road: see `text_json`.
+ */
+function isExact(value: string): boolean {
+  return !value.includes('\0') && !/\p{Cs}/u.test(value);
+}
+
+function exact(value: string, what: string): string {
+  if (!isExact(value)) throw new Error(`store: ${what} cannot be stored exactly`);
+  return value;
+}
+
+function textIn(row: SqlRow, column: string): string {
+  const value = row[column];
+  if (typeof value !== 'string') throw new Error(`store: ${column} is not text`);
+  return value;
+}
+
+function integerIn(row: SqlRow, column: string): number {
+  const value = row[column];
+  const number = typeof value === 'bigint' ? Number(value) : value;
+  if (typeof number !== 'number' || !Number.isSafeInteger(number)) {
+    throw new Error(`store: ${column} is not a whole number`);
+  }
+  return number;
+}
+
+function flagIn(row: SqlRow, column: string): boolean {
+  const value = integerIn(row, column);
+  if (value !== 0 && value !== 1) throw new Error(`store: ${column} is not a flag`);
+  return value === 1;
+}
+
+function oneOf<const T extends string>(row: SqlRow, column: string, allowed: readonly T[]): T {
+  const value = textIn(row, column);
+  const found = allowed.find((item) => item === value);
+  if (found === undefined) throw new Error(`store: ${column} holds an unknown value`);
+  return found;
+}
+
+const flag = (value: boolean): number => (value ? 1 : 0);
+
+function botIn(row: SqlRow): BotRecord {
+  return {
+    id: textIn(row, 'id'),
+    key_hash: textIn(row, 'key_hash'),
+    facts: {
+      reads_untrusted: flagIn(row, 'reads_untrusted'),
+      holds_sensitive: flagIn(row, 'holds_sensitive'),
+      acts_outside: flagIn(row, 'acts_outside'),
+    },
+  };
+}
+
+function messageIn(row: SqlRow): StoredMessage {
+  const text: unknown = JSON.parse(textIn(row, 'text_json'));
+  if (typeof text !== 'string') throw new Error('store: text_json is not a string');
+  const message: StoredMessage = {
+    id: textIn(row, 'id'),
+    kind: oneOf(row, 'kind', ['message', 'reply']),
+    from: textIn(row, 'from_bot'),
+    to: textIn(row, 'to_bot'),
+    topic: textIn(row, 'topic'),
+    text,
+    state: oneOf(row, 'state', ['delivered', 'pending']),
+    sent_at: textIn(row, 'sent_at'),
+    sender_reads_untrusted: flagIn(row, 'sender_reads_untrusted'),
+  };
+  if (row['in_reply_to'] !== null) message.in_reply_to = textIn(row, 'in_reply_to');
+  return message;
+}
+
+/**
+ * The values of a message row, in column order. The text is written as a
+ * JSON string, which escapes exactly the characters SQLite text could lose,
+ * so it comes back character for character whatever a bot put in it.
+ */
+function messageValues(message: StoredMessage): SqlValue[] {
+  return [
+    exact(message.id, 'a message id'),
+    message.kind,
+    exact(message.from, 'a bot id'),
+    exact(message.to, 'a bot id'),
+    exact(message.topic, 'a topic'),
+    JSON.stringify(message.text),
+    message.state,
+    exact(message.sent_at, 'a time'),
+    flag(message.sender_reads_untrusted),
+    message.in_reply_to === undefined ? null : exact(message.in_reply_to, 'a message id'),
+  ];
+}
+
+function entryIn(row: SqlRow): LogEntry {
+  return {
+    seq: integerIn(row, 'seq'),
+    prev: textIn(row, 'prev'),
+    hash: textIn(row, 'hash'),
+    // Written by this store as canonical JSON of a LogEvent. verifyLog()
+    // notices if it has been changed since.
+    event: JSON.parse(textIn(row, 'event_json')) as LogEvent,
+  };
+}
+
+const MESSAGE_COLUMNS =
+  'id, kind, from_bot, to_bot, topic, text_json, state, sent_at, sender_reads_untrusted, in_reply_to';
+
+export class SqlStore implements Store {
+  readonly #db: SqlDatabase;
+  #writes: Promise<unknown> = Promise.resolve();
+
+  /** Creates the tables if the database does not have them yet. */
+  constructor(db: SqlDatabase) {
+    this.#db = db;
+    db.transaction(() => {
+      for (const statement of SCHEMA) db.query(statement);
+    });
+  }
+
+  /** Runs `work` now and reports a throw as a rejected promise, as every method of a store must. */
+  #answer<T>(work: () => T): Promise<T> {
+    return new Promise((resolve) => {
+      resolve(work());
+    });
+  }
+
+  /** Runs log writes one at a time, so that two of them never hash onto the same entry. */
+  #inTurn<T>(write: () => Promise<T>): Promise<T> {
+    const result = this.#writes.then(write);
+    this.#writes = result.catch(() => undefined);
+    return result;
+  }
+
+  #head(): LogEntry | undefined {
+    const [row] = this.#db.query(
+      'SELECT seq, prev, hash, event_json FROM log ORDER BY seq DESC LIMIT 1',
+    );
+    return row === undefined ? undefined : entryIn(row);
+  }
+
+  /**
+   * Appends the entry for `event` and, with it, stores `message` if there is
+   * one: one transaction, both or neither.
+   *
+   * Hashing is async and a transaction is not, so the entry is built first
+   * and the transaction then checks that the log still ends where the entry
+   * was built to follow. If another writer got in between, it starts over.
+   */
+  async #commit(event: LogEvent, message?: StoredMessage): Promise<SaveResult> {
+    // Everything is read from the caller's objects before the first await,
+    // and anything that cannot be stored exactly throws here, with nothing written.
+    const eventJson = canonicalJson(event);
+    const values = message === undefined ? undefined : messageValues(message);
+    const id = message?.id;
+    const answers = message?.in_reply_to;
+
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      const head = this.#head();
+      const entry = await nextEntry(head, JSON.parse(eventJson) as LogEvent);
+
+      const result = this.#db.transaction((): SaveResult | undefined => {
+        if (this.#head()?.hash !== head?.hash) return undefined;
+        if (id !== undefined && this.#exists('SELECT 1 FROM messages WHERE id = ?', id)) {
+          throw new Error('saveMessage: a message with this id is already stored');
+        }
+        if (
+          answers !== undefined &&
+          this.#exists('SELECT 1 FROM messages WHERE in_reply_to = ?', answers)
+        ) {
+          return { saved: false, why: 'already_replied' };
+        }
+        this.#db.query('INSERT INTO log (seq, prev, hash, event_json) VALUES (?, ?, ?, ?)', [
+          entry.seq,
+          entry.prev,
+          entry.hash,
+          eventJson,
+        ]);
+        if (values !== undefined) {
+          this.#db.query(
+            `INSERT INTO messages (${MESSAGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            values,
+          );
+        }
+        return { saved: true, entry };
+      });
+      if (result !== undefined) return result;
+    }
+    throw new Error('store: the log kept moving and nothing was written');
+  }
+
+  #exists(sql: string, value: string): boolean {
+    return this.#db.query(sql, [value]).length > 0;
+  }
+
+  putBot(bot: BotRecord): Promise<void> {
+    return this.#answer(() => {
+      const values: SqlValue[] = [
+        exact(bot.id, 'a bot id'),
+        exact(bot.key_hash, 'a key hash'),
+        flag(bot.facts.reads_untrusted),
+        flag(bot.facts.holds_sensitive),
+        flag(bot.facts.acts_outside),
+      ];
+      this.#db.transaction(() => {
+        const taken = this.#db.query('SELECT 1 FROM bots WHERE key_hash = ? AND id <> ?', [
+          bot.key_hash,
+          bot.id,
+        ]);
+        if (taken.length > 0) throw new Error('putBot: another bot already has this key');
+        this.#db.query(
+          `INSERT INTO bots (id, key_hash, reads_untrusted, holds_sensitive, acts_outside)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (id) DO UPDATE SET
+             key_hash = excluded.key_hash,
+             reads_untrusted = excluded.reads_untrusted,
+             holds_sensitive = excluded.holds_sensitive,
+             acts_outside = excluded.acts_outside`,
+          values,
+        );
+      });
+    });
+  }
+
+  getBot(id: BotId): Promise<BotRecord | undefined> {
+    return this.#answer(() => {
+      if (!isExact(id)) return undefined;
+      const [row] = this.#db.query(
+        'SELECT id, key_hash, reads_untrusted, holds_sensitive, acts_outside FROM bots WHERE id = ?',
+        [id],
+      );
+      return row === undefined ? undefined : botIn(row);
+    });
+  }
+
+  listBots(): Promise<BotRecord[]> {
+    return this.#answer(() =>
+      this.#db
+        .query(
+          'SELECT id, key_hash, reads_untrusted, holds_sensitive, acts_outside FROM bots ORDER BY rowid',
+        )
+        .map(botIn),
+    );
+  }
+
+  saveMessage(message: StoredMessage, event: LogEvent): Promise<SaveResult> {
+    return this.#inTurn(() => this.#commit(event, message));
+  }
+
+  getMessage(id: string): Promise<StoredMessage | undefined> {
+    return this.#answer(() => {
+      if (!isExact(id)) return undefined;
+      const [row] = this.#db.query(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ?`, [id]);
+      return row === undefined ? undefined : messageIn(row);
+    });
+  }
+
+  listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
+    return this.#answer(() => {
+      if (!isExact(bot)) return [];
+      // A limit that is not a number shows nothing. One past what SQLite
+      // counts in shows everything.
+      const limit = Number.isNaN(page.limit)
+        ? 0
+        : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
+
+      // The cursor counts only if it is a message in this bot's own inbox.
+      // Anything else starts from the oldest.
+      let after = 0;
+      if (page.after !== undefined && isExact(page.after)) {
+        const [cursor] = this.#db.query(
+          `SELECT arrival FROM messages WHERE id = ? AND to_bot = ? AND state = 'delivered'`,
+          [page.after, bot],
+        );
+        if (cursor !== undefined) after = integerIn(cursor, 'arrival');
+      }
+      return this.#db
+        .query(
+          `SELECT ${MESSAGE_COLUMNS} FROM messages
+           WHERE to_bot = ? AND state = 'delivered' AND arrival > ?
+           ORDER BY arrival LIMIT ?`,
+          [bot, after, limit],
+        )
+        .map(messageIn);
+    });
+  }
+
+  async appendLog(event: LogEvent): Promise<LogEntry> {
+    const result = await this.#inTurn(() => this.#commit(event));
+    if (!result.saved) throw new Error('appendLog: the entry was not written');
+    return result.entry;
+  }
+
+  readLog(): Promise<LogEntry[]> {
+    return this.#answer(() =>
+      this.#db.query('SELECT seq, prev, hash, event_json FROM log ORDER BY seq').map(entryIn),
+    );
+  }
+}

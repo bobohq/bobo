@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules, in memory. Approvals, doorbells, lasting storage, the Workers entry and the dashboard are not built. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules. The store has an in-memory adapter and a SQLite adapter, but no entry point uses the SQLite one yet, so a running hub still keeps everything in memory. Approvals, doorbells, the Workers entry and the dashboard are not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -10,7 +10,7 @@ bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare
 | --- | --- | --- |
 | `policy` | `src/policy` | Decides allow, ask or block for a message, given the owner's rules. Pure: no I/O, no dependencies. |
 | `hub` | `src/hub` | HTTP, the MCP endpoint, sign-in, approvals and doorbells. Runs the pipeline. |
-| `store` | `src/store` | Persistence behind one interface. An in-memory adapter exists; Durable Object SQLite and Node SQLite adapters are planned. |
+| `store` | `src/store` | Persistence behind one interface. Two adapters: in memory, and SQLite as a Durable Object has it. A Node SQLite adapter is planned. |
 | `dashboard` | `src/dashboard` | Server-rendered owner screens. The rule map is the main screen. |
 
 ## Boundaries
@@ -132,8 +132,25 @@ What the interface promises, whatever the adapter:
 - A bot's inbox holds only delivered messages addressed to that bot.
 - A message has at most one stored reply. Without this, a rule that limits a reply to yes or no could be turned into a channel for any amount of data, one reply at a time.
 - Two bots cannot have the same key.
+- The log has no gap and no fork, even when writes overlap.
+- Text comes back character for character, whatever a bot put in it.
 
-Adapters: `MemoryStore` (`src/store/memory.ts`) keeps everything in memory, for tests and local runs, and loses it when the process stops. The Durable Object SQLite and Node SQLite adapters are not written yet.
+These promises are written once, as tests, in `test/helpers/store-contract.ts`, and every adapter runs them.
+
+### Adapters
+
+`MemoryStore` (`src/store/memory.ts`) keeps everything in memory, for tests and local runs, and loses it when the process stops.
+
+`SqlStore` (`src/store/sql.ts`) keeps everything in SQLite. It is written against a two-call interface, `SqlDatabase`: run one statement with bound parameters, and run a function in one transaction. `durableObjectStore(ctx.storage)` in `src/store/durable-object.ts` puts it behind a Durable Object's SQLite storage. Node's SQLite will sit behind the same interface; that adapter is not written yet.
+
+How `SqlStore` keeps the promises:
+
+- **The database enforces them, not only the code.** Unique columns allow one bot per key hash, one message per id, one reply per message, one log entry per position and one entry after any other entry.
+- **A message and its log entry are written in one transaction.** If either write fails, neither is kept.
+- **The log is appended in two steps**, because hashing is async and a transaction is not. The store reads the last entry and builds the next one, then, inside the transaction, checks that the log still ends at the entry it read. If another writer got in first, it starts over. One store also takes its writes one at a time.
+- **Every value is a bound parameter.** No statement is built from one.
+- **Message text is stored as a JSON string.** SQLite text is UTF-8, which cannot hold half of a surrogate pair, and a driver may cut text at a NUL; JSON escapes both. Ids, names and topics are compared in SQL, so they are stored as they are, and one that SQLite could not hold exactly is refused when written and matches nothing when looked up.
+- **A row that is not what the store wrote is an error**, never a guess.
 
 ### The log
 

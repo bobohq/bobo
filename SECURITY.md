@@ -29,6 +29,8 @@ None. There is no release yet.
 - On Cloudflare Workers, a message and its log entry are written in one transaction in a Durable Object's SQLite storage. The store's promises are tested against that storage in the local Workers runtime (`test/worker-store.test.ts`).
 - The log is a hash chain, and `verifyLog()` detects a changed, removed, added or reordered entry (`test/store-log.test.ts`). It detects a cut tail only when given the expected last hash.
 
+- A route that joins all three risk facts is held for the owner. The one exception is a rule the owner marks `without_approval`, which is accepted only with `answer: yes-no`, named topics, an answering bot that cannot act outside, and a cap of at most 20 questions in 24 hours (`test/policy-without-approval.test.ts`). The hub counts from its log and holds the cap when questions arrive together (`test/hub-without-approval.test.ts`). What it does not stop: each answer gives the asking bot one yes or no, so a tricked bot can piece a secret together slowly. The cap and the log are the limit on that.
+
 Not built yet: OAuth, rate limits, approvals, doorbells, the dashboard and the attack suite.
 
 ## Requirements the code must meet

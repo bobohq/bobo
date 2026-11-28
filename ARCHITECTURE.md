@@ -36,6 +36,8 @@ Every message, reply and note passes the same six steps, in this order:
 
 An error during evaluation blocks the message.
 
+A rule may carry `without_approval`, which lets a few yes-or-no questions a day pass the path check without the owner ([docs/policy/rule-file.md](docs/policy/rule-file.md#without-approval)). The policy stays pure: it holds such a question with the reason `daily_cap` until the hub tells it, in `passed_without_approval`, how many have passed from that bot to that bot in the last 24 hours. The hub counts them from its own log (`src/hub/cap.ts`), and counts, decides again and stores one such message at a time, so two that arrive together cannot both take the last place. The count reads the whole log, and the one-at-a-time rule holds within one running hub, which is what a Durable Object and the Node entry are.
+
 The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `reply` both call it, and nothing reaches an inbox any other way.
 
 | Step | Where it happens |

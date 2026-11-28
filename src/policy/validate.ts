@@ -16,6 +16,9 @@ const ANSWER_SHAPES = ['yes-no', 'number', 'time-window'] as const satisfies rea
 const OUTCOMES = ['allow', 'ask', 'block'] as const satisfies readonly Outcome[];
 const FACTS = ['reads_untrusted', 'holds_sensitive', 'acts_outside'] as const;
 
+/** The most questions a rule may let pass without the owner in 24 hours. */
+export const MAX_PER_DAY = 20;
+
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 /** Whether a value is written like a bot id or a topic. */
@@ -31,6 +34,8 @@ export interface CompiledRule {
   topics: readonly Topic[] | undefined;
   answer: AnswerShape | undefined;
   decision: Outcome;
+  /** The rule's `without_approval.per_day`. `undefined`: the path check holds as usual. */
+  withoutApproval: number | undefined;
 }
 
 /**
@@ -112,24 +117,62 @@ const compileBots = (value: unknown): Map<BotId, RiskFacts> => {
   return bots;
 };
 
+/**
+ * Checks a rule's `without_approval`. It is the one way past the path check,
+ * so it is accepted only where the damage a tricked bot could do is small:
+ * the answer is one yes or no, the topics are named, the count is capped, and
+ * the bot that answers cannot act outside, whatever the question tells it.
+ */
+const perDay = (
+  value: unknown,
+  path: string,
+  rule: CompiledRule,
+  bots: ReadonlyMap<BotId, RiskFacts>,
+): number => {
+  const given = own(record(value, path, ['per_day']), 'per_day');
+  if (typeof given !== 'number' || !Number.isInteger(given) || given < 1 || given > MAX_PER_DAY) {
+    return fail(`${path}.per_day`);
+  }
+  if (rule.decision !== 'allow' || rule.answer !== 'yes-no' || rule.topics === undefined) {
+    return fail(path);
+  }
+  for (const id of rule.to) {
+    if (bots.get(id)?.acts_outside !== false) return fail(path);
+  }
+  return given;
+};
+
 const compileRule = (
   value: unknown,
   index: number,
   bots: ReadonlyMap<BotId, RiskFacts>,
 ): CompiledRule => {
   const path = `rules.${String(index)}`;
-  const rule = record(value, path, ['from', 'to', 'topics', 'answer', 'decision']);
+  const rule = record(value, path, [
+    'from',
+    'to',
+    'topics',
+    'answer',
+    'decision',
+    'without_approval',
+  ]);
   const topics = own(rule, 'topics');
   const answer = own(rule, 'answer');
   if (topics !== undefined && !Array.isArray(topics)) return fail(`${path}.topics`);
-  return {
+  const compiled: CompiledRule = {
     index,
     from: idList(own(rule, 'from'), `${path}.from`, bots),
     to: idList(own(rule, 'to'), `${path}.to`, bots),
     topics: topics === undefined ? undefined : idList(topics, `${path}.topics`, undefined),
     answer: answer === undefined ? undefined : oneOf(answer, ANSWER_SHAPES, `${path}.answer`),
     decision: oneOf(own(rule, 'decision'), OUTCOMES, `${path}.decision`),
+    withoutApproval: undefined,
   };
+  const waiver = own(rule, 'without_approval');
+  if (waiver !== undefined) {
+    compiled.withoutApproval = perDay(waiver, `${path}.without_approval`, compiled, bots);
+  }
+  return compiled;
 };
 
 const compileNeverLeaves = (

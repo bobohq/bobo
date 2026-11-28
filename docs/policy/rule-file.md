@@ -88,6 +88,7 @@ Each rule covers messages from any bot in `from` to any bot in `to`, on any topi
 | `from`, `to` | yes | One bot id or a list. Each must be listed in `bots`. |
 | `topics` | no | The topics the rule covers, at least one. If absent, the rule covers every topic. |
 | `answer` | no | The only form a reply may take. If absent, a reply is free text. |
+| `without_approval` | no | Lets a few yes-or-no questions a day pass the path check without you. See [Without approval](#without-approval). |
 | `decision` | yes | `allow`: deliver it. `ask`: hold it until you approve. `block`: drop it. |
 
 Rules have no order. When several cover the same message, the strictest decision wins: `block` over `ask` over `allow`.
@@ -180,6 +181,48 @@ Such a route is never delivered without you: an `allow` becomes `ask`. A `block`
 
 In the example, `whatsapp` reads untrusted content and acts outside, and `assistant` holds sensitive data. The rule from `whatsapp` to `assistant` says `allow`, but every message on it is held for you. Replies on such a route are held too.
 
+There is one way past the path check, and you have to write it on the rule yourself.
+
+### Without approval
+
+Say you talk to one bot all day, and a second bot holds your money. You want to ask the first one "can I afford this?" and get a yes or a no, without tapping approve every time. The two bots together have all three risk facts, so the path check would hold every question.
+
+`without_approval` on a rule lets such a question through, and its answer back, with nobody asked:
+
+```yaml
+bots:
+  everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
+
+rules:
+  - from: everyday
+    to: money
+    topics: [budget-check]
+    answer: yes-no
+    decision: allow
+    without_approval:
+      per_day: 5          # the sixth question in 24 hours is held for you
+```
+
+It is accepted only where a tricked bot can do little:
+
+- the rule says `decision: allow` and `answer: yes-no`. A number or a time window can carry far more than one yes or no, so they are not accepted.
+- the rule names its `topics`.
+- every bot in `to` has `acts_outside: false`. The question is free text, and a bot that can pay or send must not act on a question nobody saw.
+- `per_day` is a whole number from 1 to 20.
+
+A rule that asks for more makes the whole file invalid, and an invalid file blocks everything.
+
+What happens then:
+
+- A question passes while fewer than `per_day` questions from that bot to that bot have passed in the last 24 hours. The count is per pair of bots, across all their rules. The next question is held for you, with the reason `daily_cap`.
+- The answer passes if it is yes or no. Anything else is blocked, as with every answer shape.
+- If another rule covers the same question without `without_approval`, the question is held. If two rules with it cover the question, the lower `per_day` counts.
+- Detectors and `never_leaves` run as always.
+- The log names the rule on every message that passed this way, with the reason `without_approval`.
+
+What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. `per_day` is what makes that slow, and the log is where you would see it. Keep `per_day` as low as your day needs, and do not use `without_approval` for a bot whose answers you would not want guessed at.
+
 ## Decisions
 
 The engine returns an outcome, `allow`, `ask` or `block`, the reasons for it, and, unless it blocks, the text to deliver after redaction. A reason names a rule (by its position, counting from 0), a bot or a detector. It never contains the message text or what matched. When several rules cover a message, the reasons name the ones that decided. A receiver's name that is not written like a bot id is left out of the reason, so a bot cannot write text of its choosing into your log.
@@ -189,7 +232,7 @@ These always block:
 - a sender or receiver that is not in `bots`
 - a topic that is not written like a topic
 - a message that no rule covers, unless `defaults.unlisted_pair` is `ask`
-- a reply that does not fit its answer shape
+- a reply that does not fit its answer shape, with or without `without_approval`
 - data on the sending bot's `never_leaves` list
 - a rule file that is invalid in any way, such as a missing risk fact, an unknown field, a rule that names an unknown bot, a `version` other than `1`, or anything [the loader refuses](#how-the-file-is-read)
 - any error while deciding

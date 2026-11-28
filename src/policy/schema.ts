@@ -49,6 +49,22 @@ export interface Rule {
   /** If present, a reply must have this shape. If absent, a reply is free text. */
   answer?: AnswerShape;
   decision: Outcome;
+  /**
+   * Lets this line pass the path check without the owner: a question goes
+   * through and its yes or no comes back, with nobody asked. It is accepted
+   * only on a rule that has `decision: allow`, `answer: yes-no` and `topics`,
+   * and whose `to` bots all have `acts_outside: false`. Anything else makes
+   * the file invalid.
+   */
+  without_approval?: WithoutApproval;
+}
+
+export interface WithoutApproval {
+  /**
+   * How many questions may pass in any 24 hours, from one bot to another: a
+   * whole number from 1 to 20. The next one is held for the owner.
+   */
+  per_day: number;
 }
 
 export interface Defaults {
@@ -78,6 +94,12 @@ export interface Evaluation {
   /** For a reply, the topic of the message it answers. */
   topic: Topic;
   text: string;
+  /**
+   * How many messages from `from` to `to` passed without approval in the last
+   * 24 hours. The hub counts them from its log. If absent, a message that
+   * needs the count is held, as if the cap were reached.
+   */
+  passed_without_approval?: number;
 }
 
 /**
@@ -89,6 +111,10 @@ export interface Evaluation {
  *   so that a bot cannot write text of its choosing into a reason.
  * - `invalid_topic`: the topic is not written like a topic. Always blocks.
  * - `invalid_rules`: `path` says where the first problem is, such as `rules.2.to`.
+ * - `without_approval`: the route joins all three risk facts, and `rule` let it
+ *   pass without the owner.
+ * - `daily_cap`: `rule` would have let it pass without the owner, but its
+ *   `per_day` is used up, or the hub gave no count. Comes with `path_check`.
  */
 export type Reason =
   | { code: 'rule'; rule: number }
@@ -96,6 +122,8 @@ export type Reason =
   | { code: 'unknown_bot'; bot: BotId }
   | { code: 'invalid_topic' }
   | { code: 'path_check' }
+  | { code: 'without_approval'; rule: number }
+  | { code: 'daily_cap'; rule: number }
   | { code: 'answer_shape'; rule: number }
   | { code: 'redacted'; detector: DetectorName }
   | { code: 'never_leaves'; bot: BotId; detector: DetectorName }

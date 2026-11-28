@@ -1,0 +1,33 @@
+# The inbox reader
+#
+# The inbox bot reads mail that anyone can send, and it holds that mail. It
+# cannot act. Next to it are a bot that acts and a bot that holds your money.
+# Every message from the inbox bot to either of them joins all three risk
+# facts, so the hub holds it for you even though the rule says allow.
+
+bots:
+  inbox:     { reads_untrusted: true,  holds_sensitive: true,  acts_outside: false }
+  assistant: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+  money:     { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+
+rules:
+  - from: inbox
+    to: assistant
+    topics: [follow-up]
+    decision: allow       # held anyway: the path check
+  - from: inbox
+    to: money
+    topics: [invoice]
+    decision: allow       # held anyway: the path check
+  - from: assistant
+    to: money
+    topics: [budget-check]
+    answer: yes-no        # the money bot may only answer yes or no
+    decision: allow
+
+never_leaves:
+  inbox: [one_time_code]
+  money: [card_number, bank_account]
+
+defaults:
+  unlisted_pair: block

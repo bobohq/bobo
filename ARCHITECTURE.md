@@ -21,7 +21,7 @@ The other modules are written against web-standard APIs (`Request`, `Response`, 
 
 ## The site
 
-`site/` holds the landing page and the docs pages for owners. It is not a module of the hub and nothing in `src` imports it. The landing page imports `src/policy` and runs it in the browser, which works because `policy` is pure. The pages are static: there is no server behind them and they send nothing anywhere.
+`site/` holds the landing page, the docs pages for owners and the cookbook. It is not a module of the hub and nothing in `src` imports it. The landing page and the recipe pages import `src/policy` and run it in the browser, which works because `policy` is pure. A recipe page also loads its rule file with the hub's own loader, `src/hub/rules.ts`. The pages are static: there is no server behind them and they send nothing anywhere.
 
 ## The pipeline
 

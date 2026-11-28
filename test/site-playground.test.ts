@@ -9,20 +9,28 @@ import { describe, expect, it } from 'vitest';
 
 import { checkRuleFile, peersOf, type Outcome } from '../src/policy/index';
 import {
-  approvalOf,
+  BOT_NAMES,
   DEFAULTS,
+  DEMO,
   judge,
-  judgeUnder,
   LINE_ORDER,
   LINES,
   question,
   ruleFile,
-  ruleFileBlocks,
-  settle,
   TRICK,
-  type Answer,
   type Line,
   type Settings,
+} from '../site/src/playground/demo';
+import {
+  approvalOf,
+  judgeUnder,
+  lineOf,
+  linesOf,
+  questionOn,
+  ruleFileBlocks,
+  settle,
+  withDecision,
+  type Answer,
   type Shown,
 } from '../site/src/playground/model';
 
@@ -92,6 +100,53 @@ describe('playground rule file', () => {
     expect(text).toContain('never_leaves:\n  money: [card_number]');
     expect(text).toContain('defaults:\n  unlisted_pair: block');
     expect(text).toContain('  chat:\n    reads_untrusted: true\n    holds_sensitive: false\n    acts_outside: true');
+  });
+});
+
+describe('playground: the demo as the map plays it', () => {
+  // The map draws a scenario, not the settings above. These hold the two together:
+  // what the map starts with, changes and sends is what the tests below decide on.
+  const lines = linesOf(DEMO.rules);
+
+  it('starts with the rule file of the starting signals, and names every bot in it', () => {
+    expect(DEMO.rules).toEqual(ruleFile(DEFAULTS));
+    expect(DEMO.bots.map((bot) => bot.id)).toEqual(Object.keys(DEMO.rules.bots));
+    expect(Object.fromEntries(DEMO.bots.map((bot) => [bot.id, bot.name]))).toEqual(BOT_NAMES);
+    expect(DEMO.trick).toEqual(TRICK);
+  });
+
+  it('draws one line per rule, each alone between its two bots', () => {
+    expect(lines.map(({ rule, from, to, lane, lanes }) => ({ rule, from, to, lane, lanes }))).toEqual(
+      LINE_ORDER.map((line, index) => ({
+        rule: index,
+        from: LINES[line].from,
+        to: LINES[line].to,
+        lane: 0,
+        lanes: 1,
+      })),
+    );
+  });
+
+  it('changes one rule when a signal is clicked, and leaves the starting rule file alone', () => {
+    LINE_ORDER.forEach((line, index) => {
+      for (const decision of OUTCOMES) {
+        expect(withDecision(DEMO.rules, index, decision)).toEqual(ruleFile(withLine(line, decision)));
+      }
+    });
+    expect(DEMO.rules).toEqual(ruleFile(DEFAULTS));
+  });
+
+  it('asks each line its own question when its signal is clicked', () => {
+    LINE_ORDER.forEach((line, index) => {
+      const drawn = lines[index];
+      expect(drawn).toBeDefined();
+      if (drawn !== undefined) expect(questionOn(DEMO, DEMO.rules, drawn)).toEqual(question(line));
+    });
+  });
+
+  it('sends the trick and its reply along the line between Chat bot and Money bot', () => {
+    expect(lineOf(DEMO.rules, lines, TRICK.message)).toBe(lines[1]);
+    expect(lineOf(DEMO.rules, lines, TRICK.reply)).toBe(lines[1]);
   });
 });
 
@@ -271,7 +326,7 @@ describe('playground: redaction', () => {
   // never_leaves list away to reach the engine's redaction.
   it('is shown from the decision: the delivered text and what was removed', () => {
     const { bots, rules } = ruleFile(withLine('cm', 'ask'));
-    const hop = judgeUnder({ bots, rules }, TRICK.reply);
+    const hop = judgeUnder({ bots, rules }, TRICK.reply, BOT_NAMES);
 
     expect(hop.decision.outcome).toBe('ask');
     expect(hop.decision.text).toBe('The card number is [card_number].');

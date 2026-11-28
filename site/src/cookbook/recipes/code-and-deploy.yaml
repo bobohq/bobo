@@ -1,0 +1,26 @@
+# Code and deploy
+#
+# The coding agent reads issues and web pages that strangers write. The
+# deploy bot holds your keys and can ship. Every request to deploy waits for
+# you, and an API key never leaves the deploy bot.
+
+bots:
+  coder:  { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  deploy: { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+
+rules:
+  - from: coder
+    to: deploy
+    topics: [deploy-request]
+    decision: ask         # every deploy goes to you first
+  - from: coder
+    to: deploy
+    topics: [build-status]
+    answer: yes-no        # did the last build pass
+    decision: allow       # held anyway: the path check
+
+never_leaves:
+  deploy: [api_key]
+
+defaults:
+  unlisted_pair: block

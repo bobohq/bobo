@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
 import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
 import { PRODUCT_NAME } from '../src/hub/brand';
 
@@ -68,14 +69,15 @@ describe('site page: honest claims', () => {
 
   // The docs pages themselves are checked in test/site-docs.test.js.
   // Whether an anchor on a docs page exists is checked there too, on the built pages.
-  it('has no link that leaves the site: only its own anchors, the docs pages and anchors on them', () => {
+  it('has no link that leaves the site: only its own anchors, the docs pages and anchors on them, and the cookbook pages', () => {
     const links = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1]);
     expect(links.length).toBeGreaterThan(0);
     const docs = DOCS_PAGES.map((page) => docsPath(page.slug));
+    const cookbook = [COOKBOOK_PATH, ...RECIPES.map((recipe) => recipePath(recipe.slug))];
     for (const href of links) {
       const [pathname, anchor] = href.split('#');
       if (docs.includes(pathname)) expect(anchor ?? 'none', href).toMatch(/^[a-z0-9-]+$/);
-      else expect(href).toMatch(/^#[a-z0-9-]+$/);
+      else if (!cookbook.includes(href)) expect(href).toMatch(/^#[a-z0-9-]+$/);
     }
   });
 });

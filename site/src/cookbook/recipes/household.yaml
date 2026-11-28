@@ -1,0 +1,28 @@
+# Household
+#
+# The family chat bot may add to the shopping list and ask the calendar bot
+# when people are free. Placing an order waits for you. Nothing else has a
+# rule, so nothing else passes.
+
+bots:
+  family-chat: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  shopping:    { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+  calendar:    { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+
+rules:
+  - from: family-chat
+    to: shopping
+    topics: [shopping-list]
+    decision: allow
+  - from: family-chat
+    to: shopping
+    topics: [order]
+    decision: ask         # buying waits for you
+  - from: family-chat
+    to: calendar
+    topics: [scheduling]
+    answer: time-window   # the calendar bot may only answer with a time
+    decision: allow
+
+defaults:
+  unlisted_pair: block

@@ -22,4 +22,5 @@ export type {
   Rule,
   RuleFile,
   Topic,
+  WithoutApproval,
 } from './schema';

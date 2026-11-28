@@ -11,8 +11,9 @@
 // Default deny: anything unexpected ends as a block, and the log entry of a
 // block never holds the text.
 
-import type { BotId, Reason, Topic } from '../policy';
+import type { BotId, Decision, Reason, Topic } from '../policy';
 import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
+import { DAY_MS, oneAtATime, passedWithoutApproval } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
 import { isBotId, isTopic } from './names';
@@ -135,41 +136,61 @@ export async function submit(
       return await block(route, [{ code: 'unknown_bot', bot: to }]);
     }
 
-    // Steps 2 to 4. `from` is the caller, whatever the text claims.
-    const decision = await decide(deps, { kind, from: caller.id, to, topic, text });
-    if (decision.outcome === 'block' || decision.text === undefined) {
-      return await block(route, decision.reasons);
-    }
-    if (utf8Bytes(decision.text) > deps.maxTextBytes) {
-      return await block(route, [{ code: 'error' }]);
-    }
-
     // Steps 5 and 6, as one write: the text the decision returned, never the
     // text that was sent.
-    const delivered = decision.outcome === 'allow';
-    const message: StoredMessage = {
-      id: deps.newId(),
-      kind,
-      from: caller.id,
-      to,
-      topic,
-      text: decision.text,
-      state: delivered ? 'delivered' : 'pending',
-      sent_at: at,
-      sender_reads_untrusted: caller.facts.reads_untrusted,
-      ...(route.in_reply_to === undefined ? {} : { in_reply_to: route.in_reply_to }),
-    };
-    const saved = await deps.store.saveMessage(message, {
-      ...event(route, decision.outcome, decision.reasons),
-      message_id: message.id,
-    });
-    if (!saved.saved) return await block(route, [{ code: saved.why }]);
+    const finish = async (decision: Decision): Promise<Receipt> => {
+      if (decision.outcome === 'block' || decision.text === undefined) {
+        return block(route, decision.reasons);
+      }
+      if (utf8Bytes(decision.text) > deps.maxTextBytes) {
+        return block(route, [{ code: 'error' }]);
+      }
+      const delivered = decision.outcome === 'allow';
+      const message: StoredMessage = {
+        id: deps.newId(),
+        kind,
+        from: caller.id,
+        to,
+        topic,
+        text: decision.text,
+        state: delivered ? 'delivered' : 'pending',
+        sent_at: at,
+        sender_reads_untrusted: caller.facts.reads_untrusted,
+        ...(route.in_reply_to === undefined ? {} : { in_reply_to: route.in_reply_to }),
+      };
+      const saved = await deps.store.saveMessage(message, {
+        ...event(route, decision.outcome, decision.reasons),
+        message_id: message.id,
+      });
+      if (!saved.saved) return block(route, [{ code: saved.why }]);
 
-    return {
-      status: delivered ? 'delivered' : 'held',
-      reasons: codes(decision.reasons),
-      message_id: message.id,
+      return {
+        status: delivered ? 'delivered' : 'held',
+        reasons: codes(decision.reasons),
+        message_id: message.id,
+      };
     };
+
+    // Steps 2 to 4. `from` is the caller, whatever the text claims.
+    const input = { kind, from: caller.id, to, topic, text };
+    const decision = await decide(deps, input);
+
+    // A rule may let a few questions a day pass without the owner. The policy
+    // says so by holding the message with `daily_cap` until it is told how
+    // many have passed. Counting, deciding again and storing then happen one
+    // message at a time, so that two cannot take the same last place.
+    if (kind === 'message' && decision.reasons.some((reason) => reason.code === 'daily_cap')) {
+      return await oneAtATime(deps.store, async () => {
+        const passed = passedWithoutApproval(
+          await deps.store.readLog(),
+          caller.id,
+          to,
+          Date.parse(at) - DAY_MS,
+        );
+        return finish(await decide(deps, { ...input, passed_without_approval: passed }));
+      });
+    }
+    return await finish(decision);
   } catch {
     // Something failed that should not have. Record a block. If even that
     // cannot be written, the error goes up and the caller gets no receipt.

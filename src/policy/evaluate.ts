@@ -37,14 +37,34 @@ const joinsAllThree = (a: RiskFacts, b: RiskFacts): boolean =>
 /** The input comes from the hub, but a wrong shape must still end blocked, not thrown. */
 const isEvaluation = (input: unknown): input is Evaluation => {
   if (typeof input !== 'object' || input === null) return false;
-  const { kind, from, to, topic, text } = input as Record<string, unknown>;
+  const fields = input as Record<string, unknown>;
+  const { kind, from, to, topic, text } = fields;
+  const passed = fields['passed_without_approval'];
   return (
     (kind === 'message' || kind === 'reply') &&
     typeof from === 'string' &&
     typeof to === 'string' &&
     typeof topic === 'string' &&
-    typeof text === 'string'
+    typeof text === 'string' &&
+    (passed === undefined ||
+      (typeof passed === 'number' && Number.isSafeInteger(passed) && passed >= 0))
   );
+};
+
+/**
+ * The rule whose `without_approval` governs, if every rule that covers the
+ * message has one: the rule with the lowest `per_day`. Otherwise `undefined`,
+ * and the path check holds as usual.
+ */
+const waiving = (matched: readonly CompiledRule[]): { rule: number; perDay: number } | undefined => {
+  let lowest: { rule: number; perDay: number } | undefined;
+  for (const rule of matched) {
+    if (rule.decision !== 'allow' || rule.withoutApproval === undefined) return undefined;
+    if (lowest === undefined || rule.withoutApproval < lowest.perDay) {
+      lowest = { rule: rule.index, perDay: rule.withoutApproval };
+    }
+  }
+  return lowest;
 };
 
 const decide = (rules: CompiledRules, input: Evaluation): Decision => {
@@ -81,10 +101,23 @@ const decide = (rules: CompiledRules, input: Evaluation): Decision => {
   }
   if (outcome === 'block') return block(reasons);
 
-  // 3. Path check: a route that joins all three risk facts is never delivered without the owner.
+  // 3. Path check: a route that joins all three risk facts is not delivered
+  // without the owner. The one way past is `without_approval`, on every rule
+  // that covers the message. A question then passes while the lowest
+  // `per_day` is not used up. A reply always passes: it can only be the one
+  // yes or no to a question that was counted, or that the owner approved.
   if (joinsAllThree(sender, receiver)) {
-    outcome = 'ask';
-    reasons.push({ code: 'path_check' });
+    const waiver = outcome === 'allow' ? waiving(matched) : undefined;
+    const passed = input.passed_without_approval;
+    if (waiver === undefined) {
+      outcome = 'ask';
+      reasons.push({ code: 'path_check' });
+    } else if (kind === 'reply' || (passed !== undefined && passed < waiver.perDay)) {
+      reasons.push({ code: 'without_approval', rule: waiver.rule });
+    } else {
+      outcome = 'ask';
+      reasons.push({ code: 'path_check' }, { code: 'daily_cap', rule: waiver.rule });
+    }
   }
 
   // 4. Content check: the answer shape first, then the detectors.

@@ -13,15 +13,21 @@ import process from 'node:process';
 
 import { serve } from '@hono/node-server';
 
-import { botsInRuleFile, createHub, PRODUCT_NAME, registerBot } from '../src/hub';
+import { botsInRuleFile, createHub, parseRuleFile, PRODUCT_NAME, registerBot } from '../src/hub';
 import { MemoryStore } from '../src/store';
 
-const rulesPath = process.env['HUB_RULES'] ?? 'node/rules.example.json';
+const rulesPath = process.env['HUB_RULES'] ?? 'node/rules.example.yaml';
 const port = Number(process.env['PORT'] ?? '8787');
 
-// The rule file is YAML in the end. Until the YAML loader exists it must be
-// written as JSON, which is also valid YAML.
-const rules: unknown = JSON.parse(await readFile(rulesPath, 'utf8'));
+// The rule file is YAML. A .json file is read by the same loader, because
+// JSON is YAML. A file with a problem stops the start: no rules, no hub.
+const loaded = parseRuleFile(await readFile(rulesPath, 'utf8'));
+if (!loaded.ok) {
+  console.error(`${PRODUCT_NAME}: ${rulesPath} is not a rule file that can be used.`);
+  console.error(loaded.problem.message);
+  process.exit(1);
+}
+const rules = loaded.rules;
 const store = new MemoryStore();
 
 console.log(`${PRODUCT_NAME}: rules from ${rulesPath}`);

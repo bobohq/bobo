@@ -4,7 +4,7 @@ Status: the engine that applies the rule file is written: `evaluate()` in [src/p
 
 The rule file says which of your bots may send messages to which, on which topics, and what happens to each message. Anything it does not allow is blocked.
 
-The rule file is YAML, checked against the types in [src/policy/schema.ts](../../src/policy/schema.ts). The code that loads the YAML is not written yet; the engine takes the file already parsed, and `checkRuleFile()` says where the first problem in it is.
+The rule file is YAML, checked against the types in [src/policy/schema.ts](../../src/policy/schema.ts). `parseRuleFile()` in [src/hub/rules.ts](../../src/hub/rules.ts) reads the text and returns the rules, or the first problem and where it is: see [How the file is read](#how-the-file-is-read). The engine takes the file already parsed.
 
 ## Example
 
@@ -128,6 +128,30 @@ In the example, a card number or a bank account number in anything `finance` sen
 
 There is no `allow` here: nothing passes without a rule. A bot that is not listed in `bots` is always blocked.
 
+## How the file is read
+
+`parseRuleFile(text)` returns the rules or one problem: the first it finds. A problem says where it is: a line and a column, and for a field that is missing or wrong, the field's path, such as `rules.2.to` for the `to` of the third rule. A file with a problem is not used at all.
+
+The file is read as YAML 1.2, and only part of YAML is taken, so that a rule cannot mean something other than what it looks like.
+
+| In the file | What happens |
+| --- | --- |
+| `yes`, `no`, `on`, `off`, `y`, `n` | Text, never true or false. The answer shape `yes-no` is text, and a bot or a topic may be named `no`. A risk fact takes `true` or `false` only: `reads_untrusted: yes` is a problem. |
+| A number where a name belongs, as in `from: 123` | A problem. An id or a topic starts with a letter, so a number is never one, in quotes or not. |
+| `true`, `false` or `null` where a name belongs | A problem. In quotes it is a name: `"true"`. |
+| A key that is not text: `123:`, `true:`, `null:`, a list or a mapping | A problem. A key in quotes is text. |
+| The same key twice in one mapping | A problem. The last one does not win. |
+| A value that is left empty, or is `null` or `~` | A problem. |
+| An anchor (`&name`), an alias (`*name`) or a merge key (`<<`) | Refused. Write the value out where it is used. |
+| A tag, such as `!!str`, `!!binary` or one of your own | Refused. |
+| A directive, such as `%YAML 1.1` | Refused. |
+| A second document | Refused. |
+| `.inf` and `.nan` | Refused. |
+| Mappings and lists nested more than 10 deep | Refused. |
+| A file over 64 KiB | Refused. |
+
+Comments, quotes, the block and the brace styles, and a first line of `---` are all fine. JSON is YAML, so a rule file may be written as JSON, and is read with the same checks.
+
 ## Detectors
 
 These run on every message and reply, with or without an answer shape.
@@ -167,7 +191,7 @@ These always block:
 - a message that no rule covers, unless `defaults.unlisted_pair` is `ask`
 - a reply that does not fit its answer shape
 - data on the sending bot's `never_leaves` list
-- a rule file that is invalid in any way, such as a missing risk fact, an unknown field, a rule that names an unknown bot, or a `version` other than `1`
+- a rule file that is invalid in any way, such as a missing risk fact, an unknown field, a rule that names an unknown bot, a `version` other than `1`, or anything [the loader refuses](#how-the-file-is-read)
 - any error while deciding
 
 The sender always comes from the bot's credential. A name inside the message changes nothing.

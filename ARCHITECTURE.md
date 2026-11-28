@@ -103,6 +103,15 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 
+### Reading the rule file
+
+`parseRuleFile(text)` in `src/hub/rules.ts` turns the text of a rule file into the parsed rules that `loadRules` hands to the hub, or into one problem with its line, column and field path. It runs the policy's `checkRuleFile()` before it returns, so what it returns is a file the policy accepts.
+
+- It lives in `hub`, not in `policy`, because it needs a YAML parser (the `yaml` package) and `policy` imports nothing.
+- It takes text, not a path, and uses no Node built-in, so the Workers entry and the Node entry call the same function.
+- The file is read as untrusted input. YAML 1.2 core rules apply, whatever the file says, and the parts of YAML that could change what a rule means are refused: see [docs/policy/rule-file.md](docs/policy/rule-file.md#how-the-file-is-read).
+- It never throws. Any failure is a problem, and a file with a problem yields no rules.
+
 ### Running on Node
 
 `node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. The Cloudflare Workers entry is not written yet.

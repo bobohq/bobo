@@ -12,3 +12,5 @@ export type { Caller } from './keys';
 export { DEFAULT_MAX_TEXT_BYTES, submit } from './pipeline';
 export type { HubReason, PipelineDeps, Receipt, Submission } from './pipeline';
 export { botsInRuleFile } from './registration';
+export { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
+export type { RuleFileProblem, RuleFileResult } from './rules';

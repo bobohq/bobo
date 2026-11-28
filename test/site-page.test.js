@@ -67,12 +67,15 @@ describe('site page: honest claims', () => {
   });
 
   // The docs pages themselves are checked in test/site-docs.test.js.
-  it('has no link that leaves the site: only its own anchors and the docs pages', () => {
+  // Whether an anchor on a docs page exists is checked there too, on the built pages.
+  it('has no link that leaves the site: only its own anchors, the docs pages and anchors on them', () => {
     const links = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1]);
     expect(links.length).toBeGreaterThan(0);
     const docs = DOCS_PAGES.map((page) => docsPath(page.slug));
     for (const href of links) {
-      if (!docs.includes(href)) expect(href).toMatch(/^#/);
+      const [pathname, anchor] = href.split('#');
+      if (docs.includes(pathname)) expect(anchor ?? 'none', href).toMatch(/^[a-z0-9-]+$/);
+      else expect(href).toMatch(/^#[a-z0-9-]+$/);
     }
   });
 });

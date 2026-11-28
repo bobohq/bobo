@@ -1,4 +1,4 @@
-/* "Safe alone, risky together", the clock, and the first-run screens. */
+/* The works-with strip, "Safe alone, risky together", the example use cases, the clock, and the first-run screens. */
 
 /* Safe alone, risky together */
 .pairbox{margin-top:26px}
@@ -74,7 +74,39 @@
 .result p{font-size:16px}
 .result .stamp{font-size:20px;padding:5px 12px 1px;color:var(--stop-ink)}
 
+/* Works-with strip. The marks themselves are in marks.css. */
+.works{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;margin-top:26px}
+.works li{display:grid}
+.works li > *{display:grid;justify-items:center;align-content:start;gap:12px;padding:20px 10px 14px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);font-weight:600;font-size:15px;line-height:1.25;text-align:center;text-decoration:none}
+.works a:hover{border-color:var(--ink)}
+/* Not able to connect yet: a row of its own, dashed and dimmer, and nothing in it is a link. */
+.works-soon{margin-top:40px;padding-top:22px;border-top:1px solid var(--rule)}
+.works-soon h3{font:800 19px/1.2 var(--font-display);letter-spacing:-.01em}
+.works-soon .works{margin-top:16px}
+.works-soon .works li > *{border-style:dashed;background:transparent;color:var(--muted)}
+.works-soon p{max-width:56ch;margin-top:14px;color:var(--muted)}
+.sec > p.marks-note{max-width:none;margin-top:28px;font-size:14.5px}
+
+/* Example use cases. Each card is an example written by bobo, and says so. */
+.cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:26px}
+.case{min-width:0;display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px 20px 20px}
+.case-kind{font-size:13px;color:var(--muted)}
+.case h3{font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
+.case-bots{display:flex;flex-wrap:wrap;gap:8px}
+.case-bots li{border:1px solid var(--rule);border-radius:9px;padding:8px 11px 6px;font-weight:600;font-size:15px;line-height:1.25}
+.case-bots span{display:block;font-weight:400;font-size:13.5px;color:var(--muted)}
+.case p{color:var(--muted)}
+.case-rule{margin-top:auto;border-radius:9px;background:var(--paper);border:1px solid var(--rule);padding:12px 14px;font:14px/1.5 var(--font-code);overflow-x:auto}
+.case-rule code{font:inherit}
+/* For a real quote, when there is one: the words in .case-quote, who said them in .case-by. See CONTRIBUTING.md. */
+.case-quote{font-size:18px;line-height:1.4}
+.case-by{font-size:15px;color:var(--ink)}
+
+@media (max-width:880px){
+  .cases{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width:640px){
+  .works{grid-template-columns:repeat(2,minmax(0,1fr))}
   .seg{border-radius:22px}
   .seg button{padding:8px 11px 6px;font-size:15px}
   .pair{grid-template-columns:minmax(0,1fr)}

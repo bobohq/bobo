@@ -90,6 +90,32 @@
     </div>
   </section>
 
+  <section class="sec wrap" id="works-with">
+    <h2>Speaks MCP, so it works with the agents you already run.</h2>
+    <p>Each of these can add an MCP server by its address and send a key with every request, by its own documentation. That is all a bot needs to join your hub. Today the hub runs on your own machine, so the agent runs there too.</p>
+    <ul class="works" id="works-today" aria-label="Agents that can connect today">
+      <li><a href="/docs/getting-started/#connect-claude-code"><span class="mark mark-claude-code" aria-hidden="true"></span>Claude Code</a></li>
+      <li><a href="/docs/getting-started/#connect-cursor"><span class="mark mark-cursor" aria-hidden="true"></span>Cursor</a></li>
+      <li><a href="/docs/getting-started/#connect-github-copilot"><span class="mark mark-github-copilot" aria-hidden="true"></span>GitHub Copilot in VS Code</a></li>
+      <li><a href="/docs/getting-started/#connect-gemini-cli"><span class="mark mark-gemini" aria-hidden="true"></span>Gemini CLI</a></li>
+      <li><a href="/docs/getting-started/#connect-codex"><span class="mark mark-openai" aria-hidden="true"></span>Codex</a></li>
+      <li><a href="/docs/getting-started/#connect-cline"><span class="mark mark-cline" aria-hidden="true"></span>Cline</a></li>
+      <li><a href="/docs/getting-started/#connect-openclaw"><span class="mark mark-openclaw" aria-hidden="true"></span>OpenClaw</a></li>
+    </ul>
+    <p class="more">Writing your own agent? The Claude Agent SDK, the OpenAI Agents SDK and LangChain <a class="textlink" href="/docs/getting-started/#connect-sdk">connect the same way</a>.</p>
+
+    <div class="works-soon" id="works-soon">
+      <h3>Coming with OAuth sign-in and a hosted hub</h3>
+      <ul class="works" aria-label="Agents that cannot connect yet">
+        <li><span><span class="mark mark-claude" aria-hidden="true"></span>Claude apps</span></li>
+        <li><span><span class="mark mark-openai" aria-hidden="true"></span>ChatGPT</span></li>
+      </ul>
+      <p>These cannot connect today. They sign in with OAuth and reach a hub over the internet, and bobo has neither yet.</p>
+    </div>
+
+    <p class="marks-note">These are other companies' products and marks, shown only to say what bobo connects to. No partnership or endorsement is implied.</p>
+  </section>
+
   <section class="sec wrap" id="why">
     <h2>Safe alone. Risky together.</h2>
     <p>A careful setup gives each bot two of three powers. Connect two bots and the pair holds all three.</p>
@@ -123,6 +149,70 @@
       </div>
       <p class="verdict" id="verdict" aria-live="polite">Together they hold all three. A stranger's message can now reach your secrets.</p>
     </div>
+  </section>
+
+  <section class="sec wrap" id="examples">
+    <h2>How this could look.</h2>
+    <p>bobo is not released yet, so nobody has used it and there are no reviews to show. These are examples we wrote. Each names the bots, and the one rule that matters.</p>
+    <div class="cases">
+      <article class="case" data-case="calendar-and-money">
+        <span class="case-kind">Example</span>
+        <h3>Calendar and money</h3>
+        <ul class="case-bots" aria-label="Bots involved">
+          <li data-bot="calendar" data-facts="acts_outside">Calendar bot<span>acts for you</span></li>
+          <li data-bot="money" data-facts="holds_sensitive acts_outside">Money bot<span>holds secrets, acts for you</span></li>
+        </ul>
+        <p>The calendar bot asks whether a dinner fits the budget. The money bot may answer yes or no. Any other answer is blocked, so no balance and no card number can ride along.</p>
+        <pre class="case-rule" tabindex="0"><code>- from: calendar
+  to: money
+  topics: [budget-check]
+  answer: yes-no
+  decision: allow</code></pre>
+      </article>
+
+      <article class="case" data-case="inbox-reader">
+        <span class="case-kind">Example</span>
+        <h3>The inbox reader</h3>
+        <ul class="case-bots" aria-label="Bots involved">
+          <li data-bot="inbox" data-facts="reads_untrusted">Inbox bot<span>reads strangers</span></li>
+          <li data-bot="money" data-facts="holds_sensitive acts_outside">Money bot<span>holds secrets, acts for you</span></li>
+        </ul>
+        <p>The inbox bot reads mail from anyone. Together the two bots hold all three risks, so bobo holds every message from the reader for you, even where your rule says allow.</p>
+        <pre class="case-rule" tabindex="0"><code>- from: inbox
+  to: money
+  topics: [invoice]
+  decision: allow   # held anyway</code></pre>
+      </article>
+
+      <article class="case" data-case="household">
+        <span class="case-kind">Example</span>
+        <h3>Household</h3>
+        <ul class="case-bots" aria-label="Bots involved">
+          <li data-bot="family-chat" data-facts="reads_untrusted">Family chat bot<span>reads strangers</span></li>
+          <li data-bot="shopping" data-facts="acts_outside">Shopping bot<span>acts for you</span></li>
+        </ul>
+        <p>The family chat bot may add to the shopping list. That is the only topic on this line. A message about anything else is blocked.</p>
+        <pre class="case-rule" tabindex="0"><code>- from: family-chat
+  to: shopping
+  topics: [shopping-list]
+  decision: allow</code></pre>
+      </article>
+
+      <article class="case" data-case="code-and-deploy">
+        <span class="case-kind">Example</span>
+        <h3>Code and deploy</h3>
+        <ul class="case-bots" aria-label="Bots involved">
+          <li data-bot="coder" data-facts="reads_untrusted acts_outside">Coding agent<span>reads strangers, acts for you</span></li>
+          <li data-bot="deploy" data-facts="holds_sensitive acts_outside">Deploy bot<span>holds secrets, acts for you</span></li>
+        </ul>
+        <p>The coding agent may ask for a deploy, and every request waits for you. Nothing ships because an agent said so.</p>
+        <pre class="case-rule" tabindex="0"><code>- from: coder
+  to: deploy
+  topics: [deploy-request]
+  decision: ask</code></pre>
+      </article>
+    </div>
+    <p class="more">Approving a held message is not built yet, so today a held message stays held. <a class="textlink" href="/docs/decisions/">How a message is decided</a></p>
   </section>
 
   <section class="sec wrap" id="start">

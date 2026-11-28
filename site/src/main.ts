@@ -7,6 +7,7 @@ import './styles/base.css';
 import './styles/page.css';
 import './styles/playground.css';
 import './styles/sections.css';
+import './styles/marks.css';
 import './styles/motion.css';
 
 import { startPlayground } from './playground/map';

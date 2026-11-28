@@ -192,8 +192,10 @@ describe('docs pages: reached from the landing page', () => {
     expect(links).toContain(docsPath('getting-started'));
     expect(links).toContain(docsPath('limits'));
     for (const href of links) {
-      if (href.startsWith('#')) expect(idsIn(landing), href).toContain(href.slice(1));
-      else expect(built.has(fileAt(href)), href).toBe(true);
+      const [pathname, anchor] = href.split('#');
+      const target = pathname === '' ? landing : built.get(fileAt(pathname));
+      expect(target, href).toBeDefined();
+      if (anchor !== undefined) expect(idsIn(target ?? ''), href).toContain(anchor);
     }
   });
 

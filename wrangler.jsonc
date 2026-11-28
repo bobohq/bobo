@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The hub on Cloudflare Workers: one Worker, and one Durable Object that
+  // holds the hub and its SQLite data. See CONTRIBUTING.md before deploying.
+  "name": "bobo",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-23",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "HubObject" }]
+  },
+  // SQLite-backed, which is also what the free plan offers.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HubObject"] }],
+  // SETUP_TOKEN is a secret, never a plain var, and it is optional: without
+  // it the setup routes do not exist. Locally it comes from .dev.vars.
+  // No telemetry: no request logs kept by Cloudflare, no usage data to wrangler.
+  "observability": { "enabled": false },
+  "send_metrics": false
+}

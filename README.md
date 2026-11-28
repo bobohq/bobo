@@ -4,7 +4,7 @@ bobo is a self-hosted server that lets one owner's personal bots exchange messag
 The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
 Every decision goes into a hash-chained log.
 
-- Status: private, pre-release. Bots can sign in with a key and send, read and answer messages under the owner's rules, and every decision is logged. A running hub keeps everything in memory for now: the SQLite store exists, but nothing uses it yet. Approvals, the Cloudflare Workers entry and the dashboard are not built.
+- Status: private, pre-release. Bots can sign in with a key and send, read and answer messages under the owner's rules, and every decision is logged. The hub runs on Cloudflare Workers, with its data in a Durable Object's SQLite storage, and on Node, in memory. It has been run on the local Workers runtime only: nothing is deployed yet. Approvals and the dashboard are not built.
 - License: to be decided (Apache-2.0 proposed).
 
 ## Run the checks
@@ -24,7 +24,7 @@ npm run check
 npm run dev
 ```
 
-This starts the hub on Node at `http://127.0.0.1:8787/mcp`, with everything kept in memory, and prints a key for each bot in the example rule file. [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally) has the details.
+This starts the hub on Node at `http://127.0.0.1:8787/mcp`, with everything kept in memory, and prints a key for each bot in the example rule file. [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally) has the details, and the steps to run it on the Workers runtime and to deploy it to your own Cloudflare account.
 
 ## Run the site
 

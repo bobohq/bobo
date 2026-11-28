@@ -9,8 +9,9 @@
   },
   "scripts": {
     "dev": "tsx node/serve.ts",
+    "dev:worker": "wrangler dev --ip 127.0.0.1 --port 8787",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p node && tsc --noEmit -p site",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p node && tsc --noEmit -p worker && tsc --noEmit -p test/workers && tsc --noEmit -p site",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
     "site:dev": "vite site",
@@ -18,6 +19,7 @@
     "site:preview": "vite preview site"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261127.1",
     "@eslint/js": "^10.0.1",
     "@fontsource-variable/overpass": "^5.3.0",
     "@modelcontextprotocol/client": "^2.4.0",
@@ -27,7 +29,8 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.3.8",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

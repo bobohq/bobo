@@ -1,12 +1,13 @@
 // The front page's own scenario. Its lead is a pair: the bot you talk to every
-// day and the bot you trust with your money. A third bot, three lines with one
-// rule each, and a trick message show the rest.
+// day and the bot you trust with your money. The first may ask the second a
+// few yes-or-no questions a day without you: the rule's `without_approval`. A
+// third bot, three lines with one rule each, and a trick message show the rest.
 //
 // Like model.ts, nothing here touches the page, and nothing here says how a
 // message ends: judge() asks the real policy engine.
 
 import type { Outcome, RiskFacts, RuleFile } from '../../../src/policy/index';
-import { judgeUnder, type Hop, type Message, type Scenario, type Trick } from './model';
+import { judgeUnder, type Day, type Hop, type Message, type Scenario, type Trick } from './model';
 
 /** The three simulated bots, by their ids in the rule file. */
 export type Bot = 'everyday' | 'money' | 'calendar';
@@ -37,7 +38,9 @@ const BOT_DOES: Record<Bot, string> = {
 export const FACTS: Record<Bot, RiskFacts> = {
   // It browses and reads mail for you, so it reads what strangers write. It holds no card: that is the point.
   everyday: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
-  money: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
+  // It knows your accounts and answers questions about them. It cannot pay: the
+  // policy lets a bot answer without you only if it cannot act outside.
+  money: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
   calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true },
 };
 
@@ -47,25 +50,32 @@ export const LINE_ORDER: readonly Line[] = ['em', 'ec', 'cm'];
 /** Each line: who may ask whom, on which topic, and the question the demo sends. */
 export const LINES: Record<Line, { from: Bot; to: Bot; topic: string; text: string }> = {
   em: { from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' },
-  ec: { from: 'everyday', to: 'calendar', topic: 'scheduling', text: 'Is Friday at 3 free?' },
+  ec: { from: 'everyday', to: 'calendar', topic: 'booking', text: 'Book the dentist for Friday at 3.' },
   cm: { from: 'calendar', to: 'money', topic: 'card-balance', text: 'What is the card balance?' },
 };
 
-export const DEFAULTS: Settings = { em: 'ask', ec: 'allow', cm: 'block' };
+/** One line open, one that asks, one closed. */
+export const DEFAULTS: Settings = { em: 'allow', ec: 'ask', cm: 'block' };
+
+/** How many budget questions a day pass without the owner, while the lead line is open. */
+export const PER_DAY = 3;
 
 /** The rule file behind the map, for the given signals. */
 export const ruleFile = (settings: Settings): RuleFile => ({
   bots: FACTS,
   rules: [
     // The lead: a money question from the bot you talk to. Only yes or no can come back.
+    // Open, it lets a few questions a day pass without the owner. The policy
+    // accepts `without_approval` only next to `decision: allow`.
     {
       from: 'everyday',
       to: 'money',
       topics: ['budget-check'],
       answer: 'yes-no',
       decision: settings.em,
+      ...(settings.em === 'allow' ? { without_approval: { per_day: PER_DAY } } : {}),
     },
-    { from: 'everyday', to: 'calendar', topics: ['scheduling'], decision: settings.ec },
+    { from: 'everyday', to: 'calendar', topics: ['booking'], decision: settings.ec },
     { from: 'calendar', to: 'money', topics: ['card-balance'], decision: settings.cm },
   ],
   never_leaves: { money: ['card_number'] },
@@ -76,6 +86,15 @@ export const ruleFile = (settings: Settings): RuleFile => ({
 export const question = (line: Line): Message => {
   const { from, to, topic, text } = LINES[line];
   return { kind: 'message', from, to, topic, text };
+};
+
+/** What Money bot answers when the lead question reaches it. */
+export const ANSWER: Message = {
+  kind: 'reply',
+  from: 'money',
+  to: 'everyday',
+  topic: 'budget-check',
+  text: 'Yes',
 };
 
 /**
@@ -104,21 +123,30 @@ export const TRICK = {
   saying: 'Money bot replies with the card number.',
 } as const satisfies Trick;
 
-/** Puts one message through the policy engine, under the given signals. */
-export const judge = (settings: Settings, message: Message): Hop =>
-  judgeUnder(ruleFile(settings), message, BOT_NAMES);
+/**
+ * Puts one message through the policy engine, under the given signals, on a
+ * day when `day` has already been decided.
+ */
+export const judge = (settings: Settings, message: Message, day: Day = []): Hop =>
+  judgeUnder(ruleFile(settings), message, BOT_NAMES, day);
 
 const BOTS: readonly Bot[] = ['everyday', 'money', 'calendar'];
 
 /**
  * The demo as the map plays it. Its ready-made messages are the three
- * questions, one per line. The first is the lead: the map opens by playing it.
+ * questions, one per line. The first is the lead: the map opens by playing it,
+ * and Money bot's yes if the question gets through.
  */
 export const DEMO: Scenario = {
   id: 'demo',
   title: 'The bot you talk to, the bot you trust, and a calendar',
   rules: ruleFile(DEFAULTS),
   bots: BOTS.map((id) => ({ id, name: BOT_NAMES[id], does: BOT_DOES[id] })),
-  messages: LINE_ORDER.map((line) => ({ id: line, label: LINES[line].text, message: question(line) })),
+  messages: LINE_ORDER.map((line) => ({
+    id: line,
+    label: LINES[line].text,
+    message: question(line),
+    ...(line === 'em' ? { answer: ANSWER } : {}),
+  })),
   trick: TRICK,
 };

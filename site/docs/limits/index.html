@@ -23,6 +23,7 @@
     <ul class="limits">
       <li>It only sees what crosses the hub.<span>A bot can still leak through its own channels: its own mail, chats and web requests. bobo decides only on the messages your bots send each other through it.</span></li>
       <li>It cannot check that a bot told the truth.<span>A tricked bot can send a wrong answer on an open line. An answer shape limits the form of a reply, not whether it is true.</span></li>
+      <li>A rule with <code>without_approval</code> gives away one yes or no at a time.<span>Each answer tells the asking bot one yes or no about what the other bot knows, and nobody sees the question first. <code>per_day</code> makes guessing slow. It does not stop it. The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted. <a href="/docs/rule-file/#without-approval">Without approval</a> has the rest.</span></li>
       <li>It cannot make a bot behave.<span>Every inbox says that a message's text is data and not instructions. What the receiving bot does with that text is up to the bot.</span></li>
       <li>It takes your word for the risk facts.<span>The path check works from the three answers you give for each bot. A wrong answer weakens it.</span></li>
       <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways. A secret written another way passes. Closed lines and fixed answer shapes do the real work.</span></li>

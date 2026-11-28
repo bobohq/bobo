@@ -91,7 +91,7 @@ const panel = (recipe: Recipe): string => `<div class="panel" id="demo" data-rec
 
       <div class="ready" id="ready" hidden>
         <h3 class="side-title">Ready-made messages</h3>
-        <p class="panel-note">Each one shows what the policy engine decides for it under the signals as they are now. Click one to send it.</p>
+        <p class="panel-note">Each one shows what the policy engine decides for it now: under the signals as they are, after the messages already sent. Click one to send it. Reset starts the day again.</p>
         <ul class="ready-list" id="readyList"></ul>
       </div>
 

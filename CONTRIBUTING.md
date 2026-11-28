@@ -47,7 +47,7 @@ cp .dev.vars.example .dev.vars    # then put 32 or more random characters in it
 npm run dev:worker
 ```
 
-`.dev.vars` is git-ignored. It holds `SETUP_TOKEN`, which opens the [setup routes](ARCHITECTURE.md#setup-routes). Make a value with `openssl rand -hex 32`. The hub listens on `http://127.0.0.1:8787` and keeps its data in `.wrangler/`, which is git-ignored too; delete that folder to start empty.
+`.dev.vars` is git-ignored. It holds `SETUP_TOKEN`, which opens the [setup routes](ARCHITECTURE.md#setup-routes). Make a value with `openssl rand -hex 32`. A value shorter than 32 characters, such as the placeholder, leaves the setup routes off. The hub listens on `http://127.0.0.1:8787` and keeps its data in `.wrangler/`, which is git-ignored too; delete that folder to start empty.
 
 A new hub has no rule file and no bots, and allows nothing. Set it up in a second terminal:
 

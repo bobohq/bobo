@@ -1,3 +1,4 @@
 # Copy to .dev.vars (git-ignored) for `npm run dev:worker`.
-# Any 32 or more characters. Make your own: openssl rand -hex 32
-SETUP_TOKEN=replace-with-32-or-more-random-characters
+# Replace the value with 32 or more random characters: openssl rand -hex 32
+# Left as it is, it is too short to count, and the setup routes stay off.
+SETUP_TOKEN=replace-me

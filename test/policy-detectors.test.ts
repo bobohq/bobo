@@ -215,8 +215,12 @@ describe('policy detectors: together', () => {
     ['letters', 'A'.repeat(200_000)],
     ['invisible characters', '​'.repeat(200_000)],
   ])('gets through a long run of %s quickly', (_name, text) => {
+    // This guards against a pattern that backtracks or a scan that grows with
+    // the square of the length: either would take minutes here. The slowest
+    // case takes about a quarter of a second alone. The limit leaves room for
+    // a machine that is busy with the other test files at the same time.
     const started = Date.now();
     redact(text, detect(text));
-    expect(Date.now() - started).toBeLessThan(3000);
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 });

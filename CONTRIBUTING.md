@@ -136,7 +136,7 @@ What to know before relying on it:
 
 ## The site
 
-The landing page and the docs pages live in `site/`. They are static pages built with Vite and TypeScript, with no UI framework. The landing page's playground runs the real policy engine from `src/policy` in the browser.
+The landing page, the docs pages and the cookbook live in `site/`. They are static pages built with Vite and TypeScript, with no UI framework. The playground, on the landing page and on every recipe page, runs the real policy engine from `src/policy` in the browser.
 
 ```sh
 npm run site:dev      # serve it locally with reload, at http://localhost:5173
@@ -147,8 +147,8 @@ npm run site:preview  # serve site/dist, under the same content security policy 
 `npm run check` covers the site too: lint, typecheck with DOM types (`site/tsconfig.json`), and the tests in `test/site-*.test.*`.
 
 - `site/src/styles/tokens.css` is the design system: colours, type, line styles, signals and stamps. Build from it. Do not add a colour, a typeface or a component anywhere else.
-- `site/src/playground/model.ts` holds the playground's rule file and messages, and calls `evaluate()`. It does not touch the page, so the tests run the same code the page runs. Every outcome shown on the page must come from a decision of the engine.
-- A built page has no inline script or style and loads nothing from another origin. The font is self-hosted. `test/site-page.test.js` checks the landing page as written, and `test/site-docs.test.js` builds the site and checks every docs page as built. Check the built pages yourself with `npm run site:preview` and an open browser console.
+- The playground plays a scenario: a rule file, a name for each bot, and ready-made messages. `site/src/playground/model.ts` turns a scenario into what the page shows and calls `evaluate()` for every message. It does not touch the page, so the tests run the same code the page runs. `site/src/playground/demo.ts` is the landing page's scenario, and `site/src/playground/map.ts` draws any scenario: the bots, one line with a signal for each rule, and the messages. Every outcome shown on a page must come from a decision of the engine. No outcome is written in a scenario or in a page.
+- A built page has no inline script or style and loads nothing from another origin. The font is self-hosted. `test/site-page.test.js` checks the landing page as written, and `test/site-docs.test.js` and `test/site-cookbook.test.js` build the site and check every docs page and every cookbook page as built. Check the built pages yourself with `npm run site:preview` and an open browser console.
 - Text that stands for a bot's message is written with `textContent`, never as markup.
 - The site is built to be hosted on Cloudflare as static files at bobo.fyi. `site/wrangler.jsonc` is its hosting configuration, separate from the hub's, and `site/public/_headers` holds the response headers, including the same content security policy the page is built with (`test/site-hosting.test.js` keeps the two the same). Only the owner publishes: `npm run site:build`, then `npx wrangler deploy --config site/wrangler.jsonc`. CI does not deploy.
 
@@ -173,6 +173,23 @@ What a docs page says must be true of the code on the same branch:
 - When a page gives an example of a decision, such as a reply that fits an answer shape or a message after redaction, add it to `test/site-docs.test.js` so the real policy is asked.
 - Links stay on the site. Name a file in the repository in words, not with a link.
 
+### Cookbook
+
+A recipe is a bundle of bots with a complete rule file, served at `/cookbook/<name>/`. `/cookbook/` lists them, and the picker under the landing page's playground loads the same recipes.
+
+- The rule file is the one source of a recipe: `site/src/cookbook/recipes/<name>.yaml`. The page prints that file, the playground loads it with `parseRuleFile()`, and `test/site-cookbook.test.js` loads it the same way and checks it with `checkRuleFile()`.
+- Everything else a page says is in `site/src/cookbook/recipes.ts`: who the recipe is for, what speaks for and against it, why each bot has each risk fact, the ready-made messages, and what to change first. `site/src/cookbook/render.ts` writes every page from those two at build time, so the pages in `site/cookbook/` are all the same small file.
+- A ready-made message is only the message. What becomes of it is decided in the browser by `evaluate()`, under the signals as the visitor has set them.
+- Bots are named by role, never by product.
+- A recipe that holds a message says, in its "Against" list, that approving a held message is not built yet. Take that line out of a recipe only in the pull request that builds approving.
+
+To add a recipe:
+
+1. Write its rule file in `site/src/cookbook/recipes/`. Each rule has one sender, one receiver and named topics, so that it is one line on the map. Keep to four bots at most, and two rules between the same two bots.
+2. Add it to `site/src/cookbook/recipes.ts`. Give every claim in `pros`, `cons` and `changeFirst` an id.
+3. Copy `site/cookbook/index.html` to `site/cookbook/<name>/index.html`, unchanged, and add the recipe to the picker in `site/index.html`.
+4. In `test/site-cookbook.test.js`, add what each ready-made message must end as, and a check for each claim that asks the real policy. A claim the policy cannot be asked about gets a sentence that says why instead, and a recipe may have one of those at most. Write the expected outcomes from what the recipe should do, then run the test: if the engine disagrees, the recipe is wrong, not the test.
+
 ### The works-with strip
 
 The strip on the landing page shows other companies' products. `test/site-works-with.test.js` holds it to these rules:
@@ -187,6 +204,7 @@ The strip on the landing page shows other companies' products. `test/site-works-
 
 The cards under "How this could look" are examples written by bobo, and each says so. bobo has no users yet, so the site has no reviews. Do not invent one: no quote, name, photo, company, rating or count of users.
 
+- A card belongs to a recipe: `data-case` is the recipe's name, the card links to its page, and its bots, their risk facts and its rule must be the ones in that recipe's rule file. `test/site-cookbook.test.js` checks that.
 - A card names its bots in `<li data-bot="<id>" data-facts="...">`, with the risk facts in the same words as the rest of the page, and shows one rule in `<pre class="case-rule">`. The test builds a rule file from exactly those, loads it with `parseRuleFile()` and asks the real policy for what the card claims. Add the claim of a new card to the test.
 - When a real person has said something about bobo and agreed to be quoted, a card can carry it instead of the example: remove the `Example` label, put their words in `<blockquote class="case-quote">` and who said them in `<p class="case-by">`. The test refuses both today, so that pull request changes the test too, and its description says where the quote came from.
 

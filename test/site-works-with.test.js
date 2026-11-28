@@ -322,13 +322,15 @@ describe('use cases: examples, not reviews', () => {
     }
   });
 
-  it('calendar and money: the question passes, yes or no passes, and any other answer is blocked', () => {
-    const rules = load(card('calendar-and-money'));
-    const ask = { kind: 'message', from: 'calendar', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' };
-    expect(evaluate(rules, ask).outcome).toBe('allow');
-    const answer = (words) => evaluate(rules, { kind: 'reply', from: 'money', to: 'calendar', topic: 'budget-check', text: words });
-    expect(answer('yes').outcome).toBe('allow');
-    expect(answer('no').outcome).toBe('allow');
+  it('the bot you talk to and the bot you trust: the question is held, only yes or no can come back, and any other answer is blocked', () => {
+    const rules = load(card('talk-and-trust'));
+    expect(rules.rules[0].decision).toBe('allow');
+    const ask = { kind: 'message', from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' };
+    expect(evaluate(rules, ask).outcome).toBe('ask');
+    expect(codes(evaluate(rules, ask))).toContain('path_check');
+    const answer = (words) => evaluate(rules, { kind: 'reply', from: 'money', to: 'everyday', topic: 'budget-check', text: words });
+    expect(answer('yes')).toMatchObject({ outcome: 'ask', text: 'yes' });
+    expect(answer('no')).toMatchObject({ outcome: 'ask', text: 'no' });
     const long = answer('Yes, the balance is 4,210 and the card is 4111 1111 1111 1111');
     expect(long.outcome).toBe('block');
     expect(codes(long)).toContain('answer_shape');

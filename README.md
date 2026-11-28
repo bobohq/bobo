@@ -28,7 +28,7 @@ This starts the hub on Node at `http://127.0.0.1:8787/mcp`, with everything kept
 
 ## Run the site
 
-The landing page, with a playground that runs the policy engine in the browser, is in `site/`, together with the docs pages for owners: getting started, the rule file, how a message is decided, and limits.
+The landing page, with a playground that runs the policy engine in the browser, is in `site/`, together with the docs pages for owners (getting started, the rule file, how a message is decided, and limits) and a cookbook of bot bundles, each with a complete rule file to copy and try.
 
 ```sh
 npm run site:dev

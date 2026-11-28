@@ -1,0 +1,25 @@
+# Research and notes
+#
+# The research bot reads the web and sends what it finds to the notes bot.
+# The notes bot may only answer yes or no, and has no rule to send anything
+# back. This file is for a notes bot that holds nothing private. If yours
+# does, set holds_sensitive to true: the hub then holds every finding.
+
+bots:
+  research: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  notes:    { reads_untrusted: false, holds_sensitive: false, acts_outside: false }
+
+rules:
+  - from: research
+    to: notes
+    topics: [findings]
+    answer: yes-no        # saved or not, and nothing more
+    decision: allow
+  - from: research
+    to: notes
+    topics: [correction]
+    answer: yes-no
+    decision: ask         # changing a note you already have waits for you
+
+defaults:
+  unlisted_pair: block

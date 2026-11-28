@@ -16,8 +16,9 @@
     bobo
   </a>
   <nav class="nav" aria-label="Page">
-    <a href="#why" class="hide-s">Why a hub</a>
+    <a href="#why" class="hide-s">Why</a>
     <a href="/docs/getting-started/" class="hide-s">Getting started</a>
+    <a href="/cookbook/">Cookbook</a>
     <a href="/docs/limits/">Limits</a>
     <button type="button" data-preview>GitHub</button>
   </nav>
@@ -48,12 +49,6 @@
         <div class="map" id="map">
           <svg class="tracks" aria-hidden="true"></svg>
           <div class="stranger" id="stranger">Stranger</div>
-          <div class="node" data-node="chat"><strong>Chat bot</strong><span>reads strangers</span><em class="tag" hidden>carrying a stranger's words</em></div>
-          <div class="node" data-node="calendar"><strong>Calendar bot</strong><span>runs your week</span></div>
-          <div class="node" data-node="money"><strong>Money bot</strong><span>holds your card</span></div>
-          <button type="button" class="signal" data-line="cc"><i><svg class="i-allow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-ask" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1.3" fill="currentColor"/></svg><svg class="i-block" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i></button>
-          <button type="button" class="signal" data-line="cm"><i><svg class="i-allow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-ask" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1.3" fill="currentColor"/></svg><svg class="i-block" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i></button>
-          <button type="button" class="signal" data-line="km"><i><svg class="i-allow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-ask" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1.3" fill="currentColor"/></svg><svg class="i-block" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></i></button>
           <div class="msg" id="msg" hidden></div>
         </div>
 
@@ -83,8 +78,28 @@
         </div>
       </div>
 
+      <div class="ready" id="ready" hidden>
+        <h2 class="side-title">Ready-made messages</h2>
+        <p class="panel-note">Each one shows what the policy engine decides for it under the signals as they are now. Click one to send it.</p>
+        <ul class="ready-list" id="readyList"></ul>
+      </div>
+
       <div class="panel-more">
-        <button type="button" class="textlink" id="rulesToggle" aria-expanded="false" aria-controls="rules">Show the rule file</button>
+        <div class="panel-tools">
+          <button type="button" class="textlink" id="rulesToggle" aria-expanded="false" aria-controls="rules">Show the rule file</button>
+          <label class="recipe-pick">Try a recipe
+            <select id="recipe">
+              <option value="">The demo: chat, calendar and money</option>
+              <option value="talk-and-trust">The bot you talk to and the bot you trust</option>
+              <option value="inbox-reader">The inbox reader</option>
+              <option value="household">Household</option>
+              <option value="trip-planning">Trip planning</option>
+              <option value="research-and-notes">Research and notes</option>
+              <option value="code-and-deploy">Code and deploy</option>
+            </select>
+          </label>
+          <a class="textlink" id="recipeLink" href="/cookbook/">All recipes</a>
+        </div>
         <div class="rules" id="rules" role="group" aria-label="The rule file behind this map" hidden></div>
       </div>
     </div>
@@ -153,28 +168,29 @@
 
   <section class="sec wrap" id="examples">
     <h2>How this could look.</h2>
-    <p>bobo is not released yet, so nobody has used it and there are no reviews to show. These are examples we wrote. Each names the bots, and the one rule that matters.</p>
+    <p>bobo is not released yet, so nobody has used it and there are no reviews to show. These are examples we wrote. Each names the bots and the one rule that matters, and leads to a recipe you can try.</p>
     <div class="cases">
-      <article class="case" data-case="calendar-and-money">
+      <article class="case" data-case="talk-and-trust">
         <span class="case-kind">Example</span>
-        <h3>Calendar and money</h3>
+        <h3>The bot you talk to and the bot you trust</h3>
         <ul class="case-bots" aria-label="Bots involved">
-          <li data-bot="calendar" data-facts="acts_outside">Calendar bot<span>acts for you</span></li>
+          <li data-bot="everyday" data-facts="reads_untrusted acts_outside">Everyday bot<span>reads strangers, acts for you</span></li>
           <li data-bot="money" data-facts="holds_sensitive acts_outside">Money bot<span>holds secrets, acts for you</span></li>
         </ul>
-        <p>The calendar bot asks whether a dinner fits the budget. The money bot may answer yes or no. Any other answer is blocked, so no balance and no card number can ride along.</p>
-        <pre class="case-rule" tabindex="0"><code>- from: calendar
+        <p>You talk to one bot and keep your card with another. The first asks whether a dinner fits the budget. bobo holds the question for you, and only yes or no can come back: no balance and no card number can ride along.</p>
+        <pre class="case-rule" tabindex="0"><code>- from: everyday
   to: money
   topics: [budget-check]
   answer: yes-no
   decision: allow</code></pre>
+        <p class="case-more"><a class="textlink" href="/cookbook/talk-and-trust/">Try this recipe</a></p>
       </article>
 
       <article class="case" data-case="inbox-reader">
         <span class="case-kind">Example</span>
         <h3>The inbox reader</h3>
         <ul class="case-bots" aria-label="Bots involved">
-          <li data-bot="inbox" data-facts="reads_untrusted">Inbox bot<span>reads strangers</span></li>
+          <li data-bot="inbox" data-facts="reads_untrusted holds_sensitive">Inbox bot<span>reads strangers, holds secrets</span></li>
           <li data-bot="money" data-facts="holds_sensitive acts_outside">Money bot<span>holds secrets, acts for you</span></li>
         </ul>
         <p>The inbox bot reads mail from anyone. Together the two bots hold all three risks, so bobo holds every message from the reader for you, even where your rule says allow.</p>
@@ -182,13 +198,14 @@
   to: money
   topics: [invoice]
   decision: allow   # held anyway</code></pre>
+        <p class="case-more"><a class="textlink" href="/cookbook/inbox-reader/">Try this recipe</a></p>
       </article>
 
       <article class="case" data-case="household">
         <span class="case-kind">Example</span>
         <h3>Household</h3>
         <ul class="case-bots" aria-label="Bots involved">
-          <li data-bot="family-chat" data-facts="reads_untrusted">Family chat bot<span>reads strangers</span></li>
+          <li data-bot="family-chat" data-facts="reads_untrusted acts_outside">Family chat bot<span>reads strangers, acts for you</span></li>
           <li data-bot="shopping" data-facts="acts_outside">Shopping bot<span>acts for you</span></li>
         </ul>
         <p>The family chat bot may add to the shopping list. That is the only topic on this line. A message about anything else is blocked.</p>
@@ -196,6 +213,7 @@
   to: shopping
   topics: [shopping-list]
   decision: allow</code></pre>
+        <p class="case-more"><a class="textlink" href="/cookbook/household/">Try this recipe</a></p>
       </article>
 
       <article class="case" data-case="code-and-deploy">
@@ -210,9 +228,11 @@
   to: deploy
   topics: [deploy-request]
   decision: ask</code></pre>
+        <p class="case-more"><a class="textlink" href="/cookbook/code-and-deploy/">Try this recipe</a></p>
       </article>
     </div>
     <p class="more">Approving a held message is not built yet, so today a held message stays held. <a class="textlink" href="/docs/decisions/">How a message is decided</a></p>
+    <p class="more"><a class="textlink" href="/cookbook/">All six recipes in the cookbook</a></p>
   </section>
 
   <section class="sec wrap" id="start">

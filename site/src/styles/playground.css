@@ -15,6 +15,14 @@
 .node span{display:block;font-size:13px;color:var(--panel-muted);margin-top:2px}
 .node.tainted{box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 0 0 3px var(--ask)}
 .tag{position:absolute;left:0;top:calc(100% + 9px);font-style:normal;font-size:12.5px;line-height:1.2;color:var(--ask);white-space:nowrap}
+/* Two bots need less room than three. */
+.map[data-bots="2"]{height:300px}
+/* The topic of a rule, shown where two rules run between the same two bots. */
+.lane-topic{position:absolute;z-index:3;font-size:12.5px;line-height:1;color:var(--panel-muted);white-space:nowrap;pointer-events:none}
+.lane-topic[data-side="above"]{transform:translate(-50%,calc(-100% - 22px))}
+.lane-topic[data-side="below"]{transform:translate(-50%,22px)}
+.lane-topic[data-side="right"]{transform:translate(26px,-50%)}
+.lane-topic[data-side="left"]{transform:translate(calc(-100% - 26px),-50%)}
 .stranger{position:absolute;z-index:2;left:12px;font-size:13px;color:var(--panel-muted);line-height:1}
 
 /* A message in transit. Ringed: carrying a stranger's words. Hollow: something was removed. */
@@ -48,8 +56,23 @@
 .caption{flex:1 1 300px;min-height:3em;font-size:16px;display:flex;align-items:center}
 .panel-actions{display:flex;flex-wrap:wrap;gap:10px}
 
+/* Ready-made messages. Each carries the stamp the engine gives it under the current rules. */
+.ready{margin-top:18px}
+.ready .panel-note{margin-top:4px;font-size:14.5px}
+.ready-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px}
+.ready-list li{display:grid}
+.ready-list button{display:grid;grid-template-columns:76px minmax(0,1fr);column-gap:10px;row-gap:3px;align-content:start;text-align:left;border:0;border-radius:10px;background:rgba(0,0,0,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);padding:12px 12px 10px;color:var(--panel-ink);font-size:14.5px;line-height:1.25;cursor:pointer}
+.ready-list button:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.ready-list button[disabled]{opacity:.6;cursor:default}
+.ready-list .stamp{grid-row:1 / span 3;align-self:start}
+.ready-list b{font-weight:600}
+.ready-list .ready-route,.ready-list small{grid-column:2;font-size:13px;color:var(--panel-muted)}
+
 /* The rule file behind the map. Same surface as the approval slot. */
 .panel-more{margin-top:14px;font-size:15px}
+.panel-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px}
+.recipe-pick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-left:auto;color:var(--panel-muted)}
+.recipe-pick select{font:inherit;max-width:100%;border:0;border-radius:999px;padding:7px 12px 5px;background:var(--housing);color:var(--panel-ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34);cursor:pointer}
 .rules{margin-top:12px;columns:3 230px;column-gap:28px}
 .rules pre{font:inherit;white-space:pre-wrap;break-inside:avoid}
 .rules pre + pre{margin-top:1.35em}
@@ -60,6 +83,8 @@
 @media (max-width:640px){
   .panel{padding:12px;border-radius:14px}
   .map{height:380px}
+  .map[data-bots="2"]{height:320px}
+  .recipe-pick{margin-left:0}
   .node{width:112px;padding:9px 10px 7px}
   .node strong{font-size:14.5px}
   .node span{font-size:12px}

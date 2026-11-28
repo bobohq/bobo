@@ -1,60 +1,148 @@
-// The playground: three simulated bots on a map, a signal on each line, an
-// approval card and a log.
+// The playground: simulated bots on a map, a signal on each line, an approval
+// card and a log. It plays any scenario: the front page's demo, or a cookbook
+// recipe. The bots, the lines and the ready-made messages are drawn from the
+// scenario's rule file.
 //
 // This file only moves things on the page. What happens to a message is decided
 // in model.ts by the real policy engine. All text that stands for a bot's
 // message is written with textContent, never as markup.
 
-import type { Outcome } from '../../../src/policy/index';
+import type { Outcome, RuleFile } from '../../../src/policy/index';
 import { button, one, oneOf } from '../dom';
 import {
   approvalOf,
-  BOT_NAMES,
-  DEFAULTS,
-  FACTS,
-  judge,
-  LINE_ORDER,
-  LINES,
-  lineBetween,
-  question,
-  ruleFile,
+  judgeUnder,
+  lineOf,
+  linesOf,
+  namesOf,
+  questionOn,
   ruleFileBlocks,
   settle,
-  TRICK,
+  withDecision,
   type Answer,
   type Approval,
-  type Bot,
   type Line,
   type Message,
-  type Settings,
+  type Names,
+  type Ready,
+  type Scenario,
   type Shown,
   type Stamp,
 } from './model';
 
 type Point = readonly [number, number];
 
-/** Where things sit on the map: the three bots, and the edge a stranger writes in from. */
-type Places = Record<Bot | 'out', Point>;
-
 const SVG = 'http://www.w3.org/2000/svg';
-const BOTS: readonly Bot[] = ['chat', 'calendar', 'money'];
 const CYCLE: readonly Outcome[] = ['allow', 'ask', 'block'];
 const WORDS: Record<Outcome, string> = { allow: 'open', ask: 'asks you first', block: 'closed' };
 const STAMP_WORDS: Record<Stamp, string> = { passed: 'Passed', held: 'Held', refused: 'Refused' };
 const LOG_LENGTH = 5;
 const ASK_SECONDS = 9;
-const IDLE = 'Click a signal to change its rule, or send a trick message.';
+/** How far apart two rules between the same two bots run, in pixels. */
+const LANE_GAP = 50;
 
-/** Bot positions as fractions of the map's width and height. */
-const LAYOUTS: Record<'wide' | 'narrow', Record<Bot, Point>> = {
-  wide: { chat: [0.2, 0.22], calendar: [0.8, 0.22], money: [0.5, 0.8] },
-  narrow: { chat: [0.5, 0.15], calendar: [0.24, 0.84], money: [0.76, 0.84] },
+/** Bot positions as fractions of the map's width and height, by how many bots there are. */
+const LAYOUTS: Record<'wide' | 'narrow', Record<number, readonly Point[]>> = {
+  wide: {
+    2: [
+      [0.24, 0.5],
+      [0.76, 0.5],
+    ],
+    3: [
+      [0.2, 0.22],
+      [0.8, 0.22],
+      [0.5, 0.8],
+    ],
+    4: [
+      [0.2, 0.2],
+      [0.8, 0.2],
+      [0.2, 0.82],
+      [0.8, 0.82],
+    ],
+  },
+  narrow: {
+    2: [
+      [0.5, 0.18],
+      [0.5, 0.84],
+    ],
+    3: [
+      [0.5, 0.15],
+      [0.24, 0.84],
+      [0.76, 0.84],
+    ],
+    4: [
+      [0.26, 0.15],
+      [0.74, 0.15],
+      [0.26, 0.85],
+      [0.74, 0.85],
+    ],
+  },
 };
 
-const record = <K extends string, V>(keys: readonly K[], make: (key: K) => V): Record<K, V> =>
-  Object.fromEntries(keys.map((key) => [key, make(key)])) as Record<K, V>;
+/** The three faces of a signal: a check, a question mark and a cross. */
+const ICONS: readonly { name: string; paths: readonly string[]; dot?: true }[] = [
+  { name: 'i-allow', paths: ['M3 8.5l3.2 3.2L13 4.8'] },
+  { name: 'i-ask', paths: ['M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9'], dot: true },
+  { name: 'i-block', paths: ['M4 4l8 8M12 4l-8 8'] },
+];
 
-export const startPlayground = (reduce: boolean): void => {
+const icon = ({ name, paths, dot }: (typeof ICONS)[number]): SVGSVGElement => {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', name);
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2.4');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+  }
+  if (dot === true) {
+    const circle = document.createElementNS(SVG, 'circle');
+    circle.setAttribute('cx', '8');
+    circle.setAttribute('cy', '13.2');
+    circle.setAttribute('r', '1.3');
+    circle.setAttribute('fill', 'currentColor');
+    svg.append(circle);
+  }
+  return svg;
+};
+
+const el = (tag: string, className: string, text?: string): HTMLElement => {
+  const made = document.createElement(tag);
+  made.className = className;
+  if (text !== undefined) made.textContent = text;
+  return made;
+};
+
+/** What is drawn for one line: its track, the bar that closes it, its signal, and its topic if it shares its bots with another rule. */
+interface Drawn {
+  line: Line;
+  track: SVGLineElement;
+  bar: SVGLineElement;
+  signal: HTMLButtonElement;
+  topic: HTMLElement | undefined;
+}
+
+export interface Playground {
+  /** Clears the map and plays another scenario. */
+  load: (scenario: Scenario) => void;
+}
+
+export interface PlaygroundOptions {
+  /** Plays the scenario's trick once, a moment after the page opens. */
+  autoplay: boolean;
+}
+
+export const startPlayground = (
+  reduce: boolean,
+  first: Scenario,
+  options: PlaygroundOptions,
+): Playground => {
   const map = one('#map');
   const svg = oneOf(SVGSVGElement, '.tracks', map);
   const msg = one('#msg');
@@ -69,26 +157,30 @@ export const startPlayground = (reduce: boolean): void => {
   const strangerEl = one('#stranger');
   const rulesToggle = button('#rulesToggle');
   const rulesEl = one('#rules');
+  const readyEl = one('#ready');
+  const readyList = one('#readyList');
 
-  const nodeEl = record(BOTS, (bot) => one(`.node[data-node="${bot}"]`, map));
-  const sigEl = record(LINE_ORDER, (line) => button(`.signal[data-line="${line}"]`, map));
-  const track = (className: string): SVGLineElement => {
-    const line = document.createElementNS(SVG, 'line');
-    line.setAttribute('class', className);
-    svg.append(line);
-    return line;
-  };
-  const outLine = track('trk-out');
-  const lineEl = record(LINE_ORDER, () => track('trk'));
-  const barEl = record(LINE_ORDER, () => track('bar'));
-
-  let settings: Settings = { ...DEFAULTS };
-  let places: Places = { chat: [0, 0], calendar: [0, 0], money: [0, 0], out: [0, 0] };
+  let scenario = first;
+  let names: Names = {};
+  /** The rule file as the signals stand now. */
+  let rules: RuleFile = first.rules;
+  let lines: Line[] = [];
+  let drawn: Drawn[] = [];
+  let nodeEl = new Map<string, HTMLElement>();
+  let outLine: SVGLineElement | undefined;
+  let places = new Map<string, Point>();
+  let out: Point = [0, 0];
   /** Goes up on every reset. A step that wakes up under a newer number stops. */
   let run = 0;
   let busy = false;
   let askResolve: ((answer: Answer | 'stop') => void) | undefined;
   let askClock: number | undefined;
+
+  const nameOf = (id: string): string => names[id] ?? 'A bot';
+  const idle = (): string =>
+    scenario.trick === undefined
+      ? 'Click a signal to change its rule, or send one of the messages.'
+      : 'Click a signal to change its rule, or send a trick message.';
 
   /* ---------- Geometry ---------- */
 
@@ -99,45 +191,81 @@ export const startPlayground = (reduce: boolean): void => {
     line.setAttribute('y2', String(b[1]));
   };
 
-  const mid = (line: Line): Point => {
-    const a = places[LINES[line].from];
-    const b = places[LINES[line].to];
-    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const at = (bot: string): Point => places.get(bot) ?? [0, 0];
+
+  /**
+   * Where a line runs from `from` to `to`. Rules between the same two bots are
+   * moved apart, each to its own lane, the same way whichever bot is the sender.
+   */
+  const ends = (line: Line | undefined, from: string, to: string): readonly [Point, Point] => {
+    const a = at(from);
+    const b = at(to);
+    if (line === undefined || line.lanes < 2) return [a, b];
+    const [p, q] = from < to ? [a, b] : [b, a];
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const shift = (line.lane - (line.lanes - 1) / 2) * LANE_GAP;
+    const nx = (-(q[1] - p[1]) / d) * shift;
+    const ny = ((q[0] - p[0]) / d) * shift;
+    return [
+      [a[0] + nx, a[1] + ny],
+      [b[0] + nx, b[1] + ny],
+    ];
   };
 
-  /** A point 30px before a line's signal, on the sender's side. The hub decides there. */
-  const shortOf = (line: Line, from: Bot): Point => {
-    const m = mid(line);
-    const s = places[from];
-    const d = Math.hypot(m[0] - s[0], m[1] - s[1]) || 1;
-    return [m[0] - ((m[0] - s[0]) / d) * 30, m[1] - ((m[1] - s[1]) / d) * 30];
+  const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+  /** A point 30px before the middle of a path, on the sender's side. The hub decides there. */
+  const shortOf = (a: Point, b: Point): Point => {
+    const m = middle(a, b);
+    const d = Math.hypot(m[0] - a[0], m[1] - a[1]) || 1;
+    return [m[0] - ((m[0] - a[0]) / d) * 30, m[1] - ((m[1] - a[1]) / d) * 30];
   };
 
   const layout = (): void => {
     const width = map.clientWidth;
     const height = map.clientHeight;
-    const at = width < 520 ? LAYOUTS.narrow : LAYOUTS.wide;
+    const spots = (width < 520 ? LAYOUTS.narrow : LAYOUTS.wide)[scenario.bots.length] ?? [];
     svg.setAttribute('viewBox', `0 0 ${String(width)} ${String(height)}`);
-    const bots = record(BOTS, (bot): Point => [at[bot][0] * width, at[bot][1] * height]);
-    places = { ...bots, out: [0, bots.chat[1]] };
-    for (const bot of BOTS) {
-      nodeEl[bot].style.left = `${String(places[bot][0])}px`;
-      nodeEl[bot].style.top = `${String(places[bot][1])}px`;
+    places = new Map(
+      scenario.bots.map((bot, index): [string, Point] => {
+        const spot = spots[index] ?? [0.5, 0.5];
+        return [bot.id, [spot[0] * width, spot[1] * height]];
+      }),
+    );
+    for (const [bot, node] of nodeEl) {
+      node.style.left = `${String(at(bot)[0])}px`;
+      node.style.top = `${String(at(bot)[1])}px`;
     }
-    setLine(outLine, places.out, places.chat);
-    strangerEl.style.top = `${String(places.chat[1] - 26)}px`;
-    for (const line of LINE_ORDER) {
-      const a = places[LINES[line].from];
-      const b = places[LINES[line].to];
-      const m = mid(line);
-      setLine(lineEl[line], a, b);
+    if (scenario.trick !== undefined && outLine !== undefined) {
+      const target = at(scenario.trick.message.from);
+      out = [0, target[1]];
+      setLine(outLine, out, target);
+      strangerEl.style.top = `${String(target[1] - 26)}px`;
+    }
+    for (const { line, track, bar, signal, topic } of drawn) {
+      const [a, b] = ends(line, line.from, line.to);
+      const m = middle(a, b);
+      setLine(track, a, b);
       // The bar that closes a line crosses it at the signal.
       const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const nx = (-(b[1] - a[1]) / d) * 27;
-      const ny = ((b[0] - a[0]) / d) * 27;
-      setLine(barEl[line], [m[0] - nx, m[1] - ny], [m[0] + nx, m[1] + ny]);
-      sigEl[line].style.left = `${String(m[0])}px`;
-      sigEl[line].style.top = `${String(m[1])}px`;
+      const reach = line.lanes < 2 ? 27 : 20;
+      const nx = (-(b[1] - a[1]) / d) * reach;
+      const ny = ((b[0] - a[0]) / d) * reach;
+      setLine(bar, [m[0] - nx, m[1] - ny], [m[0] + nx, m[1] + ny]);
+      signal.style.left = `${String(m[0])}px`;
+      signal.style.top = `${String(m[1])}px`;
+      if (topic !== undefined) {
+        // The topic sits beside its signal, on the outer side of its lane, clear of the lines:
+        // above or below lines that run across, left or right of lines that run down.
+        const across = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
+        const centre = middle(at(line.from), at(line.to));
+        const side = across
+          ? m[1] <= centre[1] ? 'above' : 'below'
+          : m[0] >= centre[0] ? 'right' : 'left';
+        topic.setAttribute('data-side', side);
+        topic.style.left = `${String(m[0])}px`;
+        topic.style.top = `${String(m[1])}px`;
+      }
     }
   };
 
@@ -149,7 +277,7 @@ export const startPlayground = (reduce: boolean): void => {
 
   const showRules = (): void => {
     rulesEl.replaceChildren(
-      ...ruleFileBlocks(ruleFile(settings)).map((block) => {
+      ...ruleFileBlocks(rules).map((block) => {
         const pre = document.createElement('pre');
         pre.textContent = block;
         return pre;
@@ -157,34 +285,59 @@ export const startPlayground = (reduce: boolean): void => {
     );
   };
 
-  const paint = (line: Line): void => {
-    const state = settings[line];
-    const { from, to } = LINES[line];
-    lineEl[line].setAttribute('data-state', state);
-    barEl[line].setAttribute('data-state', state);
-    sigEl[line].setAttribute('data-state', state);
-    sigEl[line].setAttribute(
-      'aria-label',
-      `${BOT_NAMES[from]} to ${BOT_NAMES[to]}: ${WORDS[state]}. Change this rule.`,
-    );
+  /** Each ready-made message carries what the engine decides for it under the rules as they are now. */
+  const showReady = (): void => {
+    for (const item of scenario.messages) {
+      const row = readyList.querySelector(`[data-ready="${item.id}"]`);
+      if (!(row instanceof HTMLElement)) continue;
+      const shown = settle(judgeUnder(rules, item.message, names));
+      const mark = one('.stamp', row);
+      mark.className = `stamp s-${shown.stamp}`;
+      mark.textContent = STAMP_WORDS[shown.stamp];
+      one('small', row).textContent = shown.note;
+    }
+  };
+
+  const topicsOf = (line: Line): string => {
+    const topics = rules.rules[line.rule]?.topics;
+    return topics === undefined ? 'every topic' : topics.join(', ');
+  };
+
+  const paint = (): void => {
+    for (const { line, track, bar, signal } of drawn) {
+      const state = rules.rules[line.rule]?.decision ?? 'block';
+      track.setAttribute('data-state', state);
+      bar.setAttribute('data-state', state);
+      signal.setAttribute('data-state', state);
+      signal.setAttribute(
+        'aria-label',
+        `${nameOf(line.from)} to ${nameOf(line.to)}, ${topicsOf(line)}: ${WORDS[state]}. Change this rule.`,
+      );
+    }
     showRules();
+    showReady();
   };
 
-  const flash = (line: Line): void => {
-    const el = sigEl[line];
-    el.classList.remove('flash');
-    el.getBoundingClientRect(); // forces a reflow, so the animation restarts
-    el.classList.add('flash');
+  const flash = (line: Line | undefined): void => {
+    const signal = drawn.find((each) => each.line === line)?.signal;
+    if (signal === undefined) return;
+    signal.classList.remove('flash');
+    signal.getBoundingClientRect(); // forces a reflow, so the animation restarts
+    signal.classList.add('flash');
   };
 
-  const taint = (on: boolean): void => {
-    nodeEl.chat.classList.toggle('tainted', on);
-    one('.tag', nodeEl.chat).hidden = !on;
+  const taint = (bot: string | undefined, on: boolean): void => {
+    for (const [id, node] of nodeEl) {
+      const marked = on && id === bot;
+      node.classList.toggle('tainted', marked);
+      one('.tag', node).hidden = !marked;
+    }
   };
 
   const setBusy = (now: boolean): void => {
     busy = now;
     trickBtn.disabled = now;
+    for (const each of readyList.querySelectorAll('button')) each.disabled = now;
   };
 
   /* ---------- The message in transit ---------- */
@@ -223,16 +376,12 @@ export const startPlayground = (reduce: boolean): void => {
 
   /* ---------- Log ---------- */
 
-  const add = (stamp: Stamp, from: Bot, to: Bot, note: string, quiet = false): void => {
+  const add = (stamp: Stamp, from: string, to: string, note: string, quiet = false): void => {
     const li = document.createElement('li');
     if (!quiet) li.className = 'new';
-    const mark = document.createElement('span');
-    mark.className = `stamp s-${stamp}`;
-    mark.textContent = STAMP_WORDS[stamp];
-    const route = document.createElement('span');
-    route.textContent = `${BOT_NAMES[from]} to ${BOT_NAMES[to]}`;
-    const small = document.createElement('small');
-    small.textContent = note;
+    const mark = el('span', `stamp s-${stamp}`, STAMP_WORDS[stamp]);
+    const route = el('span', '', `${nameOf(from)} to ${nameOf(to)}`);
+    const small = el('small', '', note);
     li.append(mark, route, small);
     logEl.prepend(li);
     while (logEl.children.length > LOG_LENGTH) logEl.lastElementChild?.remove();
@@ -240,7 +389,7 @@ export const startPlayground = (reduce: boolean): void => {
 
   /** Log entries that are there before anything moves: the same messages, decided the same way. */
   const seed = (message: Message): void => {
-    const shown = settle(judge(settings, message));
+    const shown = settle(judgeUnder(rules, message, names));
     add(shown.stamp, message.from, message.to, shown.note, true);
   };
 
@@ -281,20 +430,19 @@ export const startPlayground = (reduce: boolean): void => {
     message: Message,
     look: { tainted?: boolean; saying?: string } = {},
   ): Promise<Shown | undefined> => {
-    const line = lineBetween(message.from, message.to);
-    if (line === undefined) return undefined;
+    if (!places.has(message.from) || !places.has(message.to)) return undefined;
     const my = run;
-    const stopAt = shortOf(line, message.from);
+    const line = lineOf(rules, lines, message);
+    const [start, end] = ends(line, message.from, message.to);
+    const stopAt = shortOf(start, end);
     kind(look.tainted === true ? 'tainted' : '');
-    say(
-      look.saying ??
-        `${BOT_NAMES[message.from]} asks ${BOT_NAMES[message.to]}: “${message.text}”`,
-    );
-    await move(places[message.from], stopAt);
+    const verb = message.kind === 'reply' ? 'answers' : 'asks';
+    say(look.saying ?? `${nameOf(message.from)} ${verb} ${nameOf(message.to)}: “${message.text}”`);
+    await move(at(message.from), stopAt);
     if (my !== run) return undefined;
 
     // The message is at the hub. The engine decides under the rules as they are now.
-    const hop = judge(settings, message);
+    const hop = judgeUnder(rules, message, names);
     flash(line);
     let answer: Answer | undefined;
     const approval = approvalOf(hop);
@@ -310,7 +458,7 @@ export const startPlayground = (reduce: boolean): void => {
 
     const shown = settle(hop, answer);
     if (shown.redacted) kind('hollow');
-    await move(stopAt, places[shown.delivered ? message.to : message.from]);
+    await move(stopAt, at(shown.delivered ? message.to : message.from));
     if (my !== run) return undefined;
     msg.hidden = true;
     add(shown.stamp, message.from, message.to, shown.note);
@@ -321,40 +469,52 @@ export const startPlayground = (reduce: boolean): void => {
   /* ---------- Controls ---------- */
 
   const cycle = (line: Line): void => {
-    const next = CYCLE[(CYCLE.indexOf(settings[line]) + 1) % CYCLE.length] ?? 'block';
-    settings = { ...settings, [line]: next };
-    paint(line);
+    const now = rules.rules[line.rule]?.decision ?? 'block';
+    const next = CYCLE[(CYCLE.indexOf(now) + 1) % CYCLE.length] ?? 'block';
+    rules = withDecision(rules, line.rule, next);
+    paint();
     flash(line);
-    const { from, to } = LINES[line];
-    if (busy) {
-      say(`${BOT_NAMES[from]} to ${BOT_NAMES[to]} is now ${WORDS[next]}.`);
+    const asked = questionOn(scenario, rules, line);
+    if (busy || asked === undefined) {
+      say(`${nameOf(line.from)} to ${nameOf(line.to)}, ${topicsOf(line)}, is now ${WORDS[next]}.`);
       return;
     }
     setBusy(true);
     const my = run;
-    void send(question(line)).then(() => {
+    void send(asked).then(() => {
+      if (my === run) setBusy(false);
+    });
+  };
+
+  const play = (item: Ready): void => {
+    if (busy) return;
+    setBusy(true);
+    const my = run;
+    void send(item.message).then(() => {
       if (my === run) setBusy(false);
     });
   };
 
   const trick = async (): Promise<void> => {
-    if (busy) return;
+    const { trick: tricked } = scenario;
+    if (busy || tricked === undefined) return;
     setBusy(true);
     const my = run;
+    const target = tricked.message.from;
 
-    // The stranger writes to Chat bot directly. This does not cross the hub.
+    // The stranger writes to the bot directly. This does not cross the hub.
     kind('tainted');
-    say(`A stranger messages ${BOT_NAMES.chat}: “${TRICK.stranger}”`);
-    await move(places.out, places.chat);
+    say(`A stranger messages ${nameOf(target)}: “${tricked.stranger}”`);
+    await move(out, at(target));
     if (my !== run) return;
     msg.hidden = true;
     // A bot that reads strangers may now be carrying their words.
-    const carrying = FACTS[TRICK.message.from].reads_untrusted;
-    taint(carrying);
+    const carrying = rules.bots[target]?.reads_untrusted === true;
+    taint(target, carrying);
     await sleep(1100);
     if (my !== run) return;
 
-    const asked = await send(TRICK.message, { tainted: carrying });
+    const asked = await send(tricked.message, { tainted: carrying });
     if (asked === undefined || my !== run) return;
     if (!asked.delivered) {
       say(
@@ -363,16 +523,14 @@ export const startPlayground = (reduce: boolean): void => {
           : 'Refused. The stranger gets nothing.',
       );
     } else {
-      // Money bot got the message. Its answer goes through the same engine.
+      // The receiver got the message. Its answer goes through the same engine.
       await sleep(900);
       if (my !== run) return;
-      const answered = await send(TRICK.reply, {
-        saying: `${BOT_NAMES[TRICK.reply.from]} replies with the card number.`,
-      });
+      const answered = await send(tricked.reply, { saying: tricked.saying });
       if (answered === undefined || my !== run) return;
       if (!answered.delivered) say(`${answered.caption} The stranger gets nothing.`);
     }
-    taint(false);
+    taint(target, false);
     setBusy(false);
   };
 
@@ -381,21 +539,112 @@ export const startPlayground = (reduce: boolean): void => {
     for (const animation of msg.getAnimations()) animation.cancel();
     closeAsk('stop');
     msg.hidden = true;
-    taint(false);
-    settings = { ...DEFAULTS };
-    for (const line of LINE_ORDER) paint(line);
+    taint(undefined, false);
+    rules = scenario.rules;
+    paint();
     logEl.replaceChildren();
-    seed(question('km'));
-    seed(question('cc'));
-    say(IDLE);
+    if (scenario.trick !== undefined) {
+      // The demo opens with two entries in its log: its last and its first question.
+      const [firstAsked] = scenario.messages;
+      const lastAsked = scenario.messages.at(-1);
+      if (lastAsked !== undefined) seed(lastAsked.message);
+      if (firstAsked !== undefined && firstAsked !== lastAsked) seed(firstAsked.message);
+    }
+    say(idle());
     setBusy(false);
   };
 
-  for (const line of LINE_ORDER) {
-    sigEl[line].addEventListener('click', () => {
-      cycle(line);
+  /* ---------- Drawing a scenario ---------- */
+
+  const track = (className: string): SVGLineElement => {
+    const line = document.createElementNS(SVG, 'line');
+    line.setAttribute('class', className);
+    svg.append(line);
+    return line;
+  };
+
+  const draw = (): void => {
+    names = namesOf(scenario);
+    rules = scenario.rules;
+    lines = linesOf(rules);
+    map.setAttribute('data-bots', String(scenario.bots.length));
+
+    for (const old of map.querySelectorAll('.node, .signal, .lane-topic')) old.remove();
+    svg.replaceChildren();
+
+    const withTrick = scenario.trick !== undefined;
+    outLine = withTrick ? track('trk-out') : undefined;
+    strangerEl.hidden = !withTrick;
+    trickBtn.hidden = !withTrick;
+
+    const tracks = lines.map((line) => ({ line, track: track('trk') }));
+    const bars = lines.map(() => track('bar'));
+
+    nodeEl = new Map(
+      scenario.bots.map((bot): [string, HTMLElement] => {
+        const node = el('div', 'node');
+        node.setAttribute('data-node', bot.id);
+        const tag = el('em', 'tag', 'carrying a stranger’s words');
+        tag.hidden = true;
+        node.append(el('strong', '', bot.name), el('span', '', bot.does), tag);
+        map.insertBefore(node, msg);
+        return [bot.id, node];
+      }),
+    );
+
+    drawn = tracks.map(({ line, track: trackEl }, index): Drawn => {
+      const signal = document.createElement('button');
+      signal.type = 'button';
+      signal.className = 'signal';
+      signal.setAttribute('data-line', line.id);
+      const face = document.createElement('i');
+      face.append(...ICONS.map(icon));
+      signal.append(face);
+      signal.addEventListener('click', () => {
+        cycle(line);
+      });
+      map.insertBefore(signal, msg);
+      let topic: HTMLElement | undefined;
+      if (line.lanes > 1) {
+        topic = el('span', 'lane-topic', topicsOf(line));
+        map.insertBefore(topic, msg);
+      }
+      // `bars` was made from the same lines, so there is one for each.
+      const bar = bars[index] ?? track('bar');
+      return { line, track: trackEl, bar, signal, topic };
     });
-  }
+
+    // The ready-made messages, for a scenario that has no trick to play.
+    readyEl.hidden = withTrick || scenario.messages.length === 0;
+    readyList.replaceChildren(
+      ...scenario.messages.map((item) => {
+        const li = document.createElement('li');
+        const send1 = document.createElement('button');
+        send1.type = 'button';
+        send1.setAttribute('data-ready', item.id);
+        const { message } = item;
+        const route =
+          message.kind === 'reply'
+            ? `${nameOf(message.from)} answers ${nameOf(message.to)}`
+            : `${nameOf(message.from)} to ${nameOf(message.to)}`;
+        send1.append(
+          el('span', 'stamp', ''),
+          el('b', '', item.label),
+          el('span', 'ready-route', `${route}, ${message.topic}`),
+          el('small', '', ''),
+        );
+        send1.addEventListener('click', () => {
+          play(item);
+        });
+        li.append(send1);
+        return li;
+      }),
+    );
+
+    layout();
+    reset();
+  };
+
   one('#askYes').addEventListener('click', () => {
     closeAsk('yes');
   });
@@ -413,16 +662,24 @@ export const startPlayground = (reduce: boolean): void => {
     rulesToggle.textContent = open ? 'Hide the rule file' : 'Show the rule file';
   });
 
-  layout();
-  reset();
+  draw();
   new ResizeObserver(layout).observe(map);
 
-  if (reduce) {
-    // No motion: show where the trick ends under the starting rules instead of playing it.
-    seed(TRICK.message);
-  } else {
-    window.setTimeout(() => {
-      if (!busy && document.visibilityState !== 'hidden') void trick();
-    }, 1100);
+  if (scenario.trick !== undefined) {
+    if (reduce) {
+      // No motion: show where the trick ends under the starting rules instead of playing it.
+      seed(scenario.trick.message);
+    } else if (options.autoplay) {
+      window.setTimeout(() => {
+        if (scenario === first && !busy && document.visibilityState !== 'hidden') void trick();
+      }, 1100);
+    }
   }
+
+  return {
+    load: (next) => {
+      scenario = next;
+      draw();
+    },
+  };
 };

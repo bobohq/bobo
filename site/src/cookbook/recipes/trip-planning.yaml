@@ -1,0 +1,31 @@
+# Trip planning
+#
+# The travel bot reads the web and can book. It gets a time window from the
+# calendar bot and a yes or no from the money bot, and nothing else. The
+# travel bot and the money bot together join all three risk facts, so the
+# hub holds that question for you even though the rule says allow.
+
+bots:
+  travel:   { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+  money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+
+rules:
+  - from: travel
+    to: calendar
+    topics: [availability]
+    answer: time-window   # the calendar bot may only answer with a time
+    decision: allow
+  - from: travel
+    to: money
+    topics: [budget-check]
+    answer: yes-no        # the money bot may only answer yes or no
+    decision: allow       # held anyway: the path check
+
+# A second lock. Under the rules above the money bot can only answer yes or
+# no, which already refuses a number. This still holds if you add a rule.
+never_leaves:
+  money: [card_number, bank_account]
+
+defaults:
+  unlisted_pair: block

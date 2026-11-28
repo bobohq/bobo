@@ -147,10 +147,19 @@ describe('works-with strip: what connects today', () => {
 describe('works-with strip: what cannot connect yet', () => {
   const items = itemsIn(soon);
 
-  it('is a row of its own, after the working row, labelled as coming with OAuth sign-in', () => {
+  it('is a row of its own, after the working row, labelled as coming with a hosted hub', () => {
     expect(section.indexOf('id="works-soon"')).toBeGreaterThan(section.indexOf('id="works-today"'));
-    expect(soon).toContain('<h3>Coming with OAuth sign-in and a hosted hub</h3>');
+    expect(soon).toContain('<h3>Coming with a hosted hub</h3>');
     expect(text(soon)).toContain('These cannot connect today.');
+    // Why, for all of them and for the two that need more.
+    expect(text(soon)).toContain('bobo has no hosted hub yet');
+    expect(text(soon)).toContain('The Claude apps and ChatGPT also sign in with OAuth, which bobo does not have yet either.');
+  });
+
+  it('names the same products as the docs page, each once', () => {
+    expect(items.map((item) => item.name)).toEqual(['Claude apps', 'ChatGPT', 'Grok']);
+    const heading = text(between(gettingStarted, '<h3 id="connect-later">', '</h3>'));
+    expect(heading).toBe('Not yet: the Claude apps, ChatGPT and Grok');
   });
 
   it('never links a product that cannot connect, and never shows it in the working row', () => {

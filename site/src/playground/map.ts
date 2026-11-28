@@ -544,11 +544,10 @@ export const startPlayground = (
     paint();
     logEl.replaceChildren();
     if (scenario.trick !== undefined) {
-      // The demo opens with two entries in its log: its last and its first question.
-      const [firstAsked] = scenario.messages;
-      const lastAsked = scenario.messages.at(-1);
-      if (lastAsked !== undefined) seed(lastAsked.message);
-      if (firstAsked !== undefined && firstAsked !== lastAsked) seed(firstAsked.message);
+      // The demo opens with two entries in its log: its second question, then its lead on top.
+      const [lead, second] = scenario.messages;
+      if (second !== undefined) seed(second.message);
+      if (lead !== undefined) seed(lead.message);
     }
     say(idle());
     setBusy(false);
@@ -665,15 +664,13 @@ export const startPlayground = (
   draw();
   new ResizeObserver(layout).observe(map);
 
-  if (scenario.trick !== undefined) {
-    if (reduce) {
-      // No motion: show where the trick ends under the starting rules instead of playing it.
-      seed(scenario.trick.message);
-    } else if (options.autoplay) {
-      window.setTimeout(() => {
-        if (scenario === first && !busy && document.visibilityState !== 'hidden') void trick();
-      }, 1100);
-    }
+  // The front page opens by playing its lead message once. With no motion, the
+  // log already shows where that message ends under the starting rules.
+  const [lead] = scenario.messages;
+  if (options.autoplay && !reduce && lead !== undefined) {
+    window.setTimeout(() => {
+      if (scenario === first && document.visibilityState !== 'hidden') play(lead);
+    }, 1100);
   }
 
   return {

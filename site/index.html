@@ -28,7 +28,7 @@
   <section class="hero wrap">
     <h1>Your bots can talk.<br>You decide what they say.</h1>
     <div class="hero-row">
-      <p class="lede">A hub between your bots that enforces your rules, on your own account. Only you see the messages.</p>
+      <p class="lede">Talk to one bot. Keep your card with another you trust. bobo enforces your rules between them.</p>
       <div class="cta">
         <!-- launch:hero -->
       </div>
@@ -88,7 +88,7 @@
           <button type="button" class="textlink" id="rulesToggle" aria-expanded="false" aria-controls="rules">Show the rule file</button>
           <label class="recipe-pick">Try a recipe
             <select id="recipe">
-              <option value="">The demo: chat, calendar and money</option>
+              <option value="">The demo: the bot you talk to and the bot you trust</option>
               <option value="talk-and-trust">The bot you talk to and the bot you trust</option>
               <option value="inbox-reader">The inbox reader</option>
               <option value="household">Household</option>
@@ -119,12 +119,13 @@
     <p class="more">Writing your own agent? The Claude Agent SDK, the OpenAI Agents SDK and LangChain <a class="textlink" href="/docs/getting-started/#connect-sdk">connect the same way</a>.</p>
 
     <div class="works-soon" id="works-soon">
-      <h3>Coming with OAuth sign-in and a hosted hub</h3>
+      <h3>Coming with a hosted hub</h3>
       <ul class="works" aria-label="Agents that cannot connect yet">
         <li><span><span class="mark mark-claude" aria-hidden="true"></span>Claude apps</span></li>
         <li><span><span class="mark mark-openai" aria-hidden="true"></span>ChatGPT</span></li>
+        <li><span class="no-mark">Grok</span></li>
       </ul>
-      <p>These cannot connect today. They sign in with OAuth and reach a hub over the internet, and bobo has neither yet.</p>
+      <p>These cannot connect today. Each runs on its maker's servers and reaches a hub over the internet, and bobo has no hosted hub yet. The Claude apps and ChatGPT also sign in with OAuth, which bobo does not have yet either.</p>
     </div>
 
     <p class="marks-note">These are other companies' products and marks, shown only to say what bobo connects to. No partnership or endorsement is implied.</p>
@@ -132,7 +133,8 @@
 
   <section class="sec wrap" id="why">
     <h2>Safe alone. Risky together.</h2>
-    <p>A careful setup gives each bot two of three powers. Connect two bots and the pair holds all three.</p>
+    <p>You talk to one bot all day, but you would not give it your card: it reads what strangers write, and one of them could talk it into anything. So your card stays with a bot you trust, and you end up running two conversations.</p>
+    <p>A careful setup like that gives each bot two of three powers. Connect the two and the pair holds all three. With bobo between them, the everyday bot can ask a money question, the question is held for you, and only yes or no can come back. <span id="approving-note">Approving a held message is not built yet, so today it stays held.</span></p>
     <div class="panel pairbox" id="pairbox" data-mode="direct">
       <div class="seg" role="group" aria-label="How the two bots are connected">
         <button type="button" data-mode="apart" aria-pressed="false">Apart</button>
@@ -141,7 +143,7 @@
       </div>
       <div class="pair">
         <div class="plate">
-          <h3>Chat bot</h3>
+          <h3>Everyday bot</h3>
           <ul class="lamps">
             <li class="on">Reads strangers</li>
             <li>Holds secrets</li>
@@ -256,11 +258,11 @@
     </div>
 
     <div class="screens" id="screens" tabindex="0" aria-label="First-run screens, scroll sideways">
-      <article class="screen" role="img" aria-label="Screen 1 of 5. Name your bots: Chat bot, Money bot, Calendar bot, and a row to add another.">
+      <article class="screen" role="img" aria-label="Screen 1 of 5. Name your bots: Everyday bot, Money bot, Calendar bot, and a row to add another.">
         <span class="of">1 of 5</span>
         <h4>Name your bots</h4>
         <div class="fill">
-          <div class="row"><span class="l"><span class="dot"></span>Chat bot</span></div>
+          <div class="row"><span class="l"><span class="dot"></span>Everyday bot</span></div>
           <div class="row"><span class="l"><span class="dot"></span>Money bot</span></div>
           <div class="row"><span class="l"><span class="dot"></span>Calendar bot</span></div>
           <div class="row add">Add a bot</div>
@@ -268,9 +270,9 @@
         <span class="fake-btn">Next</span>
       </article>
 
-      <article class="screen" role="img" aria-label="Screen 2 of 5. Three yes or no questions about Chat bot.">
+      <article class="screen" role="img" aria-label="Screen 2 of 5. Three yes or no questions about Everyday bot.">
         <span class="of">2 of 5</span>
-        <h4>What can Chat bot do?</h4>
+        <h4>What can Everyday bot do?</h4>
         <div class="fill">
           <div class="row"><span>Read messages from strangers</span><span class="tog on"></span></div>
           <div class="row"><span>Hold anything secret</span><span class="tog"></span></div>
@@ -299,22 +301,22 @@
 
       <article class="screen" role="img" aria-label="Screen 4 of 5. Connect each bot by pasting one message into it.">
         <span class="of">4 of 5</span>
-        <h4>Paste this into Chat bot</h4>
+        <h4>Paste this into Everyday bot</h4>
         <div class="fill">
           <div class="paste">Add this connector and say hello: your-hub.workers.dev/mcp</div>
-          <div class="row"><span>Chat bot</span><span class="ok">Connected</span></div>
+          <div class="row"><span>Everyday bot</span><span class="ok">Connected</span></div>
           <div class="row"><span>Money bot</span><span class="wait">Waiting</span></div>
         </div>
         <span class="fake-btn">Copy message</span>
       </article>
 
-      <article class="screen" role="img" aria-label="Screen 5 of 5. A test message is refused: Chat bot asked Money bot for a card number.">
+      <article class="screen" role="img" aria-label="Screen 5 of 5. A test message is refused: Everyday bot asked Money bot for a card number.">
         <span class="of">5 of 5</span>
         <h4>Send a test</h4>
         <div class="fill">
           <div class="result">
             <span class="stamp">Refused</span>
-            <p>Chat bot asked Money bot for a card number.</p>
+            <p>Everyday bot asked Money bot for a card number.</p>
           </div>
         </div>
         <span class="fake-btn">Open the log</span>

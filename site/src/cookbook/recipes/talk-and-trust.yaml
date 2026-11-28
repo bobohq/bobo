@@ -1,0 +1,32 @@
+# The bot you talk to and the bot you trust
+#
+# You talk to one bot all day, and you trust a different bot with your money.
+# The everyday bot may ask the money bot whether something fits the budget,
+# and the answer can only be yes or no. Card and bank account numbers never
+# leave the money bot.
+#
+# The everyday bot reads what strangers write and can act for you, and the
+# money bot holds your accounts. Together they have all three risk facts, so
+# the hub holds every message between them for you, even where a rule says
+# allow.
+
+bots:
+  everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+
+rules:
+  - from: everyday
+    to: money
+    topics: [budget-check]
+    answer: yes-no        # the money bot may only answer yes or no
+    decision: allow       # held anyway: the path check
+  - from: everyday
+    to: money
+    topics: [payment]
+    decision: ask         # every request to pay goes to you first
+
+never_leaves:
+  money: [card_number, bank_account]
+
+defaults:
+  unlisted_pair: block

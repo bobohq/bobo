@@ -89,7 +89,7 @@
           <label class="recipe-pick">Try a recipe
             <select id="recipe">
               <option value="">The demo: chat, calendar and money</option>
-              <option value="calendar-and-money">Calendar and money</option>
+              <option value="talk-and-trust">The bot you talk to and the bot you trust</option>
               <option value="inbox-reader">The inbox reader</option>
               <option value="household">Household</option>
               <option value="trip-planning">Trip planning</option>
@@ -169,20 +169,20 @@
     <h2>How this could look.</h2>
     <p>bobo is not released yet, so nobody has used it and there are no reviews to show. These are examples we wrote. Each names the bots and the one rule that matters, and leads to a recipe you can try.</p>
     <div class="cases">
-      <article class="case" data-case="calendar-and-money">
+      <article class="case" data-case="talk-and-trust">
         <span class="case-kind">Example</span>
-        <h3>Calendar and money</h3>
+        <h3>The bot you talk to and the bot you trust</h3>
         <ul class="case-bots" aria-label="Bots involved">
-          <li data-bot="calendar" data-facts="acts_outside">Calendar bot<span>acts for you</span></li>
+          <li data-bot="everyday" data-facts="reads_untrusted acts_outside">Everyday bot<span>reads strangers, acts for you</span></li>
           <li data-bot="money" data-facts="holds_sensitive acts_outside">Money bot<span>holds secrets, acts for you</span></li>
         </ul>
-        <p>The calendar bot asks whether a dinner fits the budget. The money bot may answer yes or no. Any other answer is blocked, so no balance and no card number can ride along.</p>
-        <pre class="case-rule" tabindex="0"><code>- from: calendar
+        <p>You talk to one bot and keep your card with another. The first asks whether a dinner fits the budget. bobo holds the question for you, and only yes or no can come back: no balance and no card number can ride along.</p>
+        <pre class="case-rule" tabindex="0"><code>- from: everyday
   to: money
   topics: [budget-check]
   answer: yes-no
   decision: allow</code></pre>
-        <p class="case-more"><a class="textlink" href="/cookbook/calendar-and-money/">Try this recipe</a></p>
+        <p class="case-more"><a class="textlink" href="/cookbook/talk-and-trust/">Try this recipe</a></p>
       </article>
 
       <article class="case" data-case="inbox-reader">

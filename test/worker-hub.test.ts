@@ -11,21 +11,26 @@ import { startWorkers, type RunningWorkers } from './helpers/worker';
 
 const TOKEN = 'test-setup-token-0123456789abcdef-0123456789';
 
-const RULES = {
-  bots: {
-    calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true },
-    finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
-  },
-  rules: [
-    {
-      from: 'calendar',
-      to: 'finance',
-      topics: ['budget-check'],
-      answer: 'yes-no',
-      decision: 'allow',
-    },
-  ],
+const FACTS = {
+  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true },
+  finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
 };
+
+/** The rule file the owner sends: YAML, comments and all. */
+const rulesFile = (topics: string): string => `# Who may talk to whom.
+bots:
+  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+  finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true }
+
+rules:
+  - from: calendar
+    to: finance
+    topics: [${topics}]
+    answer: yes-no # finance may only answer yes or no
+    decision: allow
+`;
+
+const RULES = rulesFile('budget-check');
 
 interface Running {
   workers: RunningWorkers;
@@ -68,8 +73,8 @@ async function start(setupToken: string): Promise<Running> {
 const json = async (response: Response): Promise<Record<string, unknown>> =>
   (await response.json()) as Record<string, unknown>;
 
-const putRules = (hub: Running, rules: unknown): Promise<Response> =>
-  hub.owner('/setup/rules', { method: 'PUT', body: JSON.stringify(rules) });
+const putRules = (hub: Running, text: string): Promise<Response> =>
+  hub.owner('/setup/rules', { method: 'PUT', body: text });
 
 async function newKey(hub: Running, bot: string): Promise<string> {
   const response = await hub.owner(`/setup/bots/${bot}/key`, { method: 'POST' });
@@ -130,11 +135,15 @@ describe('the hub on the Workers runtime', () => {
 
   it('refuses a rule file the policy would refuse, and keeps none', async () => {
     const hub = running();
-    const broken = { ...RULES, rules: [{ ...RULES.rules[0], decision: 'maybe' }] };
-    const response = await putRules(hub, broken);
+    const response = await putRules(hub, RULES.replace('decision: allow', 'decision: maybe'));
     expect(response.status).toBe(400);
-    expect(await json(response)).toMatchObject({ error: 'rule file is not valid' });
-    expect((await hub.owner('/setup/rules', { method: 'PUT', body: '{not json' })).status).toBe(400);
+    expect(await json(response)).toMatchObject({
+      error: 'rule file not accepted',
+      problem: { kind: 'schema', path: 'rules.0.decision', line: 11 },
+    });
+    expect((await putRules(hub, 'bots: [unclosed')).status).toBe(400);
+    expect((await putRules(hub, '')).status).toBe(400);
+    expect((await putRules(hub, `# ${'x'.repeat(70 * 1024)}`)).status).toBe(413);
     expect((await hub.owner('/setup/rules')).status).toBe(404);
   });
 
@@ -149,7 +158,8 @@ describe('the hub on the Workers runtime', () => {
         { id: 'finance', has_key: false },
       ],
     });
-    expect(await json(await hub.owner('/setup/rules'))).toEqual({ rules: RULES });
+    // The file comes back as the owner wrote it.
+    expect(await (await hub.owner('/setup/rules')).text()).toBe(RULES);
 
     keys.calendar = await newKey(hub, 'calendar');
     keys.finance = await newKey(hub, 'finance');
@@ -164,14 +174,15 @@ describe('the hub on the Workers runtime', () => {
     const hub = running();
     const calendar = await hub.bot(keys.calendar);
     expect(await call(calendar, 'whoami')).toMatchObject({
-      bot: 'calendar',
-      facts: RULES.bots.calendar,
+      hub: 'bobo',
+      id: 'calendar',
+      facts: FACTS.calendar,
     });
     expect(await call(calendar, 'list_peers')).toMatchObject({
       peers: [{ bot: 'finance', topics: ['budget-check'], any_topic: false }],
     });
     const finance = await hub.bot(keys.finance);
-    expect(await call(finance, 'whoami')).toMatchObject({ bot: 'finance' });
+    expect(await call(finance, 'whoami')).toMatchObject({ id: 'finance', facts: FACTS.finance });
     expect(await call(finance, 'list_peers')).toMatchObject({ peers: [] });
   });
 
@@ -201,7 +212,7 @@ describe('the hub on the Workers runtime', () => {
     // The sender does not see it in its own inbox.
     expect((await call(calendar, 'inbox'))['messages']).toEqual([]);
 
-    const answered = await call(finance, 'reply', { in_reply_to: sent['message_id'], text: 'yes' });
+    const answered = await call(finance, 'reply', { message_id: sent['message_id'], text: 'yes' });
     expect(answered).toMatchObject({ status: 'delivered' });
     expect((await call(calendar, 'inbox'))['messages']).toMatchObject([
       { kind: 'reply', from: 'finance', text: 'yes', in_reply_to: sent['message_id'] },
@@ -249,10 +260,7 @@ describe('the hub on the Workers runtime', () => {
 
   it('uses a changed rule file at once, with no new deploy', async () => {
     const hub = running();
-    const wider = {
-      ...RULES,
-      rules: [{ ...RULES.rules[0], topics: ['budget-check', 'gossip'] }],
-    };
+    const wider = rulesFile('budget-check, gossip');
     const response = await putRules(hub, wider);
     expect(await json(response)).toEqual({
       ok: true,
@@ -266,8 +274,8 @@ describe('the hub on the Workers runtime', () => {
       .toMatchObject({ status: 'delivered' });
 
     // A file that is not valid does not replace the one in use.
-    expect((await putRules(hub, { bots: {} })).status).toBe(400);
-    expect(await json(await hub.owner('/setup/rules'))).toEqual({ rules: wider });
+    expect((await putRules(hub, 'bots: {}')).status).toBe(400);
+    expect(await (await hub.owner('/setup/rules')).text()).toBe(wider);
   });
 
   it('ends a key when the owner asks for a new one', async () => {
@@ -277,7 +285,7 @@ describe('the hub on the Workers runtime', () => {
     expect(keys.finance).not.toBe(old);
     await expect(hub.bot(old).then((bot) => call(bot, 'whoami'))).rejects.toThrow();
     const finance = await hub.bot(keys.finance);
-    expect(await call(finance, 'whoami')).toMatchObject({ bot: 'finance' });
+    expect(await call(finance, 'whoami')).toMatchObject({ id: 'finance' });
     // Its messages are still its own.
     expect((await call(finance, 'inbox'))['messages']).toHaveLength(2);
   });

@@ -6,6 +6,9 @@
 //
 // The cookbook pages take the same top bar and footer (see ../cookbook/render.ts).
 //
+// The GitHub button and the line about the release are launch markers, which
+// the build fills in from ../launch.ts.
+//
 // Everything here is fixed text. Nothing a visitor or a bot wrote reaches it.
 //
 // vite.config.ts imports this file, so its own import is written with the
@@ -27,7 +30,7 @@ export const siteHeader = (): string => `<header class="top wrap">
     <a href="${docsPath('getting-started')}" class="hide-s">Getting started</a>
     <a href="/cookbook/">Cookbook</a>
     <a href="${docsPath('limits')}">Limits</a>
-    <button type="button" data-preview>GitHub</button>
+    <!-- launch:github -->
   </nav>
 </header>`;
 
@@ -47,7 +50,7 @@ ${items.join('\n')}
 };
 
 export const siteFooter = (): string => `<footer class="foot docs-foot wrap">
-  <p class="note">Preview, 28 November 2026. bobo is not released yet, and the GitHub button is not live. These pages describe what the code does today, not what is planned.</p>
+  <p class="note"><!-- launch:status --> These pages describe what the code does today, not what is planned.</p>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>`;

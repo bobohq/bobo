@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 // Written with their extensions: Node loads this file and what it imports as they are.
-import { COOKBOOK_FILE, RECIPES, recipeFile } from './src/cookbook/recipes.ts';
+import { COOKBOOK_FILE, COOKBOOK_PATH, RECIPES, recipeFile, recipePath } from './src/cookbook/recipes.ts';
 import { withCookbook } from './src/cookbook/render.ts';
-import { withDocsChrome } from './src/docs/chrome.ts';
-import { DOCS_PAGES, docsFile } from './src/docs/pages.ts';
+import { siteFooter, siteHeader, withDocsChrome } from './src/docs/chrome.ts';
+import { DOCS_PAGES, docsFile, docsPath } from './src/docs/pages.ts';
+import { SITE_ORIGIN, withLaunch } from './src/launch.ts';
 
 // The policy the built pages run under: nothing from another origin, and no
 // inline script or style. The host should send the same policy as a header
@@ -38,12 +39,43 @@ const cookbookPage = (filename: string): { slug: string | undefined } | undefine
 const recipeRuleFile = (slug: string): string =>
   readFileSync(new URL(`./src/cookbook/recipes/${slug}.yaml`, import.meta.url), 'utf8');
 
+/** The page shown for an address that has no page. It is in no list and no sitemap. */
+const NOT_FOUND_FILE = '404.html';
+
+/** Every page a visitor can be sent to, by its path. The sitemap lists exactly these. */
+const PAGE_PATHS = [
+  '/',
+  ...DOCS_PAGES.map((page) => docsPath(page.slug)),
+  COOKBOOK_PATH,
+  ...RECIPES.map((recipe) => recipePath(recipe.slug)),
+];
+
+const SOCIAL_CARD = { path: '/social-card.png', width: '1200', height: '630' };
+
+const sitemap = (): string =>
+  [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...PAGE_PATHS.map((pagePath) => `  <url><loc>${SITE_ORIGIN}${pagePath}</loc></url>`),
+    '</urlset>',
+    '',
+  ].join('\n');
+
+/** The text of a page's title or description, as written in its head. */
+const headText = (html: string, pattern: RegExp): string => {
+  const found = pattern.exec(html)?.[1];
+  if (found === undefined) throw new Error('a page has no title or no description');
+  return found.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#39;', "'");
+};
+
 export default defineConfig({
   // The playground imports the policy engine from src/policy, above this folder.
   server: { fs: { allow: ['..'] } },
   build: {
     // Small assets would otherwise be inlined as data: URLs, which the policy refuses.
     assetsInlineLimit: 0,
+    // The polyfill fetches each preloaded file, and the policy allows no fetch.
+    modulePreload: { polyfill: false },
     // One entry for the landing page, one for each docs page, and one for each cookbook page.
     rolldownOptions: {
       input: [
@@ -51,6 +83,7 @@ export default defineConfig({
         ...DOCS_PAGES.map((page) => docsFile(page.slug)),
         COOKBOOK_FILE,
         ...RECIPES.map((recipe) => recipeFile(recipe.slug)),
+        NOT_FOUND_FILE,
       ],
     },
   },
@@ -75,6 +108,57 @@ export default defineConfig({
           const page = cookbookPage(context.filename);
           return page === undefined ? html : withCookbook(html, page.slug, recipeRuleFile);
         },
+      },
+    },
+    {
+      // A page outside the docs and the cookbook takes the shared top bar and footer here.
+      name: 'site-chrome',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) =>
+          html.replace('<!-- site:header -->', siteHeader).replace('<!-- site:footer -->', siteFooter),
+      },
+    },
+    {
+      // The buttons that depend on the launch, written for the state in src/launch.ts.
+      name: 'launch-state',
+      transformIndexHtml: { order: 'pre', handler: (html) => withLaunch(html) },
+    },
+    {
+      // Each page names its one address, and carries what a link preview shows.
+      name: 'page-head',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html, context) => {
+          if (context.path.endsWith(`/${NOT_FOUND_FILE}`)) {
+            return [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' }, injectTo: 'head' }];
+          }
+          const pagePath = context.path.replace(/index\.html$/, '');
+          if (!PAGE_PATHS.includes(pagePath)) throw new Error(`${context.path} is not a listed page`);
+          const address = `${SITE_ORIGIN}${pagePath}`;
+          const property = (name: string, content: string) =>
+            ({ tag: 'meta', attrs: { property: name, content }, injectTo: 'head' }) as const;
+          return [
+            { tag: 'link', attrs: { rel: 'canonical', href: address }, injectTo: 'head' },
+            property('og:type', 'website'),
+            property('og:site_name', 'bobo'),
+            property('og:title', headText(html, /<title>([^<]*)<\/title>/)),
+            property('og:description', headText(html, /<meta name="description" content="([^"]*)">/)),
+            property('og:url', address),
+            property('og:image', `${SITE_ORIGIN}${SOCIAL_CARD.path}`),
+            property('og:image:width', SOCIAL_CARD.width),
+            property('og:image:height', SOCIAL_CARD.height),
+            property('og:image:alt', 'bobo: your bots can talk, you decide what they say'),
+            { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' }, injectTo: 'head' },
+          ];
+        },
+      },
+    },
+    {
+      name: 'sitemap',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap() });
       },
     },
     {

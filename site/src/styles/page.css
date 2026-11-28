@@ -36,6 +36,7 @@
 /* Footer */
 .foot{padding-top:84px;padding-bottom:56px}
 .foot .cta{margin-top:22px}
+.opens{font-size:15px;font-weight:600;color:var(--muted)}
 .note{margin-top:40px;padding-top:16px;border-top:1px solid var(--rule);font-size:14.5px;color:var(--muted);max-width:none}
 
 /* Toast */

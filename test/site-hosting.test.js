@@ -65,7 +65,7 @@ describe('site hosting: configuration', () => {
   );
 
   it('serves only the built site, with no code of its own', () => {
-    expect(config.assets).toEqual({ directory: './dist' });
+    expect(config.assets).toEqual({ directory: './dist', not_found_handling: '404-page' });
     expect(config.main).toBeUndefined();
   });
 

@@ -150,7 +150,22 @@ npm run site:preview  # serve site/dist, under the same content security policy 
 - The playground plays a scenario: a rule file, a name for each bot, and ready-made messages. `site/src/playground/model.ts` turns a scenario into what the page shows and calls `evaluate()` for every message. It does not touch the page, so the tests run the same code the page runs. `site/src/playground/demo.ts` is the landing page's scenario, and `site/src/playground/map.ts` draws any scenario: the bots, one line with a signal for each rule, and the messages. Every outcome shown on a page must come from a decision of the engine. No outcome is written in a scenario or in a page.
 - A built page has no inline script or style and loads nothing from another origin. The font is self-hosted. `test/site-page.test.js` checks the landing page as written, and `test/site-docs.test.js` and `test/site-cookbook.test.js` build the site and check every docs page and every cookbook page as built. Check the built pages yourself with `npm run site:preview` and an open browser console.
 - Text that stands for a bot's message is written with `textContent`, never as markup.
-- The site is built to be hosted on Cloudflare as static files at bobo.fyi. `site/wrangler.jsonc` is its hosting configuration, separate from the hub's, and `site/public/_headers` holds the response headers, including the same content security policy the page is built with (`test/site-hosting.test.js` keeps the two the same). Only the owner publishes: `npm run site:build`, then `npx wrangler deploy --config site/wrangler.jsonc`. CI does not deploy.
+- The site is built to be hosted on Cloudflare as static files at bobo.fyi. `site/wrangler.jsonc` is its hosting configuration, separate from the hub's, and `site/public/_headers` holds the response headers, including the same content security policy the page is built with (`test/site-hosting.test.js` keeps the two the same). Only the owner publishes: `npm run site:build`, then `npm run site:deploy`, which uploads `site/dist` and does nothing else. CI does not deploy.
+
+### Going online
+
+The site is public before bobo is. `test/site-launch.test.js` builds it and fails if any page links to a path that does not exist, loads or sends anything to another origin, or names the repository while it is still private.
+
+- `site/src/launch.ts` is the one place that says whether bobo is open. Before the launch, "GitHub" and "Deploy yours" are buttons that say when they open, and no page links to the repository. After it, they are links, with "Read the code" and "Read the threat model" beside them. A page asks for them with a marker such as `<!-- launch:github -->`, and the build writes what the state calls for. Do not write one of these buttons or links by hand.
+- To open bobo: set `LAUNCH_STATE` to `'launched'`, open each address in `LAUNCH_LINKS` while signed out, and run `npm run check`. The test then names every page whose prose still says bobo is not released. Rewrite those sentences in the same pull request.
+- Do not add a sign-up form. The site collects nothing.
+- Every page gets its canonical address and its link-preview tags from the build, which takes them from the page's own title and description. A new page needs nothing but to be in its list (`site/src/docs/pages.ts` or `site/src/cookbook/recipes.ts`): the sitemap is written from the same lists.
+- `site/404.html` is served for an address that has no page. Every address in it starts at the root, because it is served at any depth.
+- The link-preview image is `site/public/social-card.png`, 1200 by 630. Its source is `site/card/social-card.html`, which takes its colours and typeface from `tokens.css` and is not a page of the site. After changing it, render it again with a Chromium browser you have, from the repository root, and commit the image:
+
+  ```sh
+  chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 --window-size=1200,630 --screenshot=site/public/social-card.png site/card/social-card.html
+  ```
 
 ### Docs pages
 

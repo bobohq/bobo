@@ -12,6 +12,7 @@ import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DOCS_PAGES, docsFile, docsPath } from '../site/src/docs/pages';
+import { withoutLaunchLinks } from './site-launch-links';
 import { parseRuleFile } from '../src/hub/index';
 import { checkRuleFile, evaluate } from '../src/policy/index';
 
@@ -26,7 +27,7 @@ const written = Object.fromEntries(
 
 /** Every file of the built site, by its path in site/dist. Filled before the tests run. */
 const built = new Map();
-const builtPage = (slug) => built.get(docsFile(slug)) ?? '';
+const builtPage = (slug) => withoutLaunchLinks(built.get(docsFile(slug)) ?? '');
 
 beforeAll(async () => {
   // The same build as `npm run site:build`, kept in memory instead of written to site/dist.
@@ -47,6 +48,12 @@ const text = (markup) =>
     .replaceAll('&quot;', '"')
     .replaceAll('&#39;', "'")
     .replaceAll('&amp;', '&');
+
+/** A built page without the link that names its own address: that link loads nothing. */
+const withoutCanonical = (markup) => {
+  expect(markup.match(/<link rel="canonical" href="https:\/\/bobo\.fyi\/[^"]*">/g)).toHaveLength(1);
+  return markup.replace(/<link rel="canonical" href="https:\/\/bobo\.fyi\/[^"]*">/, '');
+};
 
 const all = (markup, pattern) => [...markup.matchAll(pattern)].map((match) => match[1]);
 const idsIn = (markup) => new Set(all(markup, /\sid="([^"]+)"/g));
@@ -103,7 +110,7 @@ describe.each(DOCS_PAGES)('docs page: $slug', ({ slug, title }) => {
   });
 
   it('has nothing the policy would refuse', () => {
-    for (const html of [written[slug], builtPage(slug)]) {
+    for (const html of [written[slug], withoutCanonical(builtPage(slug))]) {
       expect(html).not.toMatch(/<style[\s>]/i);
       expect(html).not.toMatch(/\sstyle\s*=/i);
       expect(html).not.toMatch(/\son[a-z]+\s*=/i);
@@ -150,7 +157,8 @@ describe.each(DOCS_PAGES)('docs page: $slug', ({ slug, title }) => {
       expect(built.has(fileAt(pathname)), href).toBe(true);
       if (anchor !== undefined) expect(idsIn(built.get(fileAt(pathname))), href).toContain(anchor);
     }
-    const files = [...all(page, /<link\b[^>]*\shref="([^"]*)"/g), ...all(page, /<script\b[^>]*\ssrc="([^"]*)"/g)];
+    const head = withoutCanonical(page);
+    const files = [...all(head, /<link\b[^>]*\shref="([^"]*)"/g), ...all(head, /<script\b[^>]*\ssrc="([^"]*)"/g)];
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) expect(isServed(fileAt(file)), file).toBe(true);
   });
@@ -187,7 +195,7 @@ describe('docs pages: the same around every page', () => {
 
 describe('docs pages: reached from the landing page', () => {
   it('the landing page links to getting started and to limits, and every link of it resolves', () => {
-    const landing = built.get('index.html') ?? '';
+    const landing = withoutLaunchLinks(built.get('index.html') ?? '');
     const links = all(landing, /<a\b[^>]*\shref="([^"]*)"/g);
     expect(links).toContain(docsPath('getting-started'));
     expect(links).toContain(docsPath('limits'));

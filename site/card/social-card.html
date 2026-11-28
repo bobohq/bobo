@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>bobo social card (source of site/public/social-card.png, not a page of the site)</title>
+<link rel="stylesheet" href="../src/styles/tokens.css">
+<style>
+  /* Colours and typefaces come from tokens.css. This file is rendered to an image and never served. */
+  @font-face{font-family:"Overpass Variable";font-weight:100 900;src:url("../../node_modules/@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2") format("woff2")}
+  html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+  body{box-sizing:border-box;padding:72px 80px;background:var(--panel);color:var(--panel-ink);font-family:var(--font-display);display:flex;flex-direction:column;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:22px;font-size:54px;font-weight:800;letter-spacing:-.02em}
+  .brand svg{width:112px;height:66px;color:var(--go)}
+  .ring{fill:var(--panel)}
+  h1{margin:0;font-size:82px;line-height:1.04;font-weight:800;letter-spacing:-.03em}
+  p{margin:0;font-size:34px;line-height:1.3;color:var(--panel-muted);max-width:940px}
+</style>
+</head>
+<body>
+  <div class="brand">
+    <svg viewBox="0 0 34 20" aria-hidden="true"><line x1="5" y1="10" x2="29" y2="10" stroke="currentColor" stroke-width="2.5"/><circle cx="5" cy="10" r="4" fill="currentColor"/><circle cx="29" cy="10" r="4" fill="currentColor"/><circle cx="17" cy="10" r="6.5" class="ring" stroke="currentColor" stroke-width="2.5"/></svg>
+    bobo
+  </div>
+  <h1>Your bots can talk.<br>You decide what they say.</h1>
+  <p>A hub between your bots that enforces your rules, on your own account.</p>
+</body>
+</html>

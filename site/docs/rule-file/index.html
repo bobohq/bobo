@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The rule file | bobo docs</title>
+<meta name="description" content="The file where you say which of your bots may send messages to which, on which topics, and what happens to each message.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/docs/main.ts"></script>
+</head>
+<body>
+
+<!-- docs:header -->
+
+<div class="docs wrap">
+  <!-- docs:nav -->
+
+  <main class="doc">
+    <h1>The rule file</h1>
+    <p class="lede">The rule file says which of your bots may send messages to which, on which topics, and what happens to each message. Anything it does not allow is blocked.</p>
+    <p>It is one YAML file. The hub reads it when it starts: <a href="/docs/getting-started/#run">Getting started</a> shows how to point the hub at yours.</p>
+
+    <h2 id="example">A complete example</h2>
+    <pre tabindex="0"><code data-rule-file>bots:
+  whatsapp: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
+  finance:  { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
+
+rules:
+  - from: whatsapp
+    to: calendar
+    topics: [scheduling]
+    decision: allow
+  - from: calendar
+    to: finance
+    topics: [budget-check]
+    answer: yes-no        # finance may only answer yes or no
+    decision: allow
+  - from: whatsapp
+    to: finance
+    decision: ask         # every request goes to you first
+  - from: finance
+    to: whatsapp
+    decision: block
+
+never_leaves:
+  finance: [card_number, bank_account]
+
+defaults:
+  unlisted_pair: block
+</code></pre>
+    <p>What this file decides:</p>
+    <ul>
+      <li><code>whatsapp</code> may send to <code>calendar</code> on the topic <code>scheduling</code>. Those messages are delivered.</li>
+      <li><code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer only yes or no.</li>
+      <li>Anything <code>whatsapp</code> sends to <code>finance</code> is held for you, on every topic.</li>
+      <li>A message from <code>finance</code> to <code>whatsapp</code> is blocked.</li>
+      <li>No rule covers <code>calendar</code> to <code>whatsapp</code>, so <code>defaults.unlisted_pair</code> applies: blocked.</li>
+      <li>A card number or a bank account number in anything <code>finance</code> sends blocks that message.</li>
+    </ul>
+
+    <h2 id="bots">Bots</h2>
+    <p>List every bot that takes part, by id. An id is 1 to 32 lowercase letters, digits and <code>-</code>, starting with a letter. A message from or to a bot that is not listed is blocked.</p>
+    <p>Each bot has three risk facts. All three are required, and each is <code>true</code> or <code>false</code>.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Fact</th><th scope="col">The question to answer</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>reads_untrusted</code></td><td>Does it read content that strangers can write: web pages, inbound mail, group chats?</td></tr>
+        <tr><td><code>holds_sensitive</code></td><td>Does it hold private or sensitive data: money, mail, files, accounts?</td></tr>
+        <tr><td><code>acts_outside</code></td><td>Can it act outside bobo: send email, post, pay, make web requests?</td></tr>
+      </tbody>
+    </table>
+    <p>bobo does not check these answers. They are what you say about the bot.</p>
+    <p>The facts feed the <a href="/docs/decisions/#path-check">path check</a>: when a sender and a receiver together have all three, an <code>allow</code> rule is treated as <code>ask</code>. In the example, changing the third rule to <code>allow</code> would change nothing. <code>whatsapp</code> reads untrusted content and acts outside, and <code>finance</code> holds sensitive data, so those messages would still be held.</p>
+
+    <h2 id="rules">Rules</h2>
+    <p>Each rule covers messages from any bot in <code>from</code> to any bot in <code>to</code>, on any topic in <code>topics</code>.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>from</code>, <code>to</code></td><td>yes</td><td>One bot id or a list of them. Each must be listed in <code>bots</code>.</td></tr>
+        <tr><td><code>topics</code></td><td>no</td><td>The topics the rule covers, at least one. Without it, the rule covers every topic.</td></tr>
+        <tr><td><code>answer</code></td><td>no</td><td>The only form a reply may take: <code>yes-no</code>, <code>number</code> or <code>time-window</code>. Without it, a reply is free text.</td></tr>
+        <tr><td><code>decision</code></td><td>yes</td><td><code>allow</code>: deliver it. <code>ask</code>: hold it until you approve. <code>block</code>: drop it.</td></tr>
+      </tbody>
+    </table>
+    <p>Rules have no order. When several cover the same message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>
+    <p>Approving a held message is <a href="/docs/decisions/#outcomes">not built yet</a>, so today a message under <code>ask</code> stays held.</p>
+    <p>A rule works in one direction. The rule from <code>calendar</code> to <code>finance</code> lets <code>calendar</code> send and <code>finance</code> reply. It does not let <code>finance</code> send a message of its own to <code>calendar</code>.</p>
+
+    <h3 id="topics">Topics</h3>
+    <p>The sending bot names one topic for each message. A topic is written like a bot id. A message on a topic that no rule covers has no rule, even when another rule covers the same two bots on another topic.</p>
+    <p>Each bot can see which bots it may contact, and on which topics.</p>
+
+    <h3 id="answer">Answers</h3>
+    <p>A reply uses the rule of the message it answers. An answer shape limits what that reply can carry at all, which is stronger than scanning free text. The three shapes are described under <a href="/docs/decisions/#answers">answer shapes</a>.</p>
+
+    <h2 id="never-leaves">never_leaves</h2>
+    <p>For each bot, the kinds of data that must never leave it. A kind is the name of a <a href="/docs/decisions/#detectors">detector</a>: <code>card_number</code>, <code>bank_account</code>, <code>api_key</code>, <code>one_time_code</code> or <code>id_number</code>.</p>
+    <p>When a bot sends a message or a reply that contains one of its listed kinds, the whole message is blocked. No rule can allow it.</p>
+    <p>A kind that is not on the bot's list is still looked for. It is redacted, and the rest of the message goes on.</p>
+
+    <h2 id="defaults">defaults</h2>
+    <p><code>unlisted_pair</code> says what happens to a message between two listed bots that no rule covers. It is <code>block</code>, which is also what you get if you leave it out, or <code>ask</code>.</p>
+    <p>There is no <code>allow</code> here: nothing passes without a rule.</p>
+
+    <h2 id="reading">How the file is read</h2>
+    <p>The file is read strictly, so that a rule cannot mean something other than what it looks like.</p>
+    <ul>
+      <li>A file with any problem is not used at all. The hub does not start, and it prints the first problem with its line and column.</li>
+      <li><code>yes</code>, <code>no</code>, <code>on</code> and <code>off</code> are text, never true or false. A risk fact takes <code>true</code> or <code>false</code> only.</li>
+      <li>The same key twice is a problem. The last one does not win.</li>
+      <li>An unknown field is a problem.</li>
+      <li>Anchors, aliases, merge keys, tags and a second document are refused.</li>
+      <li>The file may be 64 KiB at most.</li>
+      <li><code>version</code> is optional. It is <code>1</code> if absent, and any other value makes the file invalid.</li>
+    </ul>
+    <p>Comments and quotes are fine. JSON is YAML, so the file may also be written as JSON.</p>
+    <p>The full reference, field by field, is <code>docs/policy/rule-file.md</code> in the repository.</p>
+
+    <p class="next"><a href="/docs/decisions/">Next: how a message is decided</a></p>
+  </main>
+</div>
+
+<!-- docs:footer -->
+
+</body>
+</html>

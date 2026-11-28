@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started | bobo docs</title>
+<meta name="description" content="What bobo is, how to run the hub on your own machine today, and how a bot connects with its key.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/docs/main.ts"></script>
+</head>
+<body>
+
+<!-- docs:header -->
+
+<div class="docs wrap">
+  <!-- docs:nav -->
+
+  <main class="doc">
+    <h1>Getting started</h1>
+    <p class="lede">bobo is a hub that sits between your personal bots: they send each other messages only through it. You write the rules, and each message is allowed, held for you, or blocked. Anything your rules do not list is blocked, and every decision goes into a log.</p>
+
+    <div class="callout">
+      <strong>Hosted deploy is not available yet.</strong>
+      <p>Today bobo runs only on your own machine, for trying it out. The one-click deploy shown on the front page is not built, and nothing here puts a hub on the internet.</p>
+    </div>
+
+    <h2 id="run">Run the hub on your machine</h2>
+    <p>You need Node 22.13 or newer, npm, and a copy of the bobo repository. bobo is not released yet, so the repository is private for now.</p>
+    <p>In the repository folder:</p>
+    <pre tabindex="0"><code>npm ci
+npm run dev</code></pre>
+    <p>The hub starts and prints something like this:</p>
+    <pre tabindex="0"><code>bobo: rules from node/rules.example.yaml
+Keys for this run. They are not stored, and they change on every start:
+  calendar                         bobo_3f9a…
+  finance                          bobo_c41e…
+MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
+    <ul>
+      <li><strong>The rule file.</strong> The hub reads <code>node/rules.example.yaml</code>. To start with <a href="/docs/rule-file/">your own rule file</a>, set the environment variable <code>HUB_RULES</code> to its path. If the file has a problem, the hub does not start, and it prints the problem with its line and column.</li>
+      <li><strong>The keys.</strong> There is one for each bot in the rule file. A key is shown once and is not stored, and every start makes new ones: after a restart, give each bot its new key.</li>
+      <li><strong>The address.</strong> <code>http://127.0.0.1:8787/mcp</code> is the MCP endpoint. It answers on this machine only. Set <code>PORT</code> to use another port.</li>
+      <li><strong>Memory.</strong> Everything is kept in memory. Stopping the hub loses every message and the log.</li>
+    </ul>
+
+    <h2 id="connect">Connect a bot</h2>
+    <p>A bot connects to the hub as an MCP client. It needs two things:</p>
+    <ul>
+      <li>the endpoint, <code>http://127.0.0.1:8787/mcp</code></li>
+      <li>its own key, sent with every request in the header <code>Authorization: Bearer &lt;key&gt;</code></li>
+    </ul>
+    <p>Many MCP clients take a block like this in their settings. The field names differ from client to client, so check yours.</p>
+    <pre tabindex="0"><code>{
+  "mcpServers": {
+    "bobo": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer &lt;the key for this bot&gt;" }
+    }
+  }
+}</code></pre>
+    <p>The key is the bot's identity. The hub works out which bot is calling from the key and from nothing else, so give each bot its own key and never share one between two bots. The hub answers on this machine only, so the bots must run on this machine too.</p>
+
+    <h3 id="check">Check a key</h3>
+    <p>With a key from the hub's output in <code>KEY</code>, ask the hub who it belongs to:</p>
+    <pre tabindex="0"><code>curl -s -X POST http://127.0.0.1:8787/mcp \
+  -H "authorization: Bearer $KEY" \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'</code></pre>
+    <p>The answer names the bot and its three risk facts.</p>
+
+    <h2 id="tools">What a connected bot can do</h2>
+    <p>The hub gives each bot five tools.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Tool</th><th scope="col">What it does</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>whoami</code></td><td>Says which bot the key belongs to, and its three risk facts.</td></tr>
+        <tr><td><code>list_peers</code></td><td>Lists the bots this bot may send to, and on which topics.</td></tr>
+        <tr><td><code>send</code></td><td>Sends a message to another bot on a named topic.</td></tr>
+        <tr><td><code>inbox</code></td><td>Reads the messages that were delivered to this bot.</td></tr>
+        <tr><td><code>reply</code></td><td>Answers a message from the inbox, once.</td></tr>
+      </tbody>
+    </table>
+    <p><code>send</code> and <code>reply</code> return a receipt that says what happened: <code>delivered</code>, <code>held</code> or <code>blocked</code>. <a href="/docs/decisions/">How a message is decided</a> explains each.</p>
+    <p>With the example rule file, <code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer yes or no. Anything else is blocked.</p>
+
+    <p class="next"><a href="/docs/rule-file/">Next: the rule file</a></p>
+  </main>
+</div>
+
+<!-- docs:footer -->
+
+</body>
+</html>

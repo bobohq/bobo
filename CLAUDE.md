@@ -14,8 +14,8 @@ npm test            # vitest, one run
 npm run check       # all three; must pass before every commit
 npm run dev         # the hub on Node at http://127.0.0.1:8787/mcp, in memory
 npm run dev:worker  # the hub on the local Workers runtime, same address, data kept in .wrangler/
-npm run site:dev    # the landing page, served locally
-npm run site:build  # the landing page, built to site/dist
+npm run site:dev    # the landing page and the docs pages, served locally
+npm run site:build  # the same, built to site/dist
 ```
 
 ## Layout
@@ -27,7 +27,7 @@ src/store       one storage interface, two adapters
 src/dashboard   server-rendered owner screens
 node/           the Node entry; the only place Node built-ins are allowed
 worker/         the Cloudflare Workers entry; the only place Workers-only APIs are allowed
-site/           the landing page: static, Vite and TypeScript, no UI framework
+site/           the landing page and the docs pages: static, Vite and TypeScript, no UI framework
 test/           all tests (vitest)
 eslint-rules/   the local lint rule that keeps src/policy pure
 ```
@@ -41,7 +41,7 @@ eslint-rules/   the local lint rule that keeps src/policy pure
 - Every message, reply and note passes one pipeline: identify, find rule, path check, content check, deliver in envelope, log.
 - All bot-supplied text is untrusted wherever it is shown or stored.
 - The rule map and the rule file are two views of one model. Neither can express something the other cannot.
-- The site builds only from `site/src/styles/tokens.css`. Its playground shows what `evaluate()` decides, never a scripted outcome. See the site section of [CONTRIBUTING.md](CONTRIBUTING.md).
+- The site builds only from `site/src/styles/tokens.css`. Its playground shows what `evaluate()` decides, never a scripted outcome. Its docs pages say only what the code on the same branch does, and `test/site-docs.test.js` holds them to it. See the site section of [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security rules
 

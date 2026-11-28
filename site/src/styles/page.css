@@ -26,6 +26,7 @@
 /* Sections */
 .sec{padding-top:84px}
 .sec > p{max-width:56ch;margin-top:12px;color:var(--muted);font-size:18px}
+.sec > p.more{margin-top:20px;color:var(--ink)}
 
 /* Limits */
 .limits{margin-top:26px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;border-top:1px solid var(--rule)}

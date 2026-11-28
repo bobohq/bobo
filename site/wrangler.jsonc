@@ -1,5 +1,6 @@
-// Hosting for the landing page only: the built files in site/dist, served as
-// static assets from Cloudflare at bobo.fyi. There is no Worker code here.
+// Hosting for the site only, which is the landing page and the docs pages: the
+// built files in site/dist, served as static assets from Cloudflare at
+// bobo.fyi. There is no Worker code here.
 // This is separate from the hub's own Workers configuration and must stay so.
 //
 // Publish, from the repository root, signed in to the owner's Cloudflare account:

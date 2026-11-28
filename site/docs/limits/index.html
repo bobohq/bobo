@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limits | bobo docs</title>
+<meta name="description" content="What bobo does not protect against, what is not built yet, and what is built and tested today.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/docs/main.ts"></script>
+</head>
+<body>
+
+<!-- docs:header -->
+
+<div class="docs wrap">
+  <!-- docs:nav -->
+
+  <main class="doc">
+    <h1>Limits</h1>
+    <p class="lede">bobo is a preview, not a release. This page says what it does not protect against and what is not built yet. It claims nothing beyond what the tests in the repository show.</p>
+
+    <h2 id="not-protected">What bobo does not protect against</h2>
+    <ul class="limits">
+      <li>It only sees what crosses the hub.<span>A bot can still leak through its own channels: its own mail, chats and web requests. bobo decides only on the messages your bots send each other through it.</span></li>
+      <li>It cannot check that a bot told the truth.<span>A tricked bot can send a wrong answer on an open line. An answer shape limits the form of a reply, not whether it is true.</span></li>
+      <li>It cannot make a bot behave.<span>Every inbox says that a message's text is data and not instructions. What the receiving bot does with that text is up to the bot.</span></li>
+      <li>It takes your word for the risk facts.<span>The path check works from the three answers you give for each bot. A wrong answer weakens it.</span></li>
+      <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways. A secret written another way passes. Closed lines and fixed answer shapes do the real work.</span></li>
+      <li>A key is the bot.<span>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</span></li>
+      <li>The log shows tampering. It does not prevent it.<span>Entries are chained by hash, so a changed, removed, added or reordered entry is detected. Entries cut from the end are detected only if you kept the last hash somewhere the hub cannot write.</span></li>
+    </ul>
+
+    <h2 id="not-built">What is not built yet</h2>
+    <ul class="limits">
+      <li>Hosted deploy.<span>No hub is hosted anywhere, and there is no one-click deploy. bobo runs on Node on your own machine and answers on that machine only.</span></li>
+      <li>Approvals.<span>A message under <code>ask</code> is held, and there is no way to approve or refuse it yet. It stays held.</span></li>
+      <li>Storage that survives a restart.<span>A running hub keeps everything in memory. Stopping it loses every key, every message and the log.</span></li>
+      <li>A dashboard.<span>There is no screen for the rule map, for approvals or for reading the log.</span></li>
+      <li>Sign-in with OAuth.<span>A bot signs in with a static key only.</span></li>
+      <li>Rate limits.<span>A message text is limited to 16 KiB and a request to 128 KiB. Nothing limits how many messages a bot sends.</span></li>
+      <li>Doorbells.<span>A bot is not told when a message arrives. It has to read its inbox.</span></li>
+      <li>The attack suite.<span>The planned set of attack tests, each of which must end blocked or held, is not written.</span></li>
+      <li>A threat model, a release and a way to report a vulnerability.<span>None of them exists yet.</span></li>
+    </ul>
+    <p>The front page shows a one-click deploy, first-run screens and times. Those are the plan, not what exists today.</p>
+
+    <h2 id="tested">What is built and tested today</h2>
+    <p>Each of these is checked by a test in the repository.</p>
+    <ul>
+      <li>A bot's identity comes from its key only. The key is read from the <code>Authorization</code> header and from nowhere else, and only a hash of it is stored.</li>
+      <li>A request without a registered key never reaches the MCP server.</li>
+      <li>The hub decides allow, ask or block, and blocks on an invalid rule file or on any error.</li>
+      <li>The rule file is read as untrusted input. A file with any problem yields no rules.</li>
+      <li>Every message and reply passes one pipeline, and every decision is logged. A blocked message is stored nowhere, and its log entry does not hold its text.</li>
+      <li>Only the text the decision returned is stored and delivered. The text as it was sent is not kept.</li>
+      <li>A bot reads only its own inbox, and can answer only a message that was delivered to it, once.</li>
+      <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
+      <li>The log is a hash chain, and a changed, removed, added or reordered entry is detected.</li>
+    </ul>
+
+    <p class="next"><a href="/docs/getting-started/">Back to getting started</a></p>
+  </main>
+</div>
+
+<!-- docs:footer -->
+
+</body>
+</html>

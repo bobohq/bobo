@@ -31,6 +31,8 @@
   --stop-ink:#B93127;
   --font-display:"Overpass Variable","Overpass","Helvetica Neue",Arial,sans-serif;
   --font-body:"Overpass Variable","Overpass","Helvetica Neue",Arial,sans-serif;
+  /* Commands and rule files, on the docs pages. The visitor's own monospace face: no second font is downloaded. */
+  --font-code:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   --wrap:1120px;
   color-scheme:light;
 }

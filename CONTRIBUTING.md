@@ -173,6 +173,23 @@ What a docs page says must be true of the code on the same branch:
 - When a page gives an example of a decision, such as a reply that fits an answer shape or a message after redaction, add it to `test/site-docs.test.js` so the real policy is asked.
 - Links stay on the site. Name a file in the repository in words, not with a link.
 
+### The works-with strip
+
+The strip on the landing page shows other companies' products. `test/site-works-with.test.js` holds it to these rules:
+
+- A product is shown as connecting today only if its own current documentation shows it can add an MCP server by its address and send a key in a request header. That is the only sign-in bobo has. Put the link to that documentation in the pull request description.
+- Each product in the working row links to its snippet on the getting-started page: an `h3` with the id `connect-<name>` and the same name as on the strip, and the exact configuration in `<code data-connect="<name>">`, taken from the product's documentation. The two lists must be the same.
+- A product that cannot connect yet goes in the separate row, which says it cannot connect today. Nothing in that row is a link. Leave a product out if its documentation is unclear.
+- Each mark is a file in `site/src/marks`, taken from the owner's own brand page or from a well-kept open icon set, and served from the site like any other file. Do not change its shape or proportions. Add its source to `site/src/marks/README.md`, and its rule to `site/src/styles/marks.css`. To remove one, follow that README.
+- The line that says these are other companies' marks and that no partnership is implied stays. Nothing on the site may suggest that another company endorses bobo.
+
+### Use cases
+
+The cards under "How this could look" are examples written by bobo, and each says so. bobo has no users yet, so the site has no reviews. Do not invent one: no quote, name, photo, company, rating or count of users.
+
+- A card names its bots in `<li data-bot="<id>" data-facts="...">`, with the risk facts in the same words as the rest of the page, and shows one rule in `<pre class="case-rule">`. The test builds a rule file from exactly those, loads it with `parseRuleFile()` and asks the real policy for what the card claims. Add the claim of a new card to the test.
+- When a real person has said something about bobo and agreed to be quoted, a card can carry it instead of the example: remove the `Example` label, put their words in `<blockquote class="case-quote">` and who said them in `<p class="case-by">`. The test refuses both today, so that pull request changes the test too, and its description says where the quote came from.
+
 ## Repository standards
 
 - Pull requests only: small, one concern, checks passing.

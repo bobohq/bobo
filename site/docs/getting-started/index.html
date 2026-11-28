@@ -48,16 +48,6 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
       <li>the endpoint, <code>http://127.0.0.1:8787/mcp</code></li>
       <li>its own key, sent with every request in the header <code>Authorization: Bearer &lt;key&gt;</code></li>
     </ul>
-    <p>Many MCP clients take a block like this in their settings. The field names differ from client to client, so check yours.</p>
-    <pre tabindex="0"><code>{
-  "mcpServers": {
-    "bobo": {
-      "type": "http",
-      "url": "http://127.0.0.1:8787/mcp",
-      "headers": { "Authorization": "Bearer &lt;the key for this bot&gt;" }
-    }
-  }
-}</code></pre>
     <p>The key is the bot's identity. The hub works out which bot is calling from the key and from nothing else, so give each bot its own key and never share one between two bots. The hub answers on this machine only, so the bots must run on this machine too.</p>
 
     <h3 id="check">Check a key</h3>
@@ -68,6 +58,88 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
   -H 'accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'</code></pre>
     <p>The answer names the bot and its three risk facts.</p>
+
+    <h2 id="connect-yours">Connect an agent you already use</h2>
+    <p>Any agent that can add an MCP server by its address and send a header with every request can connect. Below is how each of these products says to do it. Where a snippet reads <code>BOBO_KEY</code>, put the bot's key in an environment variable of that name first. Where it reads <code>&lt;key&gt;</code>, paste the key in its place.</p>
+    <p>Each snippet follows the product's own documentation, as read on 28 November 2026. We have not yet tried every one of them against bobo. If one does not connect, the product's documentation is the authority.</p>
+
+    <h3 id="connect-claude-code">Claude Code</h3>
+    <p>In a terminal:</p>
+    <pre tabindex="0"><code data-connect="claude-code">claude mcp add --transport http bobo http://127.0.0.1:8787/mcp \
+  --header "Authorization: Bearer &lt;key&gt;"</code></pre>
+
+    <h3 id="connect-cursor">Cursor</h3>
+    <p>In <code>~/.cursor/mcp.json</code>, or <code>.cursor/mcp.json</code> in a project:</p>
+    <pre tabindex="0"><code data-connect="cursor">{
+  "mcpServers": {
+    "bobo": {
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer ${env:BOBO_KEY}" }
+    }
+  }
+}</code></pre>
+
+    <h3 id="connect-github-copilot">GitHub Copilot in VS Code</h3>
+    <p>In <code>~/.copilot/mcp-config.json</code>, or <code>.mcp.json</code> at the root of a workspace:</p>
+    <pre tabindex="0"><code data-connect="github-copilot">{
+  "mcpServers": {
+    "bobo": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer ${BOBO_KEY}" },
+      "tools": ["*"]
+    }
+  }
+}</code></pre>
+
+    <h3 id="connect-gemini-cli">Gemini CLI</h3>
+    <p>In <code>~/.gemini/settings.json</code>. Note the field is <code>httpUrl</code>, not <code>url</code>:</p>
+    <pre tabindex="0"><code data-connect="gemini-cli">{
+  "mcpServers": {
+    "bobo": {
+      "httpUrl": "http://127.0.0.1:8787/mcp",
+      "headers": { "Authorization": "Bearer &lt;key&gt;" }
+    }
+  }
+}</code></pre>
+
+    <h3 id="connect-codex">Codex</h3>
+    <p>In <code>~/.codex/config.toml</code>:</p>
+    <pre tabindex="0"><code data-connect="codex">[mcp_servers.bobo]
+url = "http://127.0.0.1:8787/mcp"
+bearer_token_env_var = "BOBO_KEY"</code></pre>
+
+    <h3 id="connect-cline">Cline</h3>
+    <p>In a terminal:</p>
+    <pre tabindex="0"><code data-connect="cline">cline mcp add bobo http://127.0.0.1:8787/mcp --transport http \
+  --header "Authorization: Bearer &lt;key&gt;" --yes</code></pre>
+
+    <h3 id="connect-openclaw">OpenClaw</h3>
+    <p>In a terminal:</p>
+    <pre tabindex="0"><code data-connect="openclaw">openclaw mcp set bobo '{"url":"http://127.0.0.1:8787/mcp","transport":"streamable-http","headers":{"Authorization":"Bearer ${BOBO_KEY}"}}'</code></pre>
+
+    <h3 id="connect-sdk">An agent you write yourself</h3>
+    <p>The agent SDKs take the same two things. With the Claude Agent SDK, in TypeScript:</p>
+    <pre tabindex="0"><code data-connect="claude-agent-sdk">mcpServers: {
+  bobo: {
+    type: "http",
+    url: "http://127.0.0.1:8787/mcp",
+    headers: { Authorization: `Bearer ${process.env.BOBO_KEY}` }
+  }
+}</code></pre>
+    <p>With the OpenAI Agents SDK, in Python:</p>
+    <pre tabindex="0"><code data-connect="openai-agents-sdk">MCPServerStreamableHttp(
+    name="bobo",
+    params={
+        "url": "http://127.0.0.1:8787/mcp",
+        "headers": {"Authorization": f"Bearer {os.environ['BOBO_KEY']}"},
+    },
+)</code></pre>
+    <p>With LangChain, in Python:</p>
+    <pre tabindex="0"><code data-connect="langchain">MCPAdapter(Client("http://127.0.0.1:8787/mcp", auth=os.environ["BOBO_KEY"]))</code></pre>
+
+    <h3 id="connect-later">Not yet: the Claude apps and ChatGPT</h3>
+    <p>These reach a hub over the internet and sign in with OAuth. bobo has no hosted hub and no OAuth sign-in yet, so they cannot connect today. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
 
     <h2 id="tools">What a connected bot can do</h2>
     <p>The hub gives each bot five tools.</p>

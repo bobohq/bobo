@@ -1,0 +1,22 @@
+/*
+ * Other companies' marks, shown only to say what bobo connects to. Every file
+ * in site/src/marks is listed with its source in site/src/marks/README.md, so
+ * one can be swapped or removed quickly. The files are served from this site:
+ * nothing is loaded from another origin.
+ */
+
+.mark{display:block;flex:none;width:34px;height:34px}
+
+/* One-colour marks, as their sources give them. They take the colour of the text around them, so they read in light and in dark. */
+.mark-claude-code,.mark-claude,.mark-cursor,.mark-github-copilot,.mark-gemini,.mark-openai,.mark-cline{background:currentColor;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+.mark-claude-code{-webkit-mask-image:url("../marks/claude-code.svg");mask-image:url("../marks/claude-code.svg")}
+.mark-claude{-webkit-mask-image:url("../marks/claude.svg");mask-image:url("../marks/claude.svg")}
+.mark-cursor{-webkit-mask-image:url("../marks/cursor.svg");mask-image:url("../marks/cursor.svg")}
+.mark-github-copilot{-webkit-mask-image:url("../marks/github-copilot.svg");mask-image:url("../marks/github-copilot.svg")}
+.mark-gemini{-webkit-mask-image:url("../marks/gemini.svg");mask-image:url("../marks/gemini.svg")}
+/* This file keeps clear space around the mark: about half its width. It is drawn larger so the mark itself matches the others, and the item around it gives the space. */
+.mark-openai{-webkit-mask-image:url("../marks/openai.svg");mask-image:url("../marks/openai.svg");-webkit-mask-size:180%;mask-size:180%}
+.mark-cline{-webkit-mask-image:url("../marks/cline.svg");mask-image:url("../marks/cline.svg")}
+
+/* A mark with colours of its own is shown as it is. */
+.mark-openclaw{background:url("../marks/openclaw.svg") center/contain no-repeat}

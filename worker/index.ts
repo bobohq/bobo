@@ -22,6 +22,12 @@ export interface Env {
    * Unset, the setup routes do not exist. See CONTRIBUTING.md.
    */
   SETUP_TOKEN?: string;
+  /**
+   * Secret. It signs the links with which the owner allows or denies a held
+   * message. Unset, or shorter than 32 characters: no link is issued and
+   * none is accepted, so a held message stays held until it expires.
+   */
+  APPROVAL_SECRET?: string;
 }
 
 /** There is one hub per deployment, so one object, under one fixed name. */
@@ -62,8 +68,15 @@ export class HubObject extends DurableObject<Env> {
       return this.#rules.value;
     };
 
-    this.#hub = createHub({ store, loadRules });
-    this.#setup = createSetup({ store, token: env.SETUP_TOKEN, readRules, writeRules });
+    const approvalSecret = env.APPROVAL_SECRET;
+    this.#hub = createHub({ store, loadRules, approvalSecret });
+    this.#setup = createSetup({
+      store,
+      token: env.SETUP_TOKEN,
+      readRules,
+      writeRules,
+      approvalSecret,
+    });
   }
 
   override fetch(request: Request): Response | Promise<Response> {

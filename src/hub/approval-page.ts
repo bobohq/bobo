@@ -1,0 +1,179 @@
+// The two pages an approval link leads to: the question, and what became of
+// it. Server-rendered, with no script and no styles: the dashboard will bring
+// the design. Until then a page is plain HTML that a browser can show as it is.
+//
+// Everything a bot wrote or named is escaped where it is placed in a page.
+// The message text is also shown with every character that is invisible or
+// changes the direction of text written out by its code, so that what the
+// owner reads is what the receiver gets and nothing hides in it.
+
+import type { LogReason, StoredMessage } from '../store';
+import { PRODUCT_NAME } from './brand';
+
+/**
+ * Sent with every answer of the approval routes. No script, style, image or
+ * frame can load, a form can post only to the hub itself, the page cannot be
+ * framed, nothing is cached and no address is passed on to another site.
+ */
+export const PAGE_HEADERS: Record<string, string> = {
+  'cache-control': 'no-store',
+  'content-security-policy':
+    "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'x-robots-tag': 'noindex',
+};
+
+const ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/** Makes any text safe to place in HTML, between tags or inside a quoted attribute. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (character) => ENTITIES[character] ?? '');
+}
+
+/**
+ * Control characters other than tab and line breaks, characters that take no
+ * room, and the ones that turn the direction of the text around. The joiners
+ * that scripts and emoji need (U+200C, U+200D) are left alone.
+ */
+const HIDDEN: readonly (readonly [number, number])[] = [
+  [0x00, 0x08], // control characters, but not tab (09) or the line breaks (0A, 0D)
+  [0x0b, 0x0c],
+  [0x0e, 0x1f],
+  [0x7f, 0x9f],
+  [0xad, 0xad], // soft hyphen
+  [0x61c, 0x61c], // Arabic letter mark
+  [0x180e, 0x180e],
+  [0x200b, 0x200b], // zero width space
+  [0x200e, 0x200f], // left-to-right and right-to-left marks
+  [0x2028, 0x202e], // line and paragraph separators, embeddings and overrides
+  [0x2060, 0x2069], // word joiner, invisible operators, isolates
+  [0xd800, 0xdfff], // half of a surrogate pair
+  [0xfeff, 0xfeff],
+  [0xfff9, 0xfffb],
+  [0xe0000, 0xe007f], // tag characters
+];
+
+const isHidden = (codePoint: number): boolean =>
+  HIDDEN.some(([first, last]) => codePoint >= first && codePoint <= last);
+
+/** The text with every hidden character written out as `[U+202E]`, and whether there was one. */
+export function showHidden(text: string): { text: string; found: boolean } {
+  let found = false;
+  let shown = '';
+  // By code point, so a whole emoji stays whole and half of one is caught.
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (isHidden(codePoint)) {
+      found = true;
+      shown += `[U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}]`;
+    } else {
+      shown += character;
+    }
+  }
+  return { text: shown, found };
+}
+
+const NAME = /^[a-z0-9_]{1,40}$/;
+
+/** One reason in plain words. The words are the hub's; a detail is placed in them only if it is a number or a plain name. */
+function reasonInWords(reason: LogReason): string {
+  const rule = reason['rule'];
+  const number = typeof rule === 'number' && Number.isSafeInteger(rule) ? String(rule + 1) : '';
+  const detector = reason['detector'];
+  switch (reason.code) {
+    case 'rule':
+      return number === '' ? 'A rule of yours covers it.' : `Rule ${number} of your rule file covers it.`;
+    case 'no_rule':
+      return 'No rule covers it, and your rule file says to ask.';
+    case 'path_check':
+      return 'Together, these two bots read strangers, hold secrets and act outside.';
+    case 'daily_cap':
+      return 'The questions that may pass without you today are used up.';
+    case 'redacted':
+      return typeof detector === 'string' && NAME.test(detector)
+        ? `Part of the text was replaced: [${detector}].`
+        : 'Part of the text was replaced.';
+    default:
+      return NAME.test(reason.code) ? `Reason: ${reason.code}.` : 'Another reason.';
+  }
+}
+
+const htmlPage = (title: string, body: string): string => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>${escapeHtml(title)}</title>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+
+const QUESTION = { allow: 'Allow this message?', deny: 'Deny this message?' } as const;
+const BUTTON = { allow: 'Allow', deny: 'Deny' } as const;
+
+/**
+ * The question. It offers the one answer its link carries, as a form that
+ * posts back to the same link. `action` is that link's path.
+ */
+export function askPage(
+  message: StoredMessage & { held: NonNullable<StoredMessage['held']> },
+  answer: 'allow' | 'deny',
+  action: string,
+): string {
+  const { text, found } = showHidden(message.text);
+  const reasons = message.held.reasons
+    .map((reason) => `<li>${escapeHtml(reasonInWords(reason))}</li>`)
+    .join('\n');
+  const kind = message.kind === 'reply' ? 'Reply' : 'Message';
+  return htmlPage(
+    `${PRODUCT_NAME}: a message is waiting`,
+    `<h1>${QUESTION[answer]}</h1>
+<dl>
+<dt>From</dt><dd>${escapeHtml(message.from)}</dd>
+<dt>To</dt><dd>${escapeHtml(message.to)}</dd>
+<dt>Topic</dt><dd>${escapeHtml(message.topic)}</dd>
+<dt>Kind</dt><dd>${kind}</dd>
+<dt>Sent</dt><dd>${escapeHtml(message.sent_at)}</dd>
+<dt>Waits until</dt><dd>${escapeHtml(message.held.expires_at)}</dd>
+</dl>
+<h2>Why it waits</h2>
+<ul>
+${reasons}
+</ul>
+${message.sender_reads_untrusted ? '<p>The sender reads content that strangers can write.</p>\n' : ''}<h2>The text, as a bot wrote it</h2>
+<pre>${escapeHtml(text)}</pre>
+${found ? '<p>Characters that cannot be seen are shown by their code, such as [U+202E].</p>\n' : ''}<form method="post" action="${escapeHtml(action)}">
+<button type="submit">${BUTTON[answer]}</button>
+</form>`,
+  );
+}
+
+/** What became of the message, shown once the answer was taken. */
+export function answeredPage(message: StoredMessage, answer: 'allow' | 'deny'): string {
+  const from = escapeHtml(message.from);
+  const to = escapeHtml(message.to);
+  return answer === 'allow'
+    ? htmlPage(
+        `${PRODUCT_NAME}: allowed`,
+        `<h1>Allowed</h1>\n<p>The message from ${from} is now in the inbox of ${to}.</p>`,
+      )
+    : htmlPage(
+        `${PRODUCT_NAME}: denied`,
+        `<h1>Denied</h1>\n<p>The message from ${from} to ${to} will not be delivered.</p>`,
+      );
+}

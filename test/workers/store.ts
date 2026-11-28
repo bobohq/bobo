@@ -40,6 +40,10 @@ function run(store: Store, call: Call): Promise<unknown> {
       return store.getMessage(...call.args);
     case 'listInbox':
       return store.listInbox(...call.args);
+    case 'listPending':
+      return store.listPending();
+    case 'settleMessage':
+      return store.settleMessage(...call.args);
     case 'appendLog':
       return store.appendLog(...call.args);
     case 'readLog':

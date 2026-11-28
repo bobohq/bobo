@@ -5,9 +5,11 @@
 // What the database itself enforces, whatever this file does:
 //   - one bot per id and per key hash          (bots.id, bots.key_hash)
 //   - one message per id, one reply per message (messages.id, messages.in_reply_to)
+//   - one record of why and until when per held message (held.message_id)
 //   - one log entry per position, and at most one entry chained onto any
 //     other entry                               (log.seq, log.prev)
-// A message and its log entry are written in one transaction.
+// A message and its log entry are written in one transaction, and so are the
+// end of a held message's wait and the entry that records it.
 //
 // Every value reaches SQL as a bound parameter. No statement is ever built
 // from one.
@@ -16,10 +18,13 @@ import type { BotId } from '../policy';
 import { canonicalJson, nextEntry } from './log';
 import type {
   BotRecord,
+  HeldInfo,
   InboxPage,
   LogEntry,
   LogEvent,
+  LogReason,
   SaveResult,
+  SettleResult,
   Store,
   StoredMessage,
 } from './types';
@@ -81,6 +86,15 @@ const SCHEMA = [
      in_reply_to TEXT UNIQUE
    )`,
   `CREATE INDEX IF NOT EXISTS messages_inbox ON messages (to_bot, state, arrival)`,
+  `CREATE INDEX IF NOT EXISTS messages_state ON messages (state, arrival)`,
+  // What is kept with a held message, in a table of its own so that a
+  // database made before approvals existed needs no change. The row stays
+  // after the owner's answer.
+  `CREATE TABLE IF NOT EXISTS held (
+     message_id TEXT NOT NULL PRIMARY KEY,
+     reasons_json TEXT NOT NULL,
+     expires_at TEXT NOT NULL
+   )`,
 ];
 
 /**
@@ -149,6 +163,25 @@ function botIn(row: SqlRow): BotRecord {
   };
 }
 
+function isReason(value: unknown): value is LogReason {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as Record<string, unknown>)['code'] === 'string'
+  );
+}
+
+/** The held record joined onto a message row, if the message has one. */
+function heldIn(row: SqlRow): HeldInfo | undefined {
+  if (row['reasons_json'] === null && row['expires_at'] === null) return undefined;
+  const reasons: unknown = JSON.parse(textIn(row, 'reasons_json'));
+  if (!Array.isArray(reasons) || !reasons.every(isReason)) {
+    throw new Error('store: reasons_json is not a list of reasons');
+  }
+  return { reasons, expires_at: textIn(row, 'expires_at') };
+}
+
 function messageIn(row: SqlRow): StoredMessage {
   const text: unknown = JSON.parse(textIn(row, 'text_json'));
   if (typeof text !== 'string') throw new Error('store: text_json is not a string');
@@ -159,11 +192,13 @@ function messageIn(row: SqlRow): StoredMessage {
     to: textIn(row, 'to_bot'),
     topic: textIn(row, 'topic'),
     text,
-    state: oneOf(row, 'state', ['delivered', 'pending']),
+    state: oneOf(row, 'state', ['delivered', 'pending', 'denied', 'expired']),
     sent_at: textIn(row, 'sent_at'),
     sender_reads_untrusted: flagIn(row, 'sender_reads_untrusted'),
   };
   if (row['in_reply_to'] !== null) message.in_reply_to = textIn(row, 'in_reply_to');
+  const held = heldIn(row);
+  if (held !== undefined) message.held = held;
   return message;
 }
 
@@ -187,6 +222,16 @@ function messageValues(message: StoredMessage): SqlValue[] {
   ];
 }
 
+/** The values of a held row, in column order. The reasons are written as JSON, like a log event. */
+function heldValues(message: StoredMessage): SqlValue[] | undefined {
+  if (message.held === undefined) return undefined;
+  return [
+    exact(message.id, 'a message id'),
+    canonicalJson(message.held.reasons),
+    exact(message.held.expires_at, 'a time'),
+  ];
+}
+
 function entryIn(row: SqlRow): LogEntry {
   return {
     seq: integerIn(row, 'seq'),
@@ -200,6 +245,13 @@ function entryIn(row: SqlRow): LogEntry {
 
 const MESSAGE_COLUMNS =
   'id, kind, from_bot, to_bot, topic, text_json, state, sent_at, sender_reads_untrusted, in_reply_to';
+
+const INSERT_MESSAGE = `INSERT INTO messages (${MESSAGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+/** A message with its held record, if it has one. Follow it with a WHERE on `m`. */
+const SELECT_MESSAGE = `SELECT m.id, m.kind, m.from_bot, m.to_bot, m.topic, m.text_json, m.state,
+     m.sent_at, m.sender_reads_untrusted, m.in_reply_to, h.reasons_json, h.expires_at
+   FROM messages m LEFT JOIN held h ON h.message_id = m.id`;
 
 export class SqlStore implements Store {
   readonly #db: SqlDatabase;
@@ -235,49 +287,38 @@ export class SqlStore implements Store {
   }
 
   /**
-   * Appends the entry for `event` and, with it, stores `message` if there is
-   * one: one transaction, both or neither.
+   * Appends the entry for `event` and, with it, makes `change`: one
+   * transaction, both or neither. `change` runs inside the transaction. It
+   * may refuse by returning a word before it has written anything, and then
+   * nothing is logged either.
    *
    * Hashing is async and a transaction is not, so the entry is built first
    * and the transaction then checks that the log still ends where the entry
    * was built to follow. If another writer got in between, it starts over.
    */
-  async #commit(event: LogEvent, message?: StoredMessage): Promise<SaveResult> {
-    // Everything is read from the caller's objects before the first await,
-    // and anything that cannot be stored exactly throws here, with nothing written.
+  async #commit<Refusal extends string>(
+    event: LogEvent,
+    change: () => Refusal | undefined,
+  ): Promise<LogEntry | Refusal> {
+    // Read from the caller's object before the first await. An event that
+    // cannot be written exactly throws here, with nothing written.
     const eventJson = canonicalJson(event);
-    const values = message === undefined ? undefined : messageValues(message);
-    const id = message?.id;
-    const answers = message?.in_reply_to;
 
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       const head = this.#head();
       const entry = await nextEntry(head, JSON.parse(eventJson) as LogEvent);
 
-      const result = this.#db.transaction((): SaveResult | undefined => {
+      const result = this.#db.transaction((): LogEntry | Refusal | undefined => {
         if (this.#head()?.hash !== head?.hash) return undefined;
-        if (id !== undefined && this.#exists('SELECT 1 FROM messages WHERE id = ?', id)) {
-          throw new Error('saveMessage: a message with this id is already stored');
-        }
-        if (
-          answers !== undefined &&
-          this.#exists('SELECT 1 FROM messages WHERE in_reply_to = ?', answers)
-        ) {
-          return { saved: false, why: 'already_replied' };
-        }
+        const refusal = change();
+        if (refusal !== undefined) return refusal;
         this.#db.query('INSERT INTO log (seq, prev, hash, event_json) VALUES (?, ?, ?, ?)', [
           entry.seq,
           entry.prev,
           entry.hash,
           eventJson,
         ]);
-        if (values !== undefined) {
-          this.#db.query(
-            `INSERT INTO messages (${MESSAGE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            values,
-          );
-        }
-        return { saved: true, entry };
+        return entry;
       });
       if (result !== undefined) return result;
     }
@@ -339,15 +380,44 @@ export class SqlStore implements Store {
   }
 
   saveMessage(message: StoredMessage, event: LogEvent): Promise<SaveResult> {
-    return this.#inTurn(() => this.#commit(event, message));
+    return this.#inTurn(async (): Promise<SaveResult> => {
+      // Everything is read from the caller's message before the first await,
+      // and anything that cannot be stored exactly throws here.
+      const values = messageValues(message);
+      const held = heldValues(message);
+      const { id, in_reply_to: answers } = message;
+
+      const result = await this.#commit(event, () => {
+        if (this.#exists('SELECT 1 FROM messages WHERE id = ?', id)) {
+          throw new Error('saveMessage: a message with this id is already stored');
+        }
+        if (
+          answers !== undefined &&
+          this.#exists('SELECT 1 FROM messages WHERE in_reply_to = ?', answers)
+        ) {
+          return 'already_replied';
+        }
+        this.#db.query(INSERT_MESSAGE, values);
+        if (held !== undefined) {
+          this.#db.query(
+            'INSERT INTO held (message_id, reasons_json, expires_at) VALUES (?, ?, ?)',
+            held,
+          );
+        }
+        return undefined;
+      });
+      return typeof result === 'string' ? { saved: false, why: result } : { saved: true, entry: result };
+    });
   }
 
   getMessage(id: string): Promise<StoredMessage | undefined> {
-    return this.#answer(() => {
-      if (!isExact(id)) return undefined;
-      const [row] = this.#db.query(`SELECT ${MESSAGE_COLUMNS} FROM messages WHERE id = ?`, [id]);
-      return row === undefined ? undefined : messageIn(row);
-    });
+    return this.#answer(() => this.#message(id));
+  }
+
+  #message(id: string): StoredMessage | undefined {
+    if (!isExact(id)) return undefined;
+    const [row] = this.#db.query(`${SELECT_MESSAGE} WHERE m.id = ?`, [id]);
+    return row === undefined ? undefined : messageIn(row);
   }
 
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
@@ -371,19 +441,56 @@ export class SqlStore implements Store {
       }
       return this.#db
         .query(
-          `SELECT ${MESSAGE_COLUMNS} FROM messages
-           WHERE to_bot = ? AND state = 'delivered' AND arrival > ?
-           ORDER BY arrival LIMIT ?`,
+          `${SELECT_MESSAGE}
+           WHERE m.to_bot = ? AND m.state = 'delivered' AND m.arrival > ?
+           ORDER BY m.arrival LIMIT ?`,
           [bot, after, limit],
         )
         .map(messageIn);
     });
   }
 
-  async appendLog(event: LogEvent): Promise<LogEntry> {
-    const result = await this.#inTurn(() => this.#commit(event));
-    if (!result.saved) throw new Error('appendLog: the entry was not written');
-    return result.entry;
+  listPending(): Promise<StoredMessage[]> {
+    return this.#answer(() =>
+      this.#db.query(`${SELECT_MESSAGE} WHERE m.state = 'pending' ORDER BY m.arrival`).map(messageIn),
+    );
+  }
+
+  settleMessage(
+    id: string,
+    state: 'delivered' | 'denied' | 'expired',
+    event: LogEvent,
+  ): Promise<SettleResult> {
+    return this.#inTurn(async (): Promise<SettleResult> => {
+      let settled: StoredMessage | undefined;
+      const result = await this.#commit(event, () => {
+        // Read inside the transaction: of two calls for one message, the
+        // second finds it settled.
+        const pending = this.#message(id);
+        if (pending?.state !== 'pending') return 'not_pending';
+        if (state === 'delivered') {
+          // It arrives now. Written again, it gets the next place in the
+          // inbox, so a bot that already read past its old place still finds it.
+          settled = { ...pending, state };
+          this.#db.query('DELETE FROM messages WHERE id = ?', [id]);
+          this.#db.query(INSERT_MESSAGE, messageValues(settled));
+        } else {
+          settled = { ...pending, state, text: '' };
+          this.#db.query('UPDATE messages SET state = ?, text_json = ? WHERE id = ?', [
+            state,
+            JSON.stringify(''),
+            id,
+          ]);
+        }
+        return undefined;
+      });
+      if (typeof result === 'string' || settled === undefined) return { settled: false };
+      return { settled: true, entry: result, message: settled };
+    });
+  }
+
+  appendLog(event: LogEvent): Promise<LogEntry> {
+    return this.#inTurn(() => this.#commit<never>(event, () => undefined));
   }
 
   readLog(): Promise<LogEntry[]> {

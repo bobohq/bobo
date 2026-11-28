@@ -10,13 +10,16 @@ export { MemoryStore } from './memory';
 export { SqlStore } from './sql';
 export type { SqlDatabase, SqlRow, SqlValue } from './sql';
 export type {
+  ApprovalEvent,
   BotRecord,
   DecisionEvent,
+  HeldInfo,
   InboxPage,
   LogEntry,
   LogEvent,
   LogReason,
   SaveResult,
+  SettleResult,
   Store,
   StoredMessage,
 } from './types';

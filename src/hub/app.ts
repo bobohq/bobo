@@ -2,8 +2,10 @@
 // same app runs on Cloudflare Workers and on Node.
 //
 // Routes, and nothing else:
-//   GET /     -> a health line
-//   ANY /mcp  -> the MCP endpoint, for a request that carries a registered key
+//   GET  /                  -> a health line
+//   ANY  /mcp               -> the MCP endpoint, for a request that carries a registered key
+//   GET  /approvals/<link>  -> shows the owner the held message a link is for
+//   POST /approvals/<link>  -> takes the owner's answer to it
 // A request is identified before the MCP SDK sees a byte of it.
 //
 // The body limit must leave room for the largest message text once it is
@@ -14,6 +16,18 @@ import { Hono } from 'hono';
 
 import { evaluate as policyEvaluate } from '../policy';
 import type { Store } from '../store';
+import {
+  approvalLinks,
+  APPROVALS_PATH,
+  DEFAULT_HOLD_MS,
+  DEFAULT_LINK_MS,
+  isWaiting,
+  linkPair,
+  showApproval,
+  takeAnswer,
+  type ApprovalDeps,
+  type LinkPair,
+} from './approvals';
 import { PRODUCT_NAME } from './brand';
 import type { Evaluate } from './decide';
 import { bearerKey, identify, type Caller } from './keys';
@@ -45,6 +59,33 @@ export interface HubOptions {
   maxTextBytes?: number;
   /** The clock. Only tests pass one. */
   now?: () => Date;
+  /**
+   * The secret that signs approval links, 32 characters or more. Without
+   * one, or with a shorter one, no link is issued and none is accepted: a
+   * held message stays held until it expires.
+   */
+  approvalSecret?: string | undefined;
+  /** How long a held message waits for the owner, in milliseconds. A day if absent. */
+  holdMs?: number;
+  /** How long an approval link can be used, in milliseconds. 15 minutes if absent. */
+  linkMs?: number;
+  /**
+   * Told when a message was held, with the links that answer it. Not called
+   * when the hub has no approval secret. It gets names and links, never the
+   * message text.
+   */
+  onHeld?: (notice: HeldNotice) => void | Promise<void>;
+}
+
+/** What `onHeld` is told about a held message. */
+export interface HeldNotice extends LinkPair {
+  id: string;
+  kind: 'message' | 'reply';
+  from: string;
+  to: string;
+  topic: string;
+  /** ISO 8601. When the message stops waiting. */
+  expires_at: string;
 }
 
 export const DEFAULT_MAX_BODY_BYTES = 128 * 1024;
@@ -56,14 +97,38 @@ const refusal = (status: 401 | 403 | 404 | 500, error: string, headers?: Headers
 const CALLER = 'caller';
 
 export function createHub(options: HubOptions): Hono {
+  const now = options.now ?? (() => new Date());
+  const links = approvalLinks(options.approvalSecret);
+  const linkMs = options.linkMs ?? DEFAULT_LINK_MS;
+  const { onHeld } = options;
+
   const deps: McpDeps = {
     store: options.store,
     loadRules: options.loadRules,
     evaluate: options.evaluate ?? policyEvaluate,
-    now: options.now ?? (() => new Date()),
+    now,
     newId: () => crypto.randomUUID(),
     maxTextBytes: options.maxTextBytes ?? DEFAULT_MAX_TEXT_BYTES,
+    holdMs: options.holdMs ?? DEFAULT_HOLD_MS,
+    ...(links === undefined || onHeld === undefined
+      ? {}
+      : {
+          onHeld: async (message) => {
+            const at = now().getTime();
+            if (!isWaiting(message, at)) return;
+            await onHeld({
+              id: message.id,
+              kind: message.kind,
+              from: message.from,
+              to: message.to,
+              topic: message.topic,
+              expires_at: message.held.expires_at,
+              ...(await linkPair(links, message, at, linkMs)),
+            });
+          },
+        }),
   };
+  const approvals: ApprovalDeps = { store: options.store, now, links };
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
 
   // Stateless: the SDK builds a fresh server for each request and keeps
@@ -95,6 +160,11 @@ export function createHub(options: HubOptions): Hono {
       authInfo: { token: '', clientId: caller.id, scopes: [], extra: { [CALLER]: caller } },
     });
   });
+
+  // The link is the owner's credential here: a request needs no key, and a
+  // bot's key opens nothing. GET only shows. POST is the one thing that answers.
+  app.get(`${APPROVALS_PATH}/:link`, (c) => showApproval(approvals, c.req.param('link')));
+  app.post(`${APPROVALS_PATH}/:link`, (c) => takeAnswer(approvals, c.req.param('link')));
 
   app.notFound(() => refusal(404, 'not found'));
   // An unexpected error says nothing about itself to the caller.

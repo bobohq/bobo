@@ -14,6 +14,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HubObject"] }],
   // SETUP_TOKEN is a secret, never a plain var, and it is optional: without
   // it the setup routes do not exist. Locally it comes from .dev.vars.
+  // APPROVAL_SECRET is a secret too. It signs the links that allow or deny a
+  // held message; without it a held message stays held.
   // No telemetry: no request logs kept by Cloudflare, no usage data to wrangler.
   "observability": { "enabled": false },
   "send_metrics": false

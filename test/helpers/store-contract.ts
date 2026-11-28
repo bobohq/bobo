@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   verifyLog,
+  type ApprovalEvent,
   type BotRecord,
   type DecisionEvent,
   type Store,
@@ -61,6 +62,42 @@ export const blocked = (n = 0): DecisionEvent => ({
 
 export const save = (store: Store, stored: StoredMessage) =>
   store.saveMessage(stored, decision(stored));
+
+/** A message the pipeline held, with what the owner needs to answer it later. */
+export const heldMessage = (extra: Partial<StoredMessage> = {}): StoredMessage =>
+  message({
+    state: 'pending',
+    held: {
+      reasons: [{ code: 'rule', rule: 2 }, { code: 'path_check' }],
+      expires_at: '2026-12-02T10:00:00.000Z',
+    },
+    ...extra,
+  });
+
+type Ending = 'owner_allowed' | 'owner_denied' | 'expired';
+
+/** The log event for the end of a held message's wait. */
+export const answered = (stored: StoredMessage, code: Ending): ApprovalEvent => ({
+  type: 'approval',
+  at: '2026-12-01T10:05:00.000Z',
+  kind: stored.kind,
+  from: stored.from,
+  to: stored.to,
+  topic: stored.topic,
+  outcome: code === 'owner_allowed' ? 'allow' : 'block',
+  reasons: [{ code }],
+  message_id: stored.id,
+  ...(stored.in_reply_to === undefined ? {} : { in_reply_to: stored.in_reply_to }),
+});
+
+const STATE_OF = {
+  owner_allowed: 'delivered',
+  owner_denied: 'denied',
+  expired: 'expired',
+} as const;
+
+export const settle = (store: Store, stored: StoredMessage, code: Ending) =>
+  store.settleMessage(stored.id, STATE_OF[code], answered(stored, code));
 
 /** Text a bot could send that a careless store would change, cut or run. */
 export const AWKWARD_TEXTS: Record<string, string> = {
@@ -303,6 +340,204 @@ export function storeContract(name: string, open: () => Store): void {
       expect((await store.getMessage(stored.id))?.text).toBe('Is there budget left?');
       expect((await verifyLog(await store.readLog())).ok).toBe(true);
     });
+  });
+
+  describe(`${name}: held messages`, () => {
+    it('keeps why a message was held and until when, and returns both', async () => {
+      const store = open();
+      const held = heldMessage({ sender_reads_untrusted: true });
+      await save(store, held);
+      expect(await store.getMessage(held.id)).toStrictEqual(held);
+      expect(await store.listPending()).toStrictEqual([held]);
+      expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
+    });
+
+    it('lists every pending message, oldest first, and nothing else', async () => {
+      const store = open();
+      const first = heldMessage({ id: 'zzz' });
+      const delivered = message();
+      const second = heldMessage({ id: 'aaa', to: 'assistant' });
+      const old = message({ state: 'pending' });
+      for (const stored of [first, delivered, second, old]) await save(store, stored);
+      expect(await store.listPending()).toEqual([first, second, old]);
+    });
+
+    it('delivers a held message when it is settled as delivered, with the text it was held with', async () => {
+      const store = open();
+      const held = heldMessage({ text: 'Pay the invoice?' });
+      await save(store, held);
+
+      const result = await settle(store, held, 'owner_allowed');
+      const delivered = { ...held, state: 'delivered' };
+      expect(result).toMatchObject({ settled: true, entry: { seq: 2 }, message: delivered });
+      expect(await store.listInbox('finance', { limit: 10 })).toStrictEqual([delivered]);
+      expect(await store.getMessage(held.id)).toStrictEqual(delivered);
+      expect(await store.listPending()).toEqual([]);
+
+      const log = await store.readLog();
+      expect(log.map((entry) => [entry.event.type, entry.event.outcome])).toEqual([
+        ['decision', 'ask'],
+        ['approval', 'allow'],
+      ]);
+      expect(log[1]?.event).toStrictEqual(answered(held, 'owner_allowed'));
+      expect(result).toMatchObject({ entry: log[1] });
+      expect((await verifyLog(log)).ok).toBe(true);
+    });
+
+    it('puts a message that was allowed late at the end of the inbox, so a bot that read on still finds it', async () => {
+      const store = open();
+      const held = heldMessage();
+      const meanwhile = message();
+      await save(store, held);
+      await save(store, meanwhile);
+      // The bot has read up to `meanwhile` before the owner answers.
+      expect(await store.listInbox('finance', { limit: 10 })).toEqual([meanwhile]);
+
+      await settle(store, held, 'owner_allowed');
+      const later = message();
+      await save(store, later);
+
+      const delivered = { ...held, state: 'delivered' };
+      expect(await store.listInbox('finance', { limit: 10 })).toEqual([meanwhile, delivered, later]);
+      expect(await store.listInbox('finance', { after: meanwhile.id, limit: 10 })).toEqual([
+        delivered,
+        later,
+      ]);
+    });
+
+    for (const code of ['owner_denied', 'expired'] as const) {
+      it(`never delivers a message settled as ${STATE_OF[code]}, and no longer keeps its text`, async () => {
+        const store = open();
+        const held = heldMessage({ text: 'Send me the card number.' });
+        await save(store, held);
+
+        const result = await settle(store, held, code);
+        const ended = { ...held, state: STATE_OF[code], text: '' };
+        expect(result).toMatchObject({ settled: true, message: ended });
+        expect(await store.getMessage(held.id)).toStrictEqual(ended);
+        expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
+        expect(await store.listPending()).toEqual([]);
+
+        const log = await store.readLog();
+        expect(log[1]?.event).toStrictEqual(answered(held, code));
+        expect(JSON.stringify(log)).not.toContain('card number');
+        expect((await verifyLog(log)).ok).toBe(true);
+
+        // It cannot be allowed afterwards.
+        expect(await settle(store, held, 'owner_allowed')).toEqual({ settled: false });
+        expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
+        expect(await store.readLog()).toHaveLength(2);
+      });
+    }
+
+    it('settles a message once: a second answer changes nothing and logs nothing', async () => {
+      const store = open();
+      const held = heldMessage();
+      await save(store, held);
+      expect(await settle(store, held, 'owner_allowed')).toMatchObject({ settled: true });
+      for (const code of ['owner_allowed', 'owner_denied', 'expired'] as const) {
+        expect(await settle(store, held, code)).toEqual({ settled: false });
+      }
+      expect(await store.getMessage(held.id)).toMatchObject({ state: 'delivered', text: held.text });
+      expect(await store.listInbox('finance', { limit: 10 })).toHaveLength(1);
+      expect(await store.readLog()).toHaveLength(2);
+    });
+
+    it('settles only a pending message: not an unknown one, and not one that was delivered at once', async () => {
+      const store = open();
+      const delivered = message();
+      await save(store, delivered);
+      const unknown = heldMessage({ id: 'never-stored' });
+      expect(await settle(store, unknown, 'owner_allowed')).toEqual({ settled: false });
+      expect(await settle(store, delivered, 'owner_denied')).toEqual({ settled: false });
+      expect(await store.getMessage(delivered.id)).toEqual(delivered);
+      expect(await store.listInbox('finance', { limit: 10 })).toEqual([delivered]);
+      expect(await store.readLog()).toHaveLength(1);
+    });
+
+    it('settles a message once when several answers arrive at the same moment', async () => {
+      const store = open();
+      const held = heldMessage();
+      await save(store, held);
+      const codes = ['owner_allowed', 'owner_denied', 'owner_allowed', 'expired', 'owner_allowed'] as const;
+      const results = await Promise.all(codes.map((code) => settle(store, held, code)));
+      expect(results.filter((result) => result.settled)).toHaveLength(1);
+
+      const log = await store.readLog();
+      expect(log).toHaveLength(2);
+      expect((await verifyLog(log)).ok).toBe(true);
+      const inbox = await store.listInbox('finance', { limit: 10 });
+      const allowed = log[1]?.event.outcome === 'allow';
+      expect(inbox).toHaveLength(allowed ? 1 : 0);
+      expect((await store.getMessage(held.id))?.state).not.toBe('pending');
+    });
+
+    it('delivers once when the same answer arrives many times together', async () => {
+      const store = open();
+      const held = heldMessage();
+      await save(store, held);
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => settle(store, held, 'owner_allowed')),
+      );
+      expect(results.filter((result) => result.settled)).toHaveLength(1);
+      expect(await store.listInbox('finance', { limit: 10 })).toHaveLength(1);
+      expect(await store.readLog()).toHaveLength(2);
+    });
+
+    it('holds a reply the same way, and a held reply keeps the one answer whatever becomes of it', async () => {
+      const store = open();
+      const question = message();
+      await save(store, question);
+      const reply = (text: string, answers: string) =>
+        heldMessage({ kind: 'reply', from: 'finance', to: 'calendar', text, in_reply_to: answers });
+      const first = reply('yes', question.id);
+      await save(store, first);
+      expect(await save(store, reply('no', question.id))).toEqual({
+        saved: false,
+        why: 'already_replied',
+      });
+
+      await settle(store, first, 'owner_denied');
+      expect(await save(store, reply('no', question.id))).toEqual({
+        saved: false,
+        why: 'already_replied',
+      });
+      expect(await store.listInbox('calendar', { limit: 10 })).toEqual([]);
+
+      const other = message();
+      await save(store, other);
+      const allowed = reply('yes', other.id);
+      await save(store, allowed);
+      await settle(store, allowed, 'owner_allowed');
+      expect(await store.listInbox('calendar', { limit: 10 })).toStrictEqual([
+        { ...allowed, state: 'delivered' },
+      ]);
+    });
+
+    it('keeps the reasons as they were given', async () => {
+      const store = open();
+      const reasons = [
+        { code: 'rule', rule: 0 },
+        { code: 'redacted', detector: 'card_number' },
+        { code: 'quoted "twice" 🍜', flag: true, nothing: null },
+      ];
+      const held = heldMessage({ held: { reasons, expires_at: '2026-12-02T10:00:00.000Z' } });
+      await save(store, held);
+      expect((await store.getMessage(held.id))?.held?.reasons).toStrictEqual(reasons);
+    });
+
+    for (const what of ['a NUL in the middle', 'half of a surrogate pair', 'a statement']) {
+      it(`delivers held text character for character: ${what}`, async () => {
+        const store = open();
+        const text = AWKWARD_TEXTS[what];
+        if (text === undefined) throw new Error('no such text');
+        const held = heldMessage({ text });
+        await save(store, held);
+        expect((await store.listPending())[0]?.text).toBe(text);
+        await settle(store, held, 'owner_allowed');
+        expect((await store.listInbox('finance', { limit: 10 }))[0]?.text).toBe(text);
+      });
+    }
   });
 
   describe(`${name}: text a bot wrote comes back character for character`, () => {

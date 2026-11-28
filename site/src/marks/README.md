@@ -19,4 +19,6 @@ If an owner asks for a mark to be removed, delete the file, its rule in `marks.c
 
 Simple Icons is the open icon set at `github.com/simple-icons/simple-icons`. Its files are released under CC0 1.0; the marks themselves stay the trademarks of their owners. The OpenClaw repository is `github.com/openclaw/openclaw`, under the MIT licence.
 
+Grok (xAI) is shown by its name alone, in the row of products that cannot connect yet. Simple Icons has no mark for it. Add one only from xAI's own brand page, with its row in the table above.
+
 Before adding a mark, read the owner's brand page. A product is shown as connecting today only if its own documentation shows it can add an MCP server by address and send a key in a request header: see the site section of `CONTRIBUTING.md`.

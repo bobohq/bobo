@@ -138,8 +138,8 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>With LangChain, in Python:</p>
     <pre tabindex="0"><code data-connect="langchain">MCPAdapter(Client("http://127.0.0.1:8787/mcp", auth=os.environ["BOBO_KEY"]))</code></pre>
 
-    <h3 id="connect-later">Not yet: the Claude apps and ChatGPT</h3>
-    <p>These reach a hub over the internet and sign in with OAuth. bobo has no hosted hub and no OAuth sign-in yet, so they cannot connect today. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
+    <h3 id="connect-later">Not yet: the Claude apps, ChatGPT and Grok</h3>
+    <p>These run on their makers' servers and reach a hub over the internet. A hub on your own computer is out of their reach, and bobo has no hosted hub yet, so they cannot connect today. The Claude apps and ChatGPT also sign in with OAuth, which bobo does not have yet. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
 
     <h2 id="tools">What a connected bot can do</h2>
     <p>The hub gives each bot five tools.</p>

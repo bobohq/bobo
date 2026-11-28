@@ -85,6 +85,8 @@
 .works-soon .works{margin-top:16px}
 .works-soon .works li > *{border-style:dashed;background:transparent;color:var(--muted)}
 .works-soon p{max-width:56ch;margin-top:14px;color:var(--muted)}
+/* A product shown by name alone, until its mark is taken from its owner's brand page. */
+.works li > .no-mark{align-content:center}
 .sec > p.marks-note{max-width:none;margin-top:28px;font-size:14.5px}
 
 /* Example use cases. Each card is an example written by bobo, and says so. */

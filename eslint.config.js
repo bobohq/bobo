@@ -6,7 +6,7 @@ import { impureGlobals } from './eslint-rules/policy-globals.js';
 import policyPurity from './eslint-rules/policy-purity.js';
 
 export default defineConfig(
-  globalIgnores(['node_modules/', 'dist/', 'site/dist/', 'coverage/', '.claude/']),
+  globalIgnores(['node_modules/', 'dist/', 'site/dist/', 'coverage/', '.claude/', '.wrangler/']),
   js.configs.recommended,
   {
     files: ['**/*.ts'],

@@ -1,0 +1,5 @@
+{
+  "extends": "../../worker/tsconfig.json",
+  "include": ["."],
+  "exclude": []
+}

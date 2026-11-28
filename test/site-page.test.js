@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
 import { PRODUCT_NAME } from '../src/hub/brand';
 
 const site = path.resolve(import.meta.dirname, '..', 'site');
@@ -65,10 +66,14 @@ describe('site page: honest claims', () => {
     expect(html).toContain('the times are targets to be measured before launch');
   });
 
-  it('has no link that leaves the page', () => {
+  // The docs pages themselves are checked in test/site-docs.test.js.
+  it('has no link that leaves the site: only its own anchors and the docs pages', () => {
     const links = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((match) => match[1]);
     expect(links.length).toBeGreaterThan(0);
-    for (const href of links) expect(href).toMatch(/^#/);
+    const docs = DOCS_PAGES.map((page) => docsPath(page.slug));
+    for (const href of links) {
+      if (!docs.includes(href)) expect(href).toMatch(/^#/);
+    }
   });
 });
 

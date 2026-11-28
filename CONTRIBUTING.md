@@ -40,21 +40,42 @@ With the example rule file, `calendar` may send to `finance` on the topic `budge
 
 ## The site
 
-The landing page lives in `site/`. It is a static page built with Vite and TypeScript, with no UI framework. Its playground runs the real policy engine from `src/policy` in the browser.
+The landing page and the docs pages live in `site/`. They are static pages built with Vite and TypeScript, with no UI framework. The landing page's playground runs the real policy engine from `src/policy` in the browser.
 
 ```sh
 npm run site:dev      # serve it locally with reload, at http://localhost:5173
-npm run site:build    # write the static page to site/dist
-npm run site:preview  # serve site/dist, under the same content security policy as the built page
+npm run site:build    # write the static pages to site/dist
+npm run site:preview  # serve site/dist, under the same content security policy as the built pages
 ```
 
 `npm run check` covers the site too: lint, typecheck with DOM types (`site/tsconfig.json`), and the tests in `test/site-*.test.*`.
 
 - `site/src/styles/tokens.css` is the design system: colours, type, line styles, signals and stamps. Build from it. Do not add a colour, a typeface or a component anywhere else.
 - `site/src/playground/model.ts` holds the playground's rule file and messages, and calls `evaluate()`. It does not touch the page, so the tests run the same code the page runs. Every outcome shown on the page must come from a decision of the engine.
-- The built page has no inline script or style and loads nothing from another origin. The font is self-hosted. `test/site-page.test.js` checks the page as written; check the built page with `npm run site:preview` and an open browser console.
+- A built page has no inline script or style and loads nothing from another origin. The font is self-hosted. `test/site-page.test.js` checks the landing page as written, and `test/site-docs.test.js` builds the site and checks every docs page as built. Check the built pages yourself with `npm run site:preview` and an open browser console.
 - Text that stands for a bot's message is written with `textContent`, never as markup.
 - Nothing here deploys the site.
+
+### Docs pages
+
+The docs pages are written for an owner who runs a few bots, not for a contributor. Each is one HTML file, `site/docs/<name>/index.html`, served at `/docs/<name>/`.
+
+- `site/src/docs/pages.ts` lists the pages, in the order they are shown. The build takes its entries from that list.
+- The top bar, the list of pages and the footer are written once, in `site/src/docs/chrome.ts`. The build puts them in where a page has the markers `<!-- docs:header -->`, `<!-- docs:nav -->` and `<!-- docs:footer -->`.
+- `site/src/styles/docs.css` lays the pages out. It takes every colour and typeface from `tokens.css`, like the rest of the site.
+
+To add a page:
+
+1. Copy an existing page to `site/docs/<name>/index.html`. Keep the three markers and the one script tag. Give it a title that ends in `| bobo docs`, a description, and one `h1`.
+2. Add it to `site/src/docs/pages.ts`, with a title that is the same as its `h1`.
+3. Run `npm test`. `test/site-docs.test.js` checks every page in the list: it builds, it carries the content security policy, it has a title and one `h1`, and every link in it leads to a page, an anchor or a file that exists.
+
+What a docs page says must be true of the code on the same branch:
+
+- A page says plainly what is not built. It does not describe a planned feature as if it existed.
+- A complete rule file on a page goes in `<code data-rule-file>`. The test loads each one with `parseRuleFile()` and checks the decisions the page claims for it. `docs/policy/rule-file.md` is the reference; a page must not contradict it.
+- When a page gives an example of a decision, such as a reply that fits an answer shape or a message after redaction, add it to `test/site-docs.test.js` so the real policy is asked.
+- Links stay on the site. Name a file in the repository in words, not with a link.
 
 ## Repository standards
 

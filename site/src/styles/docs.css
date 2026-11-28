@@ -1,0 +1,88 @@
+/* The docs pages: the list of pages beside the text, and the text itself. */
+
+.docs{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px 64px;align-items:start;padding-top:36px}
+
+/* The list of docs pages. Beside the text on a wide screen, above it on a narrow one. */
+.docs-nav{position:sticky;top:24px}
+.docs-nav p{font:600 15px/1.2 var(--font-body);color:var(--muted)}
+.docs-nav ul{display:grid;margin-top:12px;border-left:1px solid var(--rule)}
+.docs-nav a{display:block;margin-left:-2px;padding:8px 0 6px 14px;border-left:3px solid transparent;color:var(--muted);text-decoration:none;line-height:1.3}
+.docs-nav a:hover{color:var(--ink)}
+.docs-nav a[aria-current="page"]{border-left-color:var(--ink);color:var(--ink);font-weight:600}
+
+/* The text */
+.doc{min-width:0;max-width:720px}
+.doc > * + *{margin-top:14px}
+.doc h1{font-size:clamp(2.1rem,4.4vw,3rem)}
+.doc .lede{max-width:none;margin-top:18px}
+.doc h2{font-size:clamp(1.45rem,2.4vw,1.75rem);margin-top:56px}
+.doc h3{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em;margin-top:34px}
+.doc h2 + *,.doc h3 + *{margin-top:12px}
+.doc a{font-weight:600;text-underline-offset:4px}
+.doc ul:not([class]),.doc ol:not([class]){padding-left:1.25em}
+.doc ul:not([class]){list-style:disc}
+.doc ol:not([class]){list-style:decimal}
+.doc ul:not([class]) li + li,.doc ol:not([class]) li + li{margin-top:6px}
+
+/* Code: a name or a value in a sentence, and a block to copy. */
+.doc code{font:.88em/1.4 var(--font-code);padding:2px 5px 1px;border-radius:5px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.doc pre{padding:14px 16px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);font:14px/1.55 var(--font-code);overflow-x:auto}
+.doc pre code{font:inherit;padding:0;background:none;box-shadow:none;overflow-wrap:normal}
+
+/* Tables */
+.doc table{width:100%;border-collapse:collapse;font-size:16px;line-height:1.4}
+.doc th,.doc td{padding:10px 18px 8px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+.doc th{font-weight:600;font-size:14.5px;color:var(--muted)}
+.doc th:last-child,.doc td:last-child{padding-right:0}
+.doc td:first-child{white-space:nowrap}
+
+/* A plain statement of what is missing. Marked by its heading and its bar, not by colour alone. */
+.callout{padding:14px 18px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);border-left:5px solid var(--ask-ink)}
+.callout strong{display:block}
+.callout p{margin-top:4px;color:var(--muted)}
+.doc .callout{margin-top:22px}
+
+/* The six steps of the pipeline */
+.steps{counter-reset:step;margin-top:18px;border-top:1px solid var(--rule)}
+.steps li{counter-increment:step;display:grid;grid-template-columns:44px minmax(0,1fr);padding:14px 0 12px;border-bottom:1px solid var(--rule)}
+.steps li::before{content:counter(step);font:800 24px/1.15 var(--font-display);font-variant-numeric:tabular-nums}
+.steps strong{display:block}
+.steps p{margin-top:2px;color:var(--muted)}
+
+/* Allow, ask, block: the same lines as the map on the front page. */
+.doc .outcomes{margin-top:18px;padding:6px 18px}
+.outcomes li{display:grid;grid-template-columns:38px minmax(0,1fr);gap:16px;padding:14px 0 12px}
+.outcomes li + li{border-top:1px solid rgba(255,255,255,.14)}
+.outcomes svg{width:38px;height:14px;margin-top:6px;overflow:visible}
+.outcomes strong{font-weight:600}
+.outcomes p{margin-top:2px;font-size:16px;color:var(--panel-muted)}
+.outcomes code{background:rgba(0,0,0,.24);box-shadow:none;color:var(--panel-ink)}
+
+/* Limits: one under the other here, three across on the front page. */
+.doc .limits{grid-template-columns:minmax(0,1fr);margin-top:18px}
+.doc .limits li{padding:16px 0 14px;font-size:18px;font-weight:600}
+.doc .limits li + li{border-top:1px solid var(--rule)}
+.doc .limits li span{margin-top:4px;font-weight:400}
+
+/* The way on to the next page */
+.doc .next{margin-top:56px;padding-top:18px;border-top:1px solid var(--rule)}
+
+/* Footer: the note only. */
+.docs-foot{padding-top:56px}
+
+@media (max-width:880px){
+  .docs{grid-template-columns:minmax(0,1fr);padding-top:20px}
+  .docs-nav{position:static}
+  .docs-nav p{display:none}
+  .docs-nav ul{display:flex;flex-wrap:wrap;gap:8px;margin-top:0;border-left:0}
+  .docs-nav a{margin-left:0;padding:8px 14px 6px;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--rule);font-size:15px}
+  .docs-nav a[aria-current="page"]{background:var(--ink);color:var(--paper);box-shadow:none}
+}
+@media (max-width:640px){
+  .doc h2{margin-top:44px}
+  .doc pre{font-size:13px;padding:12px}
+  .doc table{font-size:15px}
+  .doc th,.doc td{padding-right:12px}
+  .steps li{grid-template-columns:34px minmax(0,1fr)}
+  .outcomes li{gap:12px}
+}

@@ -21,7 +21,7 @@ The other modules are written against web-standard APIs (`Request`, `Response`, 
 
 ## The site
 
-`site/` holds the landing page. It is not a module of the hub and nothing in `src` imports it. It imports `src/policy` and runs it in the browser, which works because `policy` is pure. The page is static: there is no server behind it and it sends nothing anywhere.
+`site/` holds the landing page and the docs pages for owners. It is not a module of the hub and nothing in `src` imports it. The landing page imports `src/policy` and runs it in the browser, which works because `policy` is pure. The pages are static: there is no server behind them and they send nothing anywhere.
 
 ## The pipeline
 

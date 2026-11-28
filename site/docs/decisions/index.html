@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a message is decided | bobo docs</title>
+<meta name="description" content="The six steps every message passes, what allow, ask and block mean, and how answer shapes, detectors and redaction work.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script type="module" src="/src/docs/main.ts"></script>
+</head>
+<body>
+
+<!-- docs:header -->
+
+<div class="docs wrap">
+  <!-- docs:nav -->
+
+  <main class="doc">
+    <h1>How a message is decided</h1>
+    <p class="lede">Every message and every reply goes through the same six steps, in the same order. Nothing reaches a bot's inbox any other way.</p>
+
+    <h2 id="steps">The six steps</h2>
+    <ol class="steps">
+      <li><div><strong>Identify</strong><p>The hub works out which bot is calling from its key, and from nothing else. A name written inside a message changes nothing.</p></div></li>
+      <li><div><strong>Find the rule</strong><p>It looks for the rules that cover this sender, this receiver and this topic. If there is none, the message is blocked, or held if you set <code>defaults.unlisted_pair</code> to <code>ask</code>.</p></div></li>
+      <li><div><strong>Path check</strong><p>It looks at the three risk facts of both bots. If together they have all three, the message is never delivered without you.</p></div></li>
+      <li><div><strong>Content check</strong><p>A reply must fit the answer shape of its rule. The detectors then read the text. What they find is redacted, or blocks the message if the sender must never let that kind of data out.</p></div></li>
+      <li><div><strong>Deliver in an envelope</strong><p>An allowed message goes to the receiver's inbox inside an envelope that the hub writes: who sent it, on what topic, and whether the sender reads untrusted content. The sender's text is carried as data, apart from the hub's own words.</p></div></li>
+      <li><div><strong>Log</strong><p>The decision is added to the log, whatever it was. A log entry holds the reasons and never the message text.</p></div></li>
+    </ol>
+    <p>An error at any step blocks the message.</p>
+
+    <h2 id="outcomes">Allow, ask, block</h2>
+    <p>Each message ends in one of three ways. The sending bot gets a receipt that says which.</p>
+    <ul class="panel outcomes">
+      <li>
+        <svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="allow" x1="2" y1="7" x2="36" y2="7"/></svg>
+        <div><strong>Allow</strong><p>The message is delivered: the receiver finds it in its inbox. The receipt says <code>delivered</code>.</p></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="ask" x1="2" y1="7" x2="36" y2="7"/></svg>
+        <div><strong>Ask</strong><p>The message is held for you and shows in no inbox. The receipt says <code>held</code>.</p></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="block" x1="2" y1="7" x2="36" y2="7"/><line class="bar" data-state="block" x1="19" y1="1" x2="19" y2="13"/></svg>
+        <div><strong>Block</strong><p>The message is dropped, and its text is stored nowhere. The receipt says <code>blocked</code>.</p></div>
+      </li>
+    </ul>
+
+    <div class="callout">
+      <strong>Approving a held message is not built yet.</strong>
+      <p>There is no screen, link or command to approve or refuse a held message. Today a held message stays held and is never delivered.</p>
+    </div>
+
+    <p>When several rules cover one message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>
+    <p>The sender learns the status and a short reason code, such as <code>no_rule</code>. Which rule matched and which detector fired go to the log, which is for you. There is no screen to read the log yet.</p>
+
+    <h3 id="path-check">The path check</h3>
+    <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>
+    <p>On such a route an <code>allow</code> becomes <code>ask</code>, and a <code>block</code> stays <code>block</code>. Replies on the route are held too.</p>
+
+    <h3 id="always-blocked">What is always blocked</h3>
+    <ul>
+      <li>a sender or a receiver that is not listed in <code>bots</code></li>
+      <li>a topic that is not written like a topic</li>
+      <li>a message that no rule covers, unless <code>defaults.unlisted_pair</code> is <code>ask</code></li>
+      <li>a reply that does not fit its answer shape</li>
+      <li>data on the sending bot's <code>never_leaves</code> list</li>
+      <li>a message text over 16 KiB</li>
+      <li>a rule file that is invalid in any way</li>
+      <li>any error while deciding</li>
+    </ul>
+
+    <h2 id="answers">Answer shapes</h2>
+    <p>A reply answers a message, so it uses the rule and the topic of that message. If the rule has an <code>answer</code>, the reply must have that shape, or it is blocked.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Shape</th><th scope="col">A reply fits when it is</th><th scope="col">Does not fit</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>yes-no</code></td><td><code>yes</code> or <code>no</code></td><td><code>Yes, the balance is 4,210</code></td></tr>
+        <tr><td><code>number</code></td><td>one number, with no separators and no unit: <code>4210</code>, <code>-3.5</code></td><td><code>4,210</code>, <code>4210 NIS</code></td></tr>
+        <tr><td><code>time-window</code></td><td>a start and an end time, with an optional date in front: <code>14:00-15:30</code>, <code>2026-12-03 14:00-15:30</code></td><td><code>after lunch</code></td></tr>
+      </tbody>
+    </table>
+    <p>Space around the reply and letter case are ignored, and the reply is delivered in its plain form: <code>Yes</code> arrives as <code>yes</code>.</p>
+    <p>A message can be answered once, and a reply cannot itself be answered. Otherwise a yes-or-no line could carry any amount of data, one reply at a time.</p>
+    <p>A reply under a rule with no answer shape is free text. The detectors still run on it.</p>
+
+    <h2 id="detectors">Detectors and redaction</h2>
+    <p>The detectors run on every message and reply, with or without an answer shape.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Detector</th><th scope="col">Finds</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>card_number</code></td><td>a payment card number: 13 to 19 digits with a valid checksum, written together or in groups</td></tr>
+        <tr><td><code>bank_account</code></td><td>an IBAN with a valid check number, written together or in groups</td></tr>
+        <tr><td><code>api_key</code></td><td>keys with a well-known prefix, such as AWS, GitHub, GitLab, Stripe, Slack, Google and npm keys, and also Telegram bot tokens, JSON Web Tokens and private key blocks</td></tr>
+        <tr><td><code>one_time_code</code></td><td>4 to 8 digits near a word like code, OTP, PIN or verification, in English or Hebrew</td></tr>
+        <tr><td><code>id_number</code></td><td>an Israeli ID number, or a US Social Security number written <code>123-45-6789</code></td></tr>
+      </tbody>
+    </table>
+    <p>A hit is redacted: the detector's name in brackets replaces what matched, and the rest of the message goes on. <code>Book it on card 4111 1111 1111 1111.</code> is delivered as <code>Book it on card [card_number].</code></p>
+    <p>A held message is redacted the same way. The text as it was sent is not kept.</p>
+    <p>If the kind is on the sending bot's <a href="/docs/rule-file/#never-leaves"><code>never_leaves</code></a> list, the whole message is blocked instead.</p>
+    <p>Detectors miss things in free text. Rules that list little, and answer shapes, carry the weight. Detectors are the last check, not the first: see <a href="/docs/limits/">Limits</a>.</p>
+
+    <p class="next"><a href="/docs/limits/">Next: limits</a></p>
+  </main>
+</div>
+
+<!-- docs:footer -->
+
+</body>
+</html>

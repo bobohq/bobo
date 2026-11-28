@@ -23,6 +23,10 @@ None. There is no release yet.
 - A bot reads only its own inbox, and can answer only a message that was delivered to it, once.
 - Text from a bot is delivered as one JSON string inside an envelope written by the hub. It is never placed in the hub's own wording.
 - A message text is limited to 16 KiB and a request body to 128 KiB.
+- The owner's setup routes exist only while a setup token of at least 32 characters is set. Without one, each of them is the same 404 as an unknown path. With one, they need the token in the `Authorization` header, compared as a hash in constant time, and refuse a request from a web page (`test/hub-setup.test.ts`, `test/worker-hub.test.ts`).
+- A bot's key is returned once, when the owner asks for it, and only its hash is stored. The setup token is not a bot's key and a bot's key is not the setup token.
+- A rule file with a problem never replaces the one in use, and a hub without a readable rule file allows nothing.
+- On Cloudflare Workers, a message and its log entry are written in one transaction in a Durable Object's SQLite storage. The store's promises are tested against that storage in the local Workers runtime (`test/worker-store.test.ts`).
 - The log is a hash chain, and `verifyLog()` detects a changed, removed, added or reordered entry (`test/store-log.test.ts`). It detects a cut tail only when given the expected last hash.
 
 Not built yet: OAuth, rate limits, approvals, doorbells, the dashboard and the attack suite.

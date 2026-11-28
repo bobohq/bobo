@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules. The store has an in-memory adapter and a SQLite adapter, but no entry point uses the SQLite one yet, so a running hub still keeps everything in memory. Approvals, doorbells, the Workers entry and the dashboard are not built. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. Approvals, doorbells and the dashboard are not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -76,7 +76,7 @@ A delivered message is shown to its receiver in an envelope (`src/hub/envelope.t
 
 ## The hub
 
-`createHub()` in `src/hub/app.ts` returns a [Hono](https://hono.dev) app with two routes: `GET /`, a health line, and `/mcp`, the MCP endpoint. Everything else is a 404. The hub is given a store and a function that returns the rule file; it reads no configuration of its own.
+`createHub()` in `src/hub/app.ts` returns a [Hono](https://hono.dev) app with two routes: `GET /`, a health line, and `/mcp`, the MCP endpoint. Everything else is a 404. The owner's [setup routes](#setup-routes) are a second app, mounted beside it by the Workers entry. The hub is given a store and a function that returns the rule file; it reads no configuration of its own.
 
 ### Sign-in
 
@@ -114,7 +114,38 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 
 ### Running on Node
 
-`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. The Cloudflare Workers entry is not written yet.
+`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory.
+
+### Running on Cloudflare Workers
+
+`worker/index.ts` is the Workers entry, configured by `wrangler.jsonc`. `worker/` is the only folder that may use Workers-only APIs, and it has its own `tsconfig.json` so that Workers types stay out of `src/`.
+
+```
+request -> Worker (forwards, nothing else) -> one Durable Object: createHub(), the store, the rule file
+```
+
+- **The Worker forwards every request to one Durable Object**, always the same one, named `hub`. It does nothing else.
+- **The hub runs inside that object.** `createHub()` is given `durableObjectStore(ctx.storage)` as its store, so bots, messages and the log are in the object's SQLite storage and survive restarts and deploys.
+- **Why one object:** a Durable Object exists once and handles its requests in one place, so every bot sees the same state and a message is written with its log entry in one transaction, without a network hop between the hub and its data. One owner's bots do not need more than one.
+- **The rule file is kept in the same object**, as the YAML text the owner sent, and read by `parseRuleFile()`. It is not a Worker variable: a variable is limited to 5 KB, and a Worker cannot write its own variables, which the rule map will need to do. A changed rule file is in use from the next request.
+- **Until there is a rule file, nothing is allowed.** `loadRules` throws, and the hub blocks. The same holds if the stored text can no longer be read.
+
+### Setup routes
+
+A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through `createSetup()` in `src/hub/setup.ts`. The Workers entry mounts it under `/setup`. The Node entry does not use it: it reads its rule file from disk.
+
+| Route | What it does |
+| --- | --- |
+| `GET /setup/rules` | Returns the rule file in use, as the owner wrote it. |
+| `PUT /setup/rules` | Reads the body with `parseRuleFile()` and, if it has no problem, puts it in use. A file with a problem is refused with the problem and its line, and the file in use stays. |
+| `POST /setup/bots/:id/key` | Makes a new key for a bot the rule file lists and returns it once. The bot's facts come from the rule file. A second call replaces the key. |
+| `GET /setup/log` | Returns the log and the result of `verifyLog()`. |
+
+- **The routes exist only while the hub has a setup token**, the `SETUP_TOKEN` secret, of at least 32 characters. Without one, every path under `/setup` is the same 404 as any unknown path. Removing the secret switches setup off.
+- **A request must carry the token** as `Authorization: Bearer <token>`. It is compared as a hash, in constant time. A request with an `Origin` header is refused.
+- **The token is not a bot's credential.** It opens nothing on `/mcp`, and a bot's key opens nothing under `/setup`.
+- **When the rule file changes, the facts of every bot that has a key are updated from it**, so the store and the policy describe each bot the same way.
+- Not done yet: setup actions are not written to the log, and a bot that is removed from the rule file keeps its key. It can still sign in and read its old inbox, but no rule lets it send or receive.
 
 ## The store
 
@@ -141,7 +172,7 @@ These promises are written once, as tests, in `test/helpers/store-contract.ts`, 
 
 `MemoryStore` (`src/store/memory.ts`) keeps everything in memory, for tests and local runs, and loses it when the process stops.
 
-`SqlStore` (`src/store/sql.ts`) keeps everything in SQLite. It is written against a two-call interface, `SqlDatabase`: run one statement with bound parameters, and run a function in one transaction. `durableObjectStore(ctx.storage)` in `src/store/durable-object.ts` puts it behind a Durable Object's SQLite storage. Node's SQLite will sit behind the same interface; that adapter is not written yet.
+`SqlStore` (`src/store/sql.ts`) keeps everything in SQLite. It is written against a two-call interface, `SqlDatabase`: run one statement with bound parameters, and run a function in one transaction. `durableObjectStore(ctx.storage)` in `src/store/durable-object.ts` puts it behind a Durable Object's SQLite storage, which is how the Workers entry uses it. Node's SQLite will sit behind the same interface; that adapter is not written yet.
 
 How `SqlStore` keeps the promises:
 

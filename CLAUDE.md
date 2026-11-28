@@ -13,6 +13,7 @@ npm run typecheck   # tsc --noEmit, strict
 npm test            # vitest, one run
 npm run check       # all three; must pass before every commit
 npm run dev         # the hub on Node at http://127.0.0.1:8787/mcp, in memory
+npm run dev:worker  # the hub on the local Workers runtime, same address, data kept in .wrangler/
 npm run site:dev    # the landing page, served locally
 npm run site:build  # the landing page, built to site/dist
 ```
@@ -25,6 +26,7 @@ src/hub         HTTP, MCP, sign-in, approvals, doorbells
 src/store       one storage interface, two adapters
 src/dashboard   server-rendered owner screens
 node/           the Node entry; the only place Node built-ins are allowed
+worker/         the Cloudflare Workers entry; the only place Workers-only APIs are allowed
 site/           the landing page: static, Vite and TypeScript, no UI framework
 test/           all tests (vitest)
 eslint-rules/   the local lint rule that keeps src/policy pure

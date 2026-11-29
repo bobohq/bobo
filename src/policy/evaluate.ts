@@ -1,6 +1,6 @@
 import { fitAnswer } from './answer';
 import { detect, redact } from './detectors';
-import type { Decision, DetectorName, Evaluation, Outcome, Reason, RiskFacts } from './schema';
+import type { BotId, Decision, DetectorName, Evaluation, Outcome, Reason, RiskFacts } from './schema';
 import { compile, InvalidRules, isId, type CompiledRule, type CompiledRules } from './validate';
 
 const block = (reasons: Reason[]): Decision => ({ outcome: 'block', reasons });
@@ -33,6 +33,82 @@ const joinsAllThree = (a: RiskFacts, b: RiskFacts): boolean =>
   (a.reads_untrusted || b.reads_untrusted) &&
   (a.holds_sensitive || b.holds_sensitive) &&
   (a.acts_outside || b.acts_outside);
+
+/**
+ * Whether a rule lets messages from `from` to `to` arrive with nobody asked,
+ * on at least one topic, once what strangers wrote is in them: the strictest
+ * rule on that topic says allow, and the path check either has nothing to
+ * hold (the two bots do not also hold sensitive data and act outside) or
+ * `without_approval` waives it.
+ */
+const opensWithoutOwner = (rules: CompiledRules, rule: CompiledRule, from: BotId, to: BotId): boolean => {
+  const a = rules.bots.get(from);
+  const b = rules.bots.get(to);
+  if (a === undefined || b === undefined) return false;
+  const held = (a.holds_sensitive || b.holds_sensitive) && (a.acts_outside || b.acts_outside);
+  if (rule.topics === undefined) {
+    // A topic no other rule names: only rules for every topic cover it.
+    const everyTopic = rules.rules.filter(
+      (other) => other.topics === undefined && other.from.includes(from) && other.to.includes(to),
+    );
+    return strictest(everyTopic) === 'allow' && !held;
+  }
+  return rule.topics.some((topic) => {
+    const matched = covering(rules.rules, from, to, topic);
+    return strictest(matched) === 'allow' && (!held || waiving(matched) !== undefined);
+  });
+};
+
+/**
+ * The bots that may have read what strangers wrote: those the rule file says
+ * read untrusted content, and every bot such words can reach through other
+ * bots without the owner. A message carries its sender's words to the
+ * receiver. A reply carries the receiver's words back, unless an answer shape
+ * narrows it to a yes or no, a number or a time. A route the owner approves
+ * carries nothing on its own: the owner saw the text.
+ */
+const exposedBots = (rules: CompiledRules): Map<BotId, BotId | undefined> => {
+  // Each exposed bot, with the bot that first passed strangers' words to it.
+  // `undefined`: the rule file says it reads untrusted content itself.
+  const exposed = new Map<BotId, BotId | undefined>();
+  for (const [bot, facts] of rules.bots) if (facts.reads_untrusted) exposed.set(bot, undefined);
+  const carries: (readonly [BotId, BotId])[] = [];
+  for (const rule of rules.rules) {
+    if (rule.decision !== 'allow') continue;
+    for (const from of rule.from) {
+      for (const to of rule.to) {
+        if (!opensWithoutOwner(rules, rule, from, to)) continue;
+        carries.push([from, to]);
+        if (rule.answer === undefined) carries.push([to, from]);
+      }
+    }
+  }
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [source, target] of carries) {
+      if (exposed.has(source) && !exposed.has(target)) {
+        exposed.set(target, source);
+        grew = true;
+      }
+    }
+  }
+  return exposed;
+};
+
+/**
+ * The bots that count as reading untrusted content in the path check, each
+ * with the bot that passes strangers' words on to it (`undefined` when the
+ * rule file says so of the bot itself). An invalid rule file has none: it
+ * blocks everything anyway.
+ */
+export const exposedOf = (rules: unknown): ReadonlyMap<BotId, BotId | undefined> => {
+  try {
+    return exposedBots(compile(rules));
+  } catch {
+    return new Map();
+  }
+};
 
 /** The input comes from the hub, but a wrong shape must still end blocked, not thrown. */
 const isEvaluation = (input: unknown): input is Evaluation => {
@@ -102,11 +178,18 @@ const decide = (rules: CompiledRules, input: Evaluation): Decision => {
   if (outcome === 'block') return block(reasons);
 
   // 3. Path check: a route that joins all three risk facts is not delivered
-  // without the owner. The one way past is `without_approval`, on every rule
+  // without the owner. A bot that strangers' words can reach through other
+  // bots counts as reading untrusted content, whatever the file says of it. The one way past is `without_approval`, on every rule
   // that covers the message. A question then passes while the lowest
   // `per_day` is not used up. A reply always passes: it can only be the one
   // yes or no to a question that was counted, or that the owner approved.
-  if (joinsAllThree(sender, receiver)) {
+  const exposed = exposedBots(rules);
+  if (
+    joinsAllThree(
+      { ...sender, reads_untrusted: exposed.has(from) },
+      { ...receiver, reads_untrusted: exposed.has(to) },
+    )
+  ) {
     const waiver = outcome === 'allow' ? waiving(matched) : undefined;
     const passed = input.passed_without_approval;
     if (waiver === undefined) {

@@ -52,7 +52,7 @@ defaults:
     <p>What this file decides:</p>
     <ul>
       <li><code>whatsapp</code> may send to <code>calendar</code> on the topic <code>scheduling</code>. Those messages are delivered.</li>
-      <li><code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer only yes or no.</li>
+      <li><code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer only yes or no. Because <code>whatsapp</code> writes to <code>calendar</code> freely, what strangers write can reach <code>calendar</code>, so these questions and their answers are held for you. See <a href="/docs/decisions/#path-check">the path check</a>.</li>
       <li>Anything <code>whatsapp</code> sends to <code>finance</code> is held for you, on every topic.</li>
       <li>A message from <code>finance</code> to <code>whatsapp</code> is blocked.</li>
       <li>No rule covers <code>calendar</code> to <code>whatsapp</code>, so <code>defaults.unlisted_pair</code> applies: blocked.</li>
@@ -74,6 +74,7 @@ defaults:
     </table>
     <p>bobo does not check these answers. They are what you say about the bot.</p>
     <p>The facts feed the <a href="/docs/decisions/#path-check">path check</a>: when a sender and a receiver together have all three, an <code>allow</code> rule is treated as <code>ask</code>. In the example, changing the third rule to <code>allow</code> would change nothing. <code>whatsapp</code> reads untrusted content and acts outside, and <code>finance</code> holds sensitive data, so those messages would still be held.</p>
+    <p>A bot that strangers' words can reach through other bots, without you seeing them, counts as reading untrusted content too. In the example that is <code>calendar</code>.</p>
     <p>There is one way past the path check, and you have to write it on the rule yourself: <a href="#without-approval"><code>without_approval</code></a>.</p>
 
     <h2 id="rules">Rules</h2>

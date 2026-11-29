@@ -183,6 +183,21 @@ Such a route is never delivered without you: an `allow` becomes `ask`. A `block`
 
 In the example, `whatsapp` reads untrusted content and acts outside, and `assistant` holds sensitive data. The rule from `whatsapp` to `assistant` says `allow`, but every message on it is held for you. Replies on such a route are held too.
 
+### Through another bot
+
+A bot counts as reading untrusted content when you say so in `bots`, and also when strangers' words can reach it through other bots without you seeing them:
+
+- a message carries its sender's words to the receiver;
+- a reply carries the answering bot's words back to the bot that asked, unless the rule narrows it with an `answer` shape. A yes or no, a number or a time carries no instructions.
+
+A route you approve message by message carries nothing on its own, because you saw the text: a rule that says `ask`, and a route the path check already holds. A route that `without_approval` lets through does carry the question.
+
+In the example, `whatsapp` writes to `calendar` freely on `scheduling`, and `calendar` writes to `whatsapp` and gets free-text answers back. So `calendar` counts as reading untrusted content. Its questions to `finance` join all three risk facts and are held for you, and so are `finance`'s answers, even though each rule on its own says `allow`. Without this, a stranger could tell `whatsapp` to tell `calendar` what to ask `finance`, and the answers would flow back with nobody seeing them.
+
+To let `calendar` ask `finance` freely, keep what strangers write away from it: make the routes between `whatsapp` and `calendar` `ask`, or narrow `calendar`'s questions to `whatsapp` with an `answer` shape and stop `whatsapp` from writing to it.
+
+The envelope's `sender_reads_untrusted` follows the same reading: it is `true` for a bot that strangers' words reach through other bots.
+
 There is one way past the path check, and you have to write it on the rule yourself.
 
 ### Without approval

@@ -76,6 +76,7 @@
     <h3 id="path-check">The path check</h3>
     <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>
     <p>On such a route an <code>allow</code> becomes <code>ask</code>, and a <code>block</code> stays <code>block</code>. Replies on the route are held too.</p>
+    <p data-claim="through-another-bot">A bot counts as reading untrusted content when you say so, and also when strangers' words can reach it through other bots without you seeing them. A message carries its sender's words. A reply carries the answering bot's words back, unless the rule narrows it to yes or no, a number or a time. A route you approve message by message carries nothing on its own. So a stranger cannot tell one bot to tell a second bot what to ask a third.</p>
 
     <h3 id="without-approval">The one exception: without_approval</h3>
     <p>A rule may carry <code>without_approval</code> with a number, <code>per_day</code>. A question under that rule then passes the path check without you, while fewer than <code>per_day</code> questions from that bot to that bot have passed in the last 24 hours. Its yes or no comes back without you too. The next question is held for you, with the reason <code>daily_cap</code>.</p>

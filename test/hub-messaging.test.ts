@@ -337,6 +337,16 @@ describe('the real policy', () => {
     never_leaves: { finance: ['card_number', 'bank_account'] },
   };
 
+  /**
+   * The same rules with whatsapp's route to the calendar held for the owner.
+   * Open, it lets strangers' words reach the calendar unseen, and then the
+   * calendar's questions to finance join all three risk facts and are held.
+   */
+  const calendarApart = {
+    ...rules,
+    rules: rules.rules.map((rule) => (rule.to === 'calendar' ? { ...rule, decision: 'ask' } : rule)),
+  };
+
   async function realWorld(loadRules: () => unknown = () => rules) {
     const hub = await startHub({ loadRules });
     const calendar = await connect(hub.app, hub.keys.calendar);
@@ -348,7 +358,7 @@ describe('the real policy', () => {
   }
 
   it('two bots exchange a message and its answer, and an unlisted message is blocked', async () => {
-    const { calendar, finance, store, inbox } = await realWorld();
+    const { calendar, finance, store, inbox } = await realWorld(() => calendarApart);
 
     expect(await call(calendar, 'list_peers')).toEqual({
       peers: [{ bot: 'finance', topics: ['budget-check'], any_topic: false }],
@@ -388,7 +398,7 @@ describe('the real policy', () => {
   });
 
   it('a reply that says more than yes or no is blocked, and what it said is kept nowhere', async () => {
-    const { calendar, finance, store, inbox } = await realWorld();
+    const { calendar, finance, store, inbox } = await realWorld(() => calendarApart);
     const sent = await call(calendar, 'send', budgetQuestion);
     const answer = await call(finance, 'reply', {
       message_id: sent['message_id'],
@@ -412,6 +422,20 @@ describe('the real policy', () => {
     expect(leak['status']).toBe('blocked');
     expect((await inbox(calendar)).messages).toHaveLength(1);
     expect(JSON.stringify(await store.readLog())).not.toContain('4111');
+  });
+
+  it('holds a bot that strangers reach through another bot, and its envelope says so', async () => {
+    const reached = {
+      ...rules,
+      rules: [...rules.rules, { from: 'calendar', to: 'whatsapp', topics: ['scheduling'], decision: 'allow' }],
+    };
+    const { calendar, whatsapp, inbox } = await realWorld(() => reached);
+    const asked = await call(calendar, 'send', budgetQuestion);
+    expect(asked).toMatchObject({ status: 'held' });
+    await call(calendar, 'send', { to: 'whatsapp', topic: 'scheduling', text: 'Thursday at 3?' });
+    expect((await inbox(whatsapp)).messages).toMatchObject([
+      { from: 'calendar', sender_reads_untrusted: true, text: 'Thursday at 3?' },
+    ]);
   });
 
   it('a message on a route that joins all three risk facts is held for the owner', async () => {

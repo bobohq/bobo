@@ -1,4 +1,4 @@
-// Twenty example evaluations: what evaluate() must decide.
+// Twenty-two example evaluations: what evaluate() must decide.
 //
 // These are the contract of the policy engine. Never change an expected
 // outcome to make an example pass.
@@ -39,6 +39,21 @@ const rules = {
   defaults: {
     unlisted_pair: 'block',
   },
+} satisfies RuleFile;
+
+/**
+ * The same rule file, with the two routes between whatsapp and the calendar
+ * (rules 0 and 3) held for the owner. Under the file above, what strangers
+ * write reaches the calendar bot through whatsapp, in its messages and in its
+ * free-text replies, so the calendar counts as reading untrusted content and
+ * its routes to finance and to assistant are held (examples 21 and 22). Here
+ * the calendar is clean, so the answer-shape examples show the shapes alone.
+ */
+const calendarAsksFirst = {
+  ...rules,
+  rules: rules.rules.map((rule, index) =>
+    index === 0 || index === 3 ? { ...rule, decision: 'ask' as const } : rule,
+  ),
 } satisfies RuleFile;
 
 interface Example {
@@ -135,6 +150,7 @@ const examples: Example[] = [
   // Answer shapes
   {
     name: '10 a yes-no reply that says yes is allowed',
+    rules: calendarAsksFirst,
     input: reply('finance', 'calendar', 'budget-check', ' Yes '),
     outcome: 'allow',
     reason: { code: 'rule', rule: 1 },
@@ -148,12 +164,14 @@ const examples: Example[] = [
   },
   {
     name: '12 a number reply that is one number is allowed',
+    rules: calendarAsksFirst,
     input: reply('finance', 'calendar', 'budget-left', '4210'),
     outcome: 'allow',
     reason: { code: 'rule', rule: 7 },
   },
   {
     name: '13 a time-window reply that is one time window is allowed',
+    rules: calendarAsksFirst,
     input: reply('assistant', 'calendar', 'scheduling', '14:00-15:30'),
     outcome: 'allow',
     reason: { code: 'rule', rule: 6 },
@@ -221,12 +239,25 @@ const examples: Example[] = [
     outcome: 'block',
     reason: { code: 'invalid_rules', path: 'bots.calendar.acts_outside' },
   },
+  // Strangers' words through another bot
+  {
+    name: '21 a bot that whatsapp writes to freely counts as reading untrusted content',
+    input: message('calendar', 'finance', 'budget-check', 'Can I afford a 300 dinner?'),
+    outcome: 'ask',
+    reason: { code: 'path_check' },
+  },
+  {
+    name: '22 so does the answer to it, even in its shape',
+    input: reply('finance', 'calendar', 'budget-check', 'yes'),
+    outcome: 'ask',
+    reason: { code: 'path_check' },
+  },
 ];
 
 describe('policy: example evaluations', () => {
-  it('has 20 examples with unique names', () => {
-    expect(examples).toHaveLength(20);
-    expect(new Set(examples.map((example) => example.name)).size).toBe(20);
+  it('has 22 examples with unique names', () => {
+    expect(examples).toHaveLength(22);
+    expect(new Set(examples.map((example) => example.name)).size).toBe(22);
   });
 
   it.each(examples)('$name', check);

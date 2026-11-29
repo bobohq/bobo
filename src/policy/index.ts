@@ -5,7 +5,7 @@
 /** Version of the rule model. Bump when the rule-file schema changes. */
 export const POLICY_VERSION = 1;
 
-export { evaluate } from './evaluate';
+export { evaluate, exposedOf } from './evaluate';
 export { peersOf } from './peers';
 export { checkRuleFile, type RuleFileCheck } from './validate';
 export type {

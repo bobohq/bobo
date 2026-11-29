@@ -22,6 +22,7 @@ import {
   createHub,
   parseDoorbells,
   generateKey,
+  newEnrollLink,
   parseRuleFile,
   PRODUCT_NAME,
   registerBot,
@@ -65,6 +66,11 @@ const app = createHub({
   },
 });
 
+// A passkey is made for a name, not an address, so this link says localhost.
+const enroll = await newEnrollLink(store, new Date());
+
 serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
   console.log(`MCP endpoint: http://127.0.0.1:${String(info.port)}/mcp`);
+  console.log(`Add your passkey: http://localhost:${String(info.port)}${enroll.path}`);
+  console.log(`  The link works once, until ${enroll.expires_at}.`);
 });

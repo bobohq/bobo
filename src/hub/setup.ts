@@ -7,6 +7,7 @@
 //   GET  /setup/log            -> the log, and whether its chain holds
 //   GET  /setup/held           -> the messages that wait for the owner, each with
 //                                 a link to allow it and a link to deny it
+//   POST /setup/owner-link     -> a one-time link that adds the owner's passkey
 //
 // Default deny: the routes exist only while the hub was given a setup token
 // of at least 32 characters. Without one, every path here is the same 404 as
@@ -23,6 +24,7 @@ import { sha256Hex, verifyLog, type Store } from '../store';
 import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from './approvals';
 import { bearerKey, constantTimeEqual, registerBot } from './keys';
 import { isBotId } from './names';
+import { newEnrollLink } from './owner';
 import { botsInRuleFile } from './registration';
 import { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
 
@@ -235,6 +237,17 @@ export function createSetup(options: SetupOptions): Hono {
     return new Response(
       terminalSafeJson({ waiting: waiting.length, links: links !== undefined, held }),
       { headers: { ...NO_STORE, 'content-type': 'application/json' } },
+    );
+  });
+
+  // A link that adds a passkey for the owner, made new on every call. It
+  // works once, for 15 minutes. Open it on the phone that should hold the
+  // passkey.
+  app.post('/setup/owner-link', async (c) => {
+    const link = await newEnrollLink(store, now());
+    return Response.json(
+      { url: new URL(c.req.url).origin + link.path, expires_at: link.expires_at },
+      { headers: NO_STORE },
     );
   });
 

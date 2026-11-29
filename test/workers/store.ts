@@ -50,6 +50,16 @@ function run(store: Store, call: Call): Promise<unknown> {
       return store.appendLog(...call.args);
     case 'readLog':
       return store.readLog();
+    case 'kvGet':
+      return store.kvGet(...call.args);
+    case 'kvPut':
+      return store.kvPut(...call.args);
+    case 'kvTake':
+      return store.kvTake(...call.args);
+    case 'kvDelete':
+      return store.kvDelete(...call.args);
+    case 'kvList':
+      return store.kvList(...call.args);
   }
 }
 

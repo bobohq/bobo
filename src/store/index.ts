@@ -15,6 +15,8 @@ export type {
   DecisionEvent,
   HeldInfo,
   InboxPage,
+  KvEntry,
+  KvPage,
   LogEntry,
   LogEvent,
   LogReason,

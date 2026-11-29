@@ -6,6 +6,8 @@ import { nextEntry } from './log';
 import type {
   BotRecord,
   InboxPage,
+  KvEntry,
+  KvPage,
   LogEntry,
   LogEvent,
   SaveResult,
@@ -19,6 +21,7 @@ export class MemoryStore implements Store {
   /** In arrival order. */
   readonly #messages: StoredMessage[] = [];
   readonly #log: LogEntry[] = [];
+  readonly #kv = new Map<string, { value: string; expiresAt: number | undefined }>();
   #writes: Promise<unknown> = Promise.resolve();
 
   /**
@@ -122,5 +125,49 @@ export class MemoryStore implements Store {
 
   readLog(): Promise<LogEntry[]> {
     return Promise.resolve(structuredClone(this.#log));
+  }
+
+  /** The record under `key` if it has not expired. An expired one is removed. */
+  #live(key: string, now: number): string | undefined {
+    const record = this.#kv.get(key);
+    if (record === undefined) return undefined;
+    if (record.expiresAt !== undefined && record.expiresAt <= now) {
+      this.#kv.delete(key);
+      return undefined;
+    }
+    return record.value;
+  }
+
+  kvGet(key: string, now: number): Promise<string | undefined> {
+    return Promise.resolve(this.#live(key, now));
+  }
+
+  kvPut(key: string, value: string, expiresAt?: number): Promise<void> {
+    this.#kv.set(key, { value, expiresAt });
+    return Promise.resolve();
+  }
+
+  kvTake(key: string, now: number): Promise<string | undefined> {
+    const value = this.#live(key, now);
+    this.#kv.delete(key);
+    return Promise.resolve(value);
+  }
+
+  kvDelete(key: string): Promise<void> {
+    this.#kv.delete(key);
+    return Promise.resolve();
+  }
+
+  kvList(prefix: string, now: number, page: KvPage): Promise<KvEntry[]> {
+    const keys = [...this.#kv.keys()]
+      .filter((key) => key.startsWith(prefix) && (page.after === undefined || key > page.after))
+      .sort();
+    const entries: KvEntry[] = [];
+    for (const key of keys) {
+      if (entries.length >= page.limit) break;
+      const value = this.#live(key, now);
+      if (value !== undefined) entries.push({ key, value });
+    }
+    return Promise.resolve(entries);
   }
 }

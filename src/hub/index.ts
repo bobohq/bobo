@@ -23,6 +23,7 @@ export { INBOX_NOTICE } from './envelope';
 export type { Envelope, InboxPage } from './envelope';
 export { generateKey, hashKey, identify, registerBot } from './keys';
 export type { Caller } from './keys';
+export { isOwner, newEnrollLink, OWNER_PATH, safeNext, SESSION_COOKIE } from './owner';
 export { DEFAULT_MAX_TEXT_BYTES, submit } from './pipeline';
 export type { HubReason, PipelineDeps, Receipt, Submission } from './pipeline';
 export { botsInRuleFile } from './registration';

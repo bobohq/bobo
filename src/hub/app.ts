@@ -33,6 +33,7 @@ import type { Evaluate } from './decide';
 import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
+import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 
 export interface HubOptions {
@@ -191,6 +192,9 @@ export function createHub(options: HubOptions): Hono {
   // bot's key opens nothing. GET only shows. POST is the one thing that answers.
   app.get(`${APPROVALS_PATH}/:link`, (c) => showApproval(approvals, c.req.param('link')));
   app.post(`${APPROVALS_PATH}/:link`, (c) => takeAnswer(approvals, c.req.param('link')));
+
+  // The owner's passkey and session. See owner.ts.
+  app.route('/', ownerRoutes({ store: options.store, now }));
 
   app.notFound(() => refusal(404, 'not found'));
   // An unexpected error says nothing about itself to the caller.

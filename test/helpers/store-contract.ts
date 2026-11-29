@@ -631,4 +631,73 @@ export function storeContract(name: string, open: () => Store): void {
       expect((await store.readLog())[0]?.event).toStrictEqual(event);
     });
   });
+
+  describe(`${name}: the hub's own records`, () => {
+    const NOW = 1_800_000_000_000;
+
+    it('keeps a record, replaces it, and forgets it when told', async () => {
+      const store = open();
+      expect(await store.kvGet('a', NOW)).toBeUndefined();
+      await store.kvPut('a', 'one');
+      expect(await store.kvGet('a', NOW)).toBe('one');
+      await store.kvPut('a', 'two');
+      expect(await store.kvGet('a', NOW)).toBe('two');
+      await store.kvDelete('a');
+      expect(await store.kvGet('a', NOW)).toBeUndefined();
+      await store.kvDelete('never-there');
+    });
+
+    it('treats a record as gone from the moment it expires', async () => {
+      const store = open();
+      await store.kvPut('short', 'v', NOW + 1000);
+      expect(await store.kvGet('short', NOW + 999)).toBe('v');
+      expect(await store.kvGet('short', NOW + 1000)).toBeUndefined();
+      expect(await store.kvTake('short', NOW + 1000)).toBeUndefined();
+      expect(await store.kvList('', NOW + 1000, { limit: 10 })).toEqual([]);
+      await store.kvPut('short', 'again', NOW + 5000);
+      expect(await store.kvGet('short', NOW + 1000)).toBe('again');
+    });
+
+    it('gives a record to one take only, however many arrive together', async () => {
+      const store = open();
+      await store.kvPut('once', 'secret', NOW + 60_000);
+      const takes = await Promise.all(Array.from({ length: 8 }, () => store.kvTake('once', NOW)));
+      expect(takes.filter((value) => value !== undefined)).toEqual(['secret']);
+      expect(await store.kvGet('once', NOW)).toBeUndefined();
+    });
+
+    it('lists by prefix, in key order, a page at a time', async () => {
+      const store = open();
+      for (const key of ['p:c', 'p:a', 'q:a', 'p:b', 'p', 'pa:x']) await store.kvPut(key, `v-${key}`);
+      await store.kvPut('p:old', 'gone', NOW - 1);
+      expect(await store.kvList('p:', NOW, { limit: 10 })).toEqual([
+        { key: 'p:a', value: 'v-p:a' },
+        { key: 'p:b', value: 'v-p:b' },
+        { key: 'p:c', value: 'v-p:c' },
+      ]);
+      expect(await store.kvList('p:', NOW, { limit: 2 })).toHaveLength(2);
+      expect(await store.kvList('p:', NOW, { limit: 10, after: 'p:a' })).toEqual([
+        { key: 'p:b', value: 'v-p:b' },
+        { key: 'p:c', value: 'v-p:c' },
+      ]);
+    });
+
+    it('gives back every value character for character', async () => {
+      const store = open();
+      for (const [label, text] of Object.entries(AWKWARD_TEXTS)) {
+        await store.kvPut(`awkward:${label}`, text);
+        expect(await store.kvGet(`awkward:${label}`, NOW), label).toBe(text);
+      }
+      await store.kvPut('json', JSON.stringify({ a: [1, 'two'] }));
+      expect(await store.kvGet('json', NOW)).toBe('{"a":[1,"two"]}');
+    });
+
+    it('keeps these records apart from bots, messages and the log', async () => {
+      const store = open();
+      await store.kvPut('x', 'y');
+      expect(await store.readLog()).toEqual([]);
+      expect(await store.listBots()).toEqual([]);
+      expect(await store.listPending()).toEqual([]);
+    });
+  });
 }

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link. Doorbells and the dashboard are not built. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -101,13 +101,26 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | `list_peers` | yes | Returns the bots the caller may send to, and on which topics. |
 | `send` | no | Sends a message to a bot on a named topic, through the pipeline. Returns a receipt. |
 | `inbox` | yes | Returns the caller's delivered messages, oldest first, each in an envelope. It changes nothing: a bot passes the `next_after` cursor to see only newer messages. There is no argument that names another bot's inbox. |
+| `wait_for_reply` | yes | Waits up to 25 seconds for the answer to a message the caller sent, and returns it in an envelope as soon as it is delivered. It changes nothing. |
 | `reply` | no | Answers a message from the caller's inbox, through the pipeline. Returns a receipt. |
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 
+`wait_for_reply` (`src/hub/waiting.ts`) lets the bot that asked get the answer in the same conversation with its owner. It reads the store every half second until the reply to the caller's message is delivered, or until the time it was given runs out: 20 seconds unless it asks for 1 to 25. It answers with one `status`:
+
+| `status` | When |
+| --- | --- |
+| `answered` | The reply was delivered. It comes in the same envelope as in the inbox, with the same notice. |
+| `held` | The message, or its reply, waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
+| `refused` | The owner denied the message or its reply, or its time ran out. |
+| `waiting` | No reply yet. The bot may call again. |
+| `unknown` | The id is not a message the caller sent: another bot's message, a reply, or no message at all. All of these get the same answer, so the tool says nothing about other bots' messages. |
+
+The wait is bounded by a count of reads as well as by the clock, so a clock that stands still cannot keep a call open.
+
 ### Approvals
 
-A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). There is no dashboard and no doorbell yet, so [where the owner finds the links](#where-the-owner-finds-what-is-waiting) is plain.
+A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). There is no dashboard, and nothing tells the owner that a message waits, so [where the owner finds the links](#where-the-owner-finds-what-is-waiting) is plain.
 
 What is kept with a held message: who sent it, to whom, the topic, the text as the content check left it, the reasons it was held, and when it expires. A held message waits 24 hours (`holdMs`).
 
@@ -156,14 +169,29 @@ What each ending does:
 
 #### Where the owner finds what is waiting
 
-Until there is a dashboard and a doorbell:
+Until there is a dashboard and a way to tell the owner:
 
 - **On Cloudflare Workers:** `GET /setup/held`, behind the setup token. It lists every message that still waits, oldest first and 50 at most, each with its text, its reasons, an `allow_url` and a `deny_url`. The links are made new on every call. It only reads.
 - **On Node:** the hub prints the two links to its terminal when it holds a message. They are printed once. If their 15 minutes pass before the owner answers, the message stays held until it expires.
 
-Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text. A doorbell will be rung from there.
+Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text. Telling the owner will start from there.
 
 Not done yet: nothing tells the owner that a message waits, the page has a layout but no design, and nothing limits how many messages a bot can have held.
+
+### Doorbells
+
+Many bots run only when something starts them: a message from their owner, a schedule, or a webhook. Such a bot never sees a message that waits in its inbox. A doorbell is the bot's webhook: when a message or a reply is delivered to the bot, by the pipeline or by the owner's approval, the hub calls it (`src/hub/doorbell.ts`). The bot then reads its inbox through the MCP endpoint, with its own key, as it always does.
+
+- **A ring says only that there is mail.** It is a POST with the body `{"type":"message.received","bot":"<bot id>","at":"<time>","hint":"<fixed text>"}`. It carries no message text, no sender, no topic and no message id. The hint is one fixed sentence of the hub's that tells the bot to call `inbox`. So a ring tells whoever receives it nothing about the message, and a forged ring can only make a bot look at its inbox.
+- **Signed two ways with the doorbell's key.** The key goes in `Authorization: Bearer <key>`, which is what the webhook triggers of hosted assistants ask for. It is also the secret of a [Standard Webhooks](https://www.standardwebhooks.com/) signature: `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA-256 of id.timestamp.body>`, for receivers that check one.
+- **https to a public address only.** A doorbell URL must be https, must not hold a user name or password, and must not name this machine or a private network: `localhost` and names under it, names with no dot, and loopback, private, link-local, carrier-grade NAT, multicast and other reserved addresses, in IPv4 or IPv6 and in any spelling the URL parser accepts. A name is not looked up, so a public name that leads to a private address is not caught. A ring never follows a redirect.
+- **Never part of the decision.** Ringing starts after the message is stored and logged, and the receipt does not wait for it. A ring that fails, or takes longer than 5 seconds, is given up and not tried again: the message is in the inbox either way.
+- **At most one ring per 5 seconds per bot.** A ring asked for sooner is sent once, at the end of those 5 seconds, so a burst of messages makes two rings, not one for each.
+- **Only delivered messages ring.** A held message rings no one until the owner allows it. A blocked or denied message never rings.
+
+Doorbells are configured as JSON, `{"<bot id>": {"url": "https://...", "key": "..."}}`: in the `DOORBELLS` secret on Workers, and in `HUB_DOORBELLS` on Node. An entry that is not well formed, including one with a refused URL, is left out, and text that is not JSON gives no doorbells: a missing doorbell means only that the bot is not rung.
+
+Not done yet: the owner has no doorbell for held messages, and a doorbell is set by the owner, not by the bot.
 
 ### Reading the rule file
 
@@ -176,7 +204,7 @@ Not done yet: nothing tells the owner that a message waits, the page has a layou
 
 ### Running on Node
 
-`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal.
+`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal. Doorbells are read from `HUB_DOORBELLS`.
 
 ### Running on Cloudflare Workers
 
@@ -192,6 +220,7 @@ request -> Worker (forwards, nothing else) -> one Durable Object: createHub(), t
 - **The rule file is kept in the same object**, as the YAML text the owner sent, and read by `parseRuleFile()`. It is not a Worker variable: a variable is limited to 5 KB, and a Worker cannot write its own variables, which the rule map will need to do. A changed rule file is in use from the next request.
 - **Until there is a rule file, nothing is allowed.** `loadRules` throws, and the hub blocks. The same holds if the stored text can no longer be read.
 - **The approval secret is the `APPROVAL_SECRET` secret.** Without it a held message stays held: see [Approvals](#approvals).
+- **Doorbells are the `DOORBELLS` secret**, read when the object starts. A ring outlives the request that caused it through the object's `waitUntil`. See [Doorbells](#doorbells).
 
 ### Setup routes
 

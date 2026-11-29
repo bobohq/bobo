@@ -14,7 +14,7 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { Hono } from 'hono';
 
-import { evaluate as policyEvaluate } from '../policy';
+import { evaluate as policyEvaluate, type BotId } from '../policy';
 import type { Store } from '../store';
 import {
   approvalLinks,
@@ -30,6 +30,7 @@ import {
 } from './approvals';
 import { PRODUCT_NAME } from './brand';
 import type { Evaluate } from './decide';
+import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
@@ -75,6 +76,16 @@ export interface HubOptions {
    * message text.
    */
   onHeld?: (notice: HeldNotice) => void | Promise<void>;
+  /**
+   * The doorbell of each bot that has one. When a message is delivered to
+   * such a bot, by the pipeline or by the owner's approval, the hub rings it.
+   * See `src/hub/doorbell.ts`.
+   */
+  doorbells?: ReadonlyMap<BotId, Doorbell>;
+  /** Keeps the runtime alive for a ring that ends after the response, as a Worker's `waitUntil` does. */
+  waitUntil?: (work: Promise<unknown>) => void;
+  /** Sends the rings. Only tests pass one. */
+  doorbellFetch?: typeof fetch;
 }
 
 /** What `onHeld` is told about a held message. */
@@ -101,6 +112,15 @@ export function createHub(options: HubOptions): Hono {
   const links = approvalLinks(options.approvalSecret);
   const linkMs = options.linkMs ?? DEFAULT_LINK_MS;
   const { onHeld } = options;
+  const ring =
+    options.doorbells === undefined || options.doorbells.size === 0
+      ? undefined
+      : doorbellRinger({
+          doorbells: options.doorbells,
+          now,
+          ...(options.doorbellFetch === undefined ? {} : { fetch: options.doorbellFetch }),
+          ...(options.waitUntil === undefined ? {} : { waitUntil: options.waitUntil }),
+        });
 
   const deps: McpDeps = {
     store: options.store,
@@ -110,6 +130,7 @@ export function createHub(options: HubOptions): Hono {
     newId: () => crypto.randomUUID(),
     maxTextBytes: options.maxTextBytes ?? DEFAULT_MAX_TEXT_BYTES,
     holdMs: options.holdMs ?? DEFAULT_HOLD_MS,
+    ...(ring === undefined ? {} : { onDelivered: ring }),
     ...(links === undefined || onHeld === undefined
       ? {}
       : {
@@ -128,7 +149,12 @@ export function createHub(options: HubOptions): Hono {
           },
         }),
   };
-  const approvals: ApprovalDeps = { store: options.store, now, links };
+  const approvals: ApprovalDeps = {
+    store: options.store,
+    now,
+    links,
+    ...(ring === undefined ? {} : { onDelivered: ring }),
+  };
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
 
   // Stateless: the SDK builds a fresh server for each request and keeps

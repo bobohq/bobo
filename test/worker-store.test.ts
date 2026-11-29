@@ -85,6 +85,7 @@ class RemoteStore implements Store {
   saveMessage = (stored: StoredMessage, event: LogEvent) =>
     this.#call('saveMessage', stored, event) as Promise<SaveResult>;
   getMessage = (id: string) => this.#call('getMessage', id) as Promise<StoredMessage | undefined>;
+  findReply = (id: string) => this.#call('findReply', id) as Promise<StoredMessage | undefined>;
   listInbox = (id: string, page: InboxPage) =>
     this.#call('listInbox', id, page) as Promise<StoredMessage[]>;
   listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;

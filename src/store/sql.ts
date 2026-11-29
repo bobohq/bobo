@@ -420,6 +420,14 @@ export class SqlStore implements Store {
     return row === undefined ? undefined : messageIn(row);
   }
 
+  findReply(messageId: string): Promise<StoredMessage | undefined> {
+    return this.#answer(() => {
+      if (!isExact(messageId)) return undefined;
+      const [row] = this.#db.query(`${SELECT_MESSAGE} WHERE m.in_reply_to = ?`, [messageId]);
+      return row === undefined ? undefined : messageIn(row);
+    });
+  }
+
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
     return this.#answer(() => {
       if (!isExact(bot)) return [];

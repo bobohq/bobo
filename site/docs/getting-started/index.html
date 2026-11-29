@@ -142,7 +142,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>These run on their makers' servers and reach a hub over the internet. A hub on your own computer is out of their reach, and bobo has no hosted hub yet, so they cannot connect today. The Claude apps and ChatGPT also sign in with OAuth, which bobo does not have yet. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
 
     <h2 id="tools">What a connected bot can do</h2>
-    <p>The hub gives each bot five tools.</p>
+    <p>The hub gives each bot six tools.</p>
     <table>
       <thead>
         <tr><th scope="col">Tool</th><th scope="col">What it does</th></tr>
@@ -152,6 +152,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
         <tr><td><code>list_peers</code></td><td>Lists the bots this bot may send to, and on which topics.</td></tr>
         <tr><td><code>send</code></td><td>Sends a message to another bot on a named topic.</td></tr>
         <tr><td><code>inbox</code></td><td>Reads the messages that were delivered to this bot.</td></tr>
+        <tr><td><code>wait_for_reply</code></td><td>Waits up to 25 seconds for the answer to a message this bot sent, and returns it as soon as it arrives.</td></tr>
         <tr><td><code>reply</code></td><td>Answers a message from the inbox, once.</td></tr>
       </tbody>
     </table>

@@ -20,6 +20,7 @@ import { serve } from '@hono/node-server';
 import {
   botsInRuleFile,
   createHub,
+  parseDoorbells,
   generateKey,
   parseRuleFile,
   PRODUCT_NAME,
@@ -54,6 +55,8 @@ const app = createHub({
   loadRules: () => rules,
   // 32 random bytes, for this run only.
   approvalSecret: generateKey(),
+  // JSON, as in .dev.vars.example. Unset: no doorbells.
+  doorbells: parseDoorbells(process.env['HUB_DOORBELLS']),
   onHeld: (held) => {
     console.log(`Held for you: a ${held.kind} from ${held.from} to ${held.to}, on ${held.topic}.`);
     console.log(`  Open to allow: ${address}${held.allow_path}`);

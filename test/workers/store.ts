@@ -38,6 +38,8 @@ function run(store: Store, call: Call): Promise<unknown> {
       return store.saveMessage(...call.args);
     case 'getMessage':
       return store.getMessage(...call.args);
+    case 'findReply':
+      return store.findReply(...call.args);
     case 'listInbox':
       return store.listInbox(...call.args);
     case 'listPending':

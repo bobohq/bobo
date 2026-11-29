@@ -41,6 +41,11 @@ export interface PipelineDeps extends DecideDeps {
    * whether it fails, changes nothing about the message or its receipt.
    */
   onHeld?: (message: StoredMessage) => void | Promise<void>;
+  /**
+   * Told the id of the bot a message was just delivered to, so its doorbell
+   * can ring. Must return at once; what it does changes nothing here.
+   */
+  onDelivered?: (bot: BotId) => void;
 }
 
 /** How often, at most, a submission looks for held messages whose time is up. */
@@ -224,6 +229,14 @@ export async function submit(
         message_id: message.id,
       });
       if (!saved.saved) return block(route, [{ code: saved.why }]);
+
+      if (delivered && deps.onDelivered !== undefined) {
+        try {
+          deps.onDelivered(message.to);
+        } catch {
+          // The message is delivered and logged. Ringing is not part of the decision.
+        }
+      }
 
       if (!delivered && deps.onHeld !== undefined) {
         try {

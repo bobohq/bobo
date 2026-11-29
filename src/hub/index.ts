@@ -15,6 +15,10 @@ export {
 export type { Answer, ApprovalLinks, LinkClaim, LinkPair } from './approvals';
 export { PRODUCT_NAME } from './brand';
 export type { Evaluate } from './decide';
+export { isDoorbellUrl, parseDoorbells, QUIET_MS, RING_HINT } from './doorbell';
+export type { Doorbell } from './doorbell';
+export { MAX_WAIT_SECONDS } from './waiting';
+export type { ReplyWait } from './waiting';
 export { INBOX_NOTICE } from './envelope';
 export type { Envelope, InboxPage } from './envelope';
 export { generateKey, hashKey, identify, registerBot } from './keys';

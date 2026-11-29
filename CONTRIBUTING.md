@@ -25,6 +25,7 @@ This runs `node/serve.ts` on Node, with no build step. It:
 - registers every bot in the file's `bots` section and prints a new key for each. Keys are not stored and change on every start.
 - keeps everything in memory. A restart loses all of it.
 - listens on `http://127.0.0.1:8787/mcp`, on this machine only. Set `PORT` to change the port.
+- rings the [doorbells](ARCHITECTURE.md#doorbells) in `HUB_DOORBELLS`, if it is set: JSON such as `{"calendar":{"url":"https://...","key":"..."}}`. A doorbell must be https to a public address, so to try one locally, point it at a public webhook tester.
 
 Point an MCP client at that address with the header `Authorization: Bearer <key>`, or try it with curl:
 
@@ -148,6 +149,15 @@ curl -s "$HUB/setup/held" -H "$AUTH"
 
 Open a message's `allow_url` or `deny_url` in a browser and press Allow or Deny. Without `APPROVAL_SECRET`, held messages are listed without links and stay held. A held message expires after 24 hours.
 
+A bot that runs only when something starts it can have a [doorbell](ARCHITECTURE.md#doorbells): a webhook the hub calls when a message is delivered to it. Put each bot's webhook URL and key in one JSON secret, on one line:
+
+```sh
+npx wrangler secret put DOORBELLS
+# {"calendar":{"url":"https://example.com/the-bot-webhook","key":"the key the bot's webhook gave you"}}
+```
+
+The hub reads it when it starts. An entry with a URL that is not https, or that names this machine or a private network, is left out.
+
 To change the rules or replace a key later, set the secret again (step 3), do the change, and delete the secret again. To deploy new code, run `npx wrangler deploy` again: the data, the rule file and the keys stay.
 
 What to know before relying on it:
@@ -219,7 +229,7 @@ A recipe is a bundle of bots with a complete rule file, served at `/cookbook/<na
 - Everything else a page says is in `site/src/cookbook/recipes.ts`: who the recipe is for, what speaks for and against it, why each bot has each risk fact, the ready-made messages, and what to change first. `site/src/cookbook/render.ts` writes every page from those two at build time, so the pages in `site/cookbook/` are all the same small file.
 - A ready-made message is only the message. What becomes of it is decided in the browser by `evaluate()`, under the signals as the visitor has set them, after the messages already sent. A message may carry `after: 3` to say that three of the same question have passed without approval before it. The map then sends those three first, each through the engine. That is how a recipe shows the question over a rule's `per_day`.
 - Bots are named by role, never by product.
-- A recipe that holds a message says, in its "Against" list, what answering a held message takes today: there is no notification, so the owner has to go and look. Change that line only in the pull request that builds the doorbell.
+- A recipe that holds a message says, in its "Against" list, what answering a held message takes today: there is no notification, so the owner has to go and look. Change that line only in the pull request that tells the owner when a message waits.
 
 To add a recipe:
 

@@ -19,6 +19,7 @@
 import { PRODUCT_NAME } from '../../../src/hub/brand';
 import {
   evaluate,
+  exposedOf,
   type Decision,
   type DetectorName,
   type Evaluation,
@@ -303,13 +304,24 @@ const removedFrom = (decision: Decision): DetectorName[] =>
 const riskOf = (hop: Hop): string => {
   const { message, rules, names } = hop;
   const pair = [message.from, message.to] as const;
-  const reader = pair.find((bot) => rules.bots[bot]?.reads_untrusted === true) ?? message.from;
+  // The engine counts a bot that strangers' words reach through other bots as
+  // reading them too, so the explanation does.
+  const exposure = exposedOf(rules);
+  const reader =
+    pair.find((bot) => rules.bots[bot]?.reads_untrusted === true) ??
+    pair.find((bot) => exposure.has(bot)) ??
+    message.from;
+  const via = exposure.get(reader);
+  const reads =
+    via === undefined
+      ? `${nameIn(names, reader)} reads strangers`
+      : `${nameIn(names, reader)} hears strangers through ${nameIn(names, via)}`;
   const holder = pair.find((bot) => rules.bots[bot]?.holds_sensitive === true) ?? message.to;
   if (reader !== holder) {
-    return `${nameIn(names, reader)} reads strangers and ${nameIn(names, holder)} holds secrets.`;
+    return `${reads} and ${nameIn(names, holder)} holds secrets.`;
   }
   const actor = pair.find((bot) => bot !== reader) ?? reader;
-  return `${nameIn(names, reader)} reads strangers and holds secrets, and ${nameIn(names, actor)} acts for you.`;
+  return `${reads} and holds secrets, and ${nameIn(names, actor)} acts for you.`;
 };
 
 /** What the approval card shows for a held message. */

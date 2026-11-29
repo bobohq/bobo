@@ -344,9 +344,18 @@ describe('playground: a question on one line', () => {
     });
   });
 
-  it('the other two lines do not join all three risk facts, so open means delivered', () => {
+  it('the line to the calendar does not join all three risk facts, so open means delivered', () => {
     expect(judge(withLine('ec', 'allow'), question('ec')).decision.outcome).toBe('allow');
-    expect(judge(withLine('cm', 'allow'), question('cm')).decision.outcome).toBe('allow');
+  });
+
+  it('holds the calendar line when open: the money bot hears strangers through the everyday bot', () => {
+    // The lead line lets the everyday bot's questions reach the money bot unseen,
+    // so the money bot counts as reading untrusted content, and with the
+    // calendar bot acting outside the route joins all three.
+    const hop = judge(withLine('cm', 'allow'), question('cm'));
+    expect(hop.decision.outcome).toBe('ask');
+    expect(hop.decision.reasons).toContainEqual({ code: 'path_check' });
+    expect(approvalOf(hop)?.why).toContain('hears strangers through');
   });
 });
 

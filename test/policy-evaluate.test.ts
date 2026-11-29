@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkRuleFile,
   evaluate,
+  exposedOf,
   type Decision,
   type Evaluation,
   type RuleFile,
@@ -30,6 +31,15 @@ const rules = {
   never_leaves: {
     finance: ['card_number'],
   },
+} satisfies RuleFile;
+
+/**
+ * The same rule file with whatsapp's route to the calendar held for the owner,
+ * so no stranger's words reach the calendar, or notes after it, unseen.
+ */
+const clean = {
+  ...rules,
+  rules: rules.rules.map((rule, index) => (index === 0 ? { ...rule, decision: 'ask' as const } : rule)),
 } satisfies RuleFile;
 
 const message = (from: string, to: string, topic: string, text: string): Evaluation => ({
@@ -243,7 +253,7 @@ describe('policy evaluate: path check', () => {
   });
 
   it('leaves a route with only two of the three alone', () => {
-    expect(evaluate(rules, message('calendar', 'finance', 'spending', 'How much?')).outcome).toBe('allow');
+    expect(evaluate(clean, message('calendar', 'finance', 'spending', 'How much?')).outcome).toBe('allow');
     expect(evaluate(rules, message('whatsapp', 'calendar', 'scheduling', 'Thursday?')).outcome).toBe('allow');
   });
 
@@ -266,6 +276,105 @@ describe('policy evaluate: path check', () => {
   });
 });
 
+describe("policy evaluate: strangers' words through another bot", () => {
+  const held = { outcome: 'ask', reasons: [{ code: 'rule', rule: 2 }, { code: 'path_check' }] };
+
+  it('counts a bot that an untrusted reader writes to freely as reading untrusted content', () => {
+    // whatsapp -> calendar is open, so calendar -> finance joins all three.
+    expect(evaluate(rules, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(held);
+    expect(exposedOf(rules)).toEqual(
+      new Map([
+        ['whatsapp', undefined],
+        ['calendar', 'whatsapp'],
+        ['notes', 'calendar'],
+      ]),
+    );
+  });
+
+  it('follows the words through more than one bot', () => {
+    const chain = {
+      ...clean,
+      rules: [
+        ...clean.rules,
+        { from: 'whatsapp', to: 'notes', topics: ['news'], decision: 'allow' },
+        { from: 'notes', to: 'calendar', topics: ['news'], decision: 'allow' },
+      ],
+    };
+    expect(exposedOf(chain).get('calendar')).toBe('notes');
+    expect(evaluate(chain, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(held);
+  });
+
+  it('follows a free-text reply back to the bot that asked', () => {
+    const asked = {
+      ...clean,
+      rules: [...clean.rules, { from: 'calendar', to: 'whatsapp', topics: ['when'], decision: 'allow' }],
+    };
+    expect(exposedOf(asked).get('calendar')).toBe('whatsapp');
+    expect(evaluate(asked, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(held);
+  });
+
+  it.each(['yes-no', 'number', 'time-window'] as const)(
+    'does not follow a reply narrowed to %s',
+    (answer) => {
+      const asked = {
+        ...clean,
+        rules: [...clean.rules, { from: 'calendar', to: 'whatsapp', topics: ['when'], answer, decision: 'allow' }],
+      };
+      expect(exposedOf(asked).has('calendar')).toBe(false);
+      expect(evaluate(asked, message('calendar', 'finance', 'spending', 'How much?')).outcome).toBe('allow');
+    },
+  );
+
+  it('does not follow a route the owner approves, or one that is blocked', () => {
+    for (const decision of ['ask', 'block'] as const) {
+      const file = {
+        ...clean,
+        rules: clean.rules.map((rule, index) => (index === 0 ? { ...rule, decision } : rule)),
+      };
+      expect(exposedOf(file).has('calendar')).toBe(false);
+    }
+  });
+
+  it('does not follow a route the path check already holds', () => {
+    // whatsapp -> finance would join all three, so it is held: finance stays clean.
+    const held3 = {
+      ...clean,
+      rules: [...clean.rules, { from: 'whatsapp', to: 'finance', topics: ['bills'], decision: 'allow' }],
+    };
+    expect(exposedOf(held3).has('finance')).toBe(false);
+  });
+
+  it('does not follow a topic a stricter rule closes', () => {
+    const closed = {
+      ...clean,
+      rules: [
+        ...clean.rules,
+        { from: 'whatsapp', to: 'notes', topics: ['news'], decision: 'allow' },
+        { from: 'whatsapp', to: 'notes', topics: ['news'], decision: 'block' },
+      ],
+    };
+    expect(exposedOf(closed).has('notes')).toBe(false);
+  });
+
+  it('follows a rule for every topic unless a rule for every topic closes it', () => {
+    const open = { ...clean, rules: [...clean.rules, { from: 'whatsapp', to: 'notes', decision: 'allow' }] };
+    expect(exposedOf(open).get('notes')).toBe('whatsapp');
+    const shut = {
+      ...open,
+      rules: [...open.rules, { from: 'whatsapp', to: 'notes', topics: ['news'], decision: 'block' }],
+    };
+    // Other topics are still open.
+    expect(exposedOf(shut).get('notes')).toBe('whatsapp');
+    const all = { ...open, rules: [...open.rules, { from: 'whatsapp', to: 'notes', decision: 'ask' }] };
+    expect(exposedOf(all).has('notes')).toBe(false);
+  });
+
+  it('knows no bot for a rule file that is not valid', () => {
+    expect(exposedOf({ bots: 'x' }).size).toBe(0);
+    expect(exposedOf(null).size).toBe(0);
+  });
+});
+
 describe('policy evaluate: content', () => {
   it('blocks never_leaves data in a message and in a reply, and names no more than the kind', () => {
     const sent = evaluate(
@@ -282,7 +391,7 @@ describe('policy evaluate: content', () => {
   });
 
   it('only redacts the same data when another bot sends it', () => {
-    expect(evaluate(rules, message('calendar', 'finance', 'spending', `Paid with ${CARD}.`))).toEqual({
+    expect(evaluate(clean, message('calendar', 'finance', 'spending', `Paid with ${CARD}.`))).toEqual({
       outcome: 'allow',
       reasons: [
         { code: 'rule', rule: 2 },
@@ -293,7 +402,7 @@ describe('policy evaluate: content', () => {
   });
 
   it('redacts what is held for the owner, and applies never_leaves to it', () => {
-    const asking = { ...rules, defaults: { unlisted_pair: 'ask' } };
+    const asking = { ...clean, defaults: { unlisted_pair: 'ask' } };
     expect(evaluate(asking, message('notes', 'finance', 'spending', `Card ${CARD}.`))).toEqual({
       outcome: 'ask',
       reasons: [{ code: 'no_rule' }, { code: 'redacted', detector: 'card_number' }],

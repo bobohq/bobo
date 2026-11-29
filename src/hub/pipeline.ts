@@ -15,7 +15,7 @@
 // was held and until when the owner can answer. It reaches an inbox only if
 // the owner allows it in that time: see approvals.ts.
 
-import type { BotId, Decision, Reason, Topic } from '../policy';
+import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
 import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
 import { expireHeld } from './approvals';
 import { DAY_MS, oneAtATime, passedWithoutApproval } from './cap';
@@ -54,6 +54,20 @@ const lastSweep = new WeakMap<Store, number>();
  * for a store, and a failure here changes nothing for the message at hand. An
  * expired message can never be allowed, whether or not this has run.
  */
+/**
+ * Whether the sender may carry what strangers wrote: the rule file says it
+ * reads untrusted content, or such words reach it through other bots without
+ * the owner. If the rules cannot be read, the answer is yes.
+ */
+async function senderReadsUntrusted(deps: PipelineDeps, caller: Caller): Promise<boolean> {
+  if (caller.facts.reads_untrusted) return true;
+  try {
+    return exposedOf(await deps.loadRules()).has(caller.id);
+  } catch {
+    return true;
+  }
+}
+
 async function sweepExpired(deps: PipelineDeps): Promise<void> {
   const now = deps.now();
   const last = lastSweep.get(deps.store);
@@ -192,7 +206,7 @@ export async function submit(
         text: decision.text,
         state: delivered ? 'delivered' : 'pending',
         sent_at: at,
-        sender_reads_untrusted: caller.facts.reads_untrusted,
+        sender_reads_untrusted: await senderReadsUntrusted(deps, caller),
         ...(route.in_reply_to === undefined ? {} : { in_reply_to: route.in_reply_to }),
         // A held message is kept with why it was held and until when the
         // owner can answer it.

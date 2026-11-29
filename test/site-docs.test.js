@@ -16,7 +16,7 @@ import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 import { approvalLinks, linkPair } from '../src/hub/approvals';
 import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, parseRuleFile } from '../src/hub/index';
-import { checkRuleFile, evaluate } from '../src/policy/index';
+import { checkRuleFile, evaluate, exposedOf } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
 const site = path.join(root, 'site');
@@ -344,8 +344,10 @@ describe('docs pages: the rule file on the rule-file page', () => {
     expect(outcome('message', 'whatsapp', 'calendar', 'scheduling', 'Lunch at 1?')).toBe('allow');
     expect(outcome('message', 'whatsapp', 'calendar', 'gossip', 'hi')).toBe('block');
     // calendar may send to finance on budget-check, and finance may answer only yes or no.
-    expect(outcome('message', 'calendar', 'finance', 'budget-check', 'Is there budget left?')).toBe('allow');
-    expect(outcome('reply', 'finance', 'calendar', 'budget-check', 'yes')).toBe('allow');
+    // whatsapp writes to calendar freely, so these questions and their answers are held.
+    expect(outcome('message', 'calendar', 'finance', 'budget-check', 'Is there budget left?')).toBe('ask');
+    expect(outcome('reply', 'finance', 'calendar', 'budget-check', 'yes')).toBe('ask');
+    expect(exposedOf(rules).get('calendar')).toBe('whatsapp');
     expect(outcome('reply', 'finance', 'calendar', 'budget-check', 'Yes, the balance is 4,210')).toBe('block');
     // Anything whatsapp sends to finance is held, on every topic.
     expect(outcome('message', 'whatsapp', 'finance', 'anything', 'hi')).toBe('ask');
@@ -892,5 +894,46 @@ describe('docs pages: without_approval', () => {
     expect(text(ruleFilePage)).toContain(
       'There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again.',
     );
+  });
+});
+
+describe('docs pages: strangers’ words through another bot', () => {
+  const page = written['decisions'];
+  const claim = all(page, /<p data-claim="through-another-bot">([\s\S]*?)<\/p>/g).map(text);
+
+  const bots = {
+    stranger: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+    middle: { reads_untrusted: false, holds_sensitive: false, acts_outside: true },
+    money: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
+  };
+  const ask = { from: 'middle', to: 'money', topics: ['budget'], decision: 'allow' };
+  const question = { kind: 'message', from: 'middle', to: 'money', topic: 'budget', text: 'Can I?' };
+  const file = (...routes) => ({ bots, rules: [ask, ...routes] });
+
+  it('is stated once on the decisions page', () => {
+    expect(claim).toHaveLength(1);
+  });
+
+  it('holds a question from a bot a stranger writes to freely, as the page says', () => {
+    expect(claim[0]).toContain('A message carries its sender');
+    const open = file({ from: 'stranger', to: 'middle', topics: ['chat'], decision: 'allow' });
+    expect(evaluate(open, question).outcome).toBe('ask');
+    expect(evaluate(file(), question).outcome).toBe('allow');
+  });
+
+  it('follows a free-text reply and not a narrowed one, as the page says', () => {
+    expect(claim[0]).toContain('unless the rule narrows it to yes or no, a number or a time');
+    const free = file({ from: 'middle', to: 'stranger', topics: ['chat'], decision: 'allow' });
+    expect(evaluate(free, question).outcome).toBe('ask');
+    for (const answer of ['yes-no', 'number', 'time-window']) {
+      const narrow = file({ from: 'middle', to: 'stranger', topics: ['chat'], answer, decision: 'allow' });
+      expect(evaluate(narrow, question).outcome).toBe('allow');
+    }
+  });
+
+  it('does not follow a route the owner approves, as the page says', () => {
+    expect(claim[0]).toContain('A route you approve message by message carries nothing on its own');
+    const approved = file({ from: 'stranger', to: 'middle', topics: ['chat'], decision: 'ask' });
+    expect(evaluate(approved, question).outcome).toBe('allow');
   });
 });

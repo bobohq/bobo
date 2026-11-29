@@ -11,7 +11,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 
-import { createHub, parseRuleFile } from '../src/hub';
+import { createHub, parseDoorbells, parseRuleFile } from '../src/hub';
 import { createSetup } from '../src/hub/setup';
 import { durableObjectStore } from '../src/store';
 
@@ -28,6 +28,13 @@ export interface Env {
    * none is accepted, so a held message stays held until it expires.
    */
   APPROVAL_SECRET?: string;
+  /**
+   * Secret. JSON: `{ "<bot id>": { "url": "https://...", "key": "..." } }`.
+   * When a message is delivered to one of these bots, the hub calls its URL,
+   * so a bot that runs only when something starts it can read its inbox.
+   * See `src/hub/doorbell.ts`. Unset: no doorbells.
+   */
+  DOORBELLS?: string;
 }
 
 /** There is one hub per deployment, so one object, under one fixed name. */
@@ -69,7 +76,15 @@ export class HubObject extends DurableObject<Env> {
     };
 
     const approvalSecret = env.APPROVAL_SECRET;
-    this.#hub = createHub({ store, loadRules, approvalSecret });
+    this.#hub = createHub({
+      store,
+      loadRules,
+      approvalSecret,
+      doorbells: parseDoorbells(env.DOORBELLS),
+      waitUntil: (work) => {
+        ctx.waitUntil(work);
+      },
+    });
     this.#setup = createSetup({
       store,
       token: env.SETUP_TOKEN,

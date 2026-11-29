@@ -76,7 +76,7 @@ export const COOKBOOK_FILE = 'cookbook/index.html';
 export const recipePath = (slug: string): string => `/cookbook/${slug}/`;
 export const recipeFile = (slug: string): string => `cookbook/${slug}/index.html`;
 
-/** What every recipe that holds a message says against itself, until there is a doorbell. */
+/** What every recipe that holds a message says against itself, until the owner is told that a message waits. */
 const NOT_TOLD = 'The hub does not tell you when a message waits for you';
 
 // A well-known test card number and the example key from a cloud provider's

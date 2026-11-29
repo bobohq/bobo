@@ -40,7 +40,7 @@
       <li>A dashboard.<span>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</span></li>
       <li>Sign-in with OAuth.<span>A bot signs in with a static key only.</span></li>
       <li>Rate limits.<span>A message text is limited to 16 KiB and a request to 128 KiB. Nothing limits how many messages a bot sends, or how many it has waiting for you.</span></li>
-      <li>Doorbells.<span>A bot is not told when a message arrives. It has to read its inbox. And you are not told when a message is held for you: the hub prints its links in its terminal, once.</span></li>
+      <li>Telling you a message waits.<span>A bot can have a doorbell, a webhook the hub calls when a message is delivered to it. There is none for you, and you are not told when a message is held for you: the hub prints its links in its terminal, once.</span></li>
       <li>The attack suite.<span>The planned set of attack tests, each of which must end blocked or held, is not written.</span></li>
       <li>A threat model, a release and a way to report a vulnerability.<span>None of them exists yet.</span></li>
     </ul>
@@ -60,6 +60,7 @@
       <li>A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward <code>per_day</code>.</li>
       <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
       <li>The log is a hash chain, and a changed, removed, added or reordered entry is detected.</li>
+      <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>
     </ul>
 
     <p class="next"><a href="/docs/getting-started/">Back to getting started</a></p>

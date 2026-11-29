@@ -7,3 +7,10 @@ SETUP_TOKEN=replace-me
 # more random characters, and not the same value as SETUP_TOKEN. Left as it
 # is, no link is issued and a held message stays held.
 APPROVAL_SECRET=replace-me
+
+# Optional. The doorbell of each bot that has one, as JSON on one line:
+# {"grok":{"url":"https://example.com/webhook","key":"the key it gave you"}}
+# When a message is delivered to that bot, the hub calls the URL with the key
+# as a bearer token. The call says only that there is mail. Leave it out for
+# no doorbells. On Node the same JSON goes in HUB_DOORBELLS.
+# DOORBELLS=

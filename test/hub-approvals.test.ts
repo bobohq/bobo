@@ -821,7 +821,7 @@ describe('approvals: the link is the only credential', () => {
     const hub = await start();
     const bot = await connect(hub.app, hub.keys.whatsapp);
     const tools = (await bot.listTools()).tools.map((tool) => tool.name);
-    expect(tools).toEqual(['whoami', 'list_peers', 'send', 'inbox', 'reply']);
+    expect(tools).toEqual(['whoami', 'list_peers', 'send', 'inbox', 'wait_for_reply', 'reply']);
     // The receipt names the message, and nothing in it is a link or part of one.
     const receipt = await call(bot, 'send', { to: 'finance', topic: 'spending', text: 'Pay?' });
     expect(Object.keys(receipt).sort()).toEqual(['message_id', 'reasons', 'status']);

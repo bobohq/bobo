@@ -141,6 +141,8 @@ export interface Store {
    */
   saveMessage(message: StoredMessage, event: LogEvent): Promise<SaveResult>;
   getMessage(id: string): Promise<StoredMessage | undefined>;
+  /** The reply to the message with this id, in whatever state it is, if one was stored. */
+  findReply(messageId: string): Promise<StoredMessage | undefined>;
   /** The delivered messages addressed to `bot`, oldest first. Never another bot's, never a pending one. */
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]>;
   /** Every pending message, oldest first. */

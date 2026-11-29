@@ -75,6 +75,12 @@ export class MemoryStore implements Store {
     return Promise.resolve(structuredClone(this.#messages.find((message) => message.id === id)));
   }
 
+  findReply(messageId: string): Promise<StoredMessage | undefined> {
+    return Promise.resolve(
+      structuredClone(this.#messages.find((message) => message.in_reply_to === messageId)),
+    );
+  }
+
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
     const inbox = this.#messages.filter((m) => m.to === bot && m.state === 'delivered');
     const cursor = page.after === undefined ? -1 : inbox.findIndex((m) => m.id === page.after);

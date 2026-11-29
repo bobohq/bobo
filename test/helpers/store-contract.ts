@@ -287,6 +287,28 @@ export function storeContract(name: string, open: () => Store): void {
       expect(await store.listInbox('finance', { after: 'unknown', limit: 10 })).toEqual([mine]);
     });
 
+    it('finds the reply to a message, in whatever state, and nothing for others', async () => {
+      const store = open();
+      const question = message();
+      const other = message();
+      await save(store, question);
+      await save(store, other);
+      expect(await store.findReply(question.id)).toBeUndefined();
+      const held = message({
+        kind: 'reply',
+        from: 'finance',
+        to: 'calendar',
+        text: 'yes',
+        state: 'pending',
+        in_reply_to: question.id,
+      });
+      await save(store, held);
+      expect(await store.findReply(question.id)).toStrictEqual(held);
+      expect(await store.findReply(other.id)).toBeUndefined();
+      expect(await store.findReply('unknown')).toBeUndefined();
+      expect(await store.findReply(held.id)).toBeUndefined();
+    });
+
     it('stores one reply per message and neither stores nor logs a second', async () => {
       const store = open();
       const question = message();

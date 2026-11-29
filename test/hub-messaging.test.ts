@@ -301,6 +301,7 @@ describe('tools', () => {
       whoami: true,
       list_peers: true,
       inbox: true,
+      wait_for_reply: true,
       send: false,
       reply: false,
     });

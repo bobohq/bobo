@@ -1,0 +1,234 @@
+// Doorbells: when a message is delivered to a bot, the hub calls that bot's
+// webhook, so a bot that only runs when something starts it can come and
+// read its inbox.
+//
+// A ring says only that there is mail. It carries no message text, no sender
+// and no topic: the bot still reads its inbox through the MCP endpoint, with
+// its own credential and under the owner's rules. So a ring can tell nobody
+// anything, and a forged ring can only make a bot look at its inbox.
+//
+// Each ring is a POST with a JSON body. It carries the doorbell's key twice:
+// as a bearer token, which is what webhook triggers of hosted assistants ask
+// for, and as the secret of a Standard Webhooks signature (`webhook-id`,
+// `webhook-timestamp`, `webhook-signature`), which receivers that check
+// signatures can verify.
+//
+// Ringing never holds up or changes a delivery. A ring that fails is not
+// tried again. Rings to one bot are at least `QUIET_MS` apart: a ring asked
+// for sooner is sent once at the end of that time.
+
+import type { BotId } from '../policy';
+import { isBotId } from './names';
+
+export interface Doorbell {
+  /** Where the ring goes. https, to a public address. */
+  url: string;
+  /** Sent as the bearer token and used as the signing secret. */
+  key: string;
+}
+
+/** Longer than any key a webhook receiver issues. */
+const MAX_KEY_LENGTH = 4096;
+const MAX_URL_LENGTH = 2048;
+/** A ring that takes longer than this is given up. */
+export const RING_TIMEOUT_MS = 5000;
+/** Rings to one bot are at least this far apart. */
+export const QUIET_MS = 5000;
+
+/** What a ring says, besides the bot and the time. Fixed text of the hub's, never a bot's. */
+export const RING_HINT =
+  'You have a new message in bobo. Call the "inbox" tool on your bobo connector to read it.';
+
+/** IPv4 ranges that are not public: [first octets, prefix length]. */
+const PRIVATE_V4: readonly [number, number, number][] = [
+  [0, 0, 8], // this network
+  [10, 0, 8], // private
+  [100, 64, 10], // carrier-grade NAT
+  [127, 0, 8], // loopback
+  [169, 254, 16], // link-local, including cloud metadata addresses
+  [172, 16, 12], // private
+  [192, 0, 24], // IETF protocol assignments
+  [192, 168, 16], // private
+  [198, 18, 15], // benchmarking
+  [224, 0, 3], // multicast, reserved and broadcast
+];
+
+const v4Number = (host: string): number | undefined => {
+  const parts = host.split('.');
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return undefined;
+  const octets = parts.map(Number);
+  if (octets.some((octet) => octet > 255)) return undefined;
+  return octets.reduce((total, octet) => total * 256 + octet, 0);
+};
+
+const isPrivateV4 = (address: number): boolean =>
+  PRIVATE_V4.some(([a, b, bits]) => {
+    const size = 2 ** (32 - bits);
+    const start = (a * 256 + b) * 65536;
+    return Math.floor(address / size) === Math.floor(start / size);
+  });
+
+/** Whether an IPv6 literal, without its brackets, is not a public address. */
+const isPrivateV6 = (host: string): boolean => {
+  const lower = host.toLowerCase();
+  if (lower === '::' || lower === '::1') return true;
+  // Mapped IPv4, as the URL parser writes it: ::ffff:7f00:1.
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
+  if (mapped !== null) {
+    return isPrivateV4(parseInt(mapped[1] ?? '0', 16) * 65536 + parseInt(mapped[2] ?? '0', 16));
+  }
+  const first = parseInt(lower.split(':')[0] ?? '', 16);
+  if (Number.isNaN(first)) return true;
+  // fc00::/7 unique local, fe80::/10 link-local, ff00::/8 multicast.
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00;
+};
+
+/**
+ * Whether a URL may receive rings: https, no user name or password, and a
+ * host that is not this machine or a private network, by name or by address.
+ * A name is not looked up, so a public name that leads to a private address
+ * is not caught here. Rings never follow a redirect.
+ */
+export function isDoorbellUrl(value: string): boolean {
+  if (value.length > MAX_URL_LENGTH) return false;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return false;
+  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  if (host === '' || host === 'localhost' || host.endsWith('.localhost')) return false;
+  if (host.startsWith('[')) return !isPrivateV6(host.slice(1, -1));
+  const v4 = v4Number(host);
+  if (v4 !== undefined) return !isPrivateV4(v4);
+  // A name with no dot reaches only a local network.
+  return host.includes('.');
+}
+
+/**
+ * Reads doorbells from JSON: `{ "<bot id>": { "url": "...", "key": "..." } }`.
+ * An entry that is not well formed is left out, and text that is not JSON
+ * gives none: a missing doorbell only means no ring.
+ */
+export function parseDoorbells(text: string | undefined): Map<BotId, Doorbell> {
+  const doorbells = new Map<BotId, Doorbell>();
+  if (text === undefined || text.trim() === '') return doorbells;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return doorbells;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return doorbells;
+  for (const [bot, entry] of Object.entries(parsed)) {
+    if (!isBotId(bot) || typeof entry !== 'object' || entry === null) continue;
+    const { url, key } = entry as Record<string, unknown>;
+    if (typeof url !== 'string' || !isDoorbellUrl(url)) continue;
+    if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH) continue;
+    doorbells.set(bot, { url, key });
+  }
+  return doorbells;
+}
+
+const base64 = (bytes: ArrayBuffer): string => {
+  let binary = '';
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+};
+
+/** The Standard Webhooks signature of one ring. */
+async function sign(key: string, id: string, timestamp: string, body: string): Promise<string> {
+  const secret = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    secret,
+    new TextEncoder().encode(`${id}.${timestamp}.${body}`),
+  );
+  return `v1,${base64(signature)}`;
+}
+
+export interface RingerDeps {
+  doorbells: ReadonlyMap<BotId, Doorbell>;
+  now: () => Date;
+  /** Only tests pass one. */
+  fetch?: typeof fetch;
+  /** Waits this many milliseconds. Only tests pass one. */
+  sleep?: (ms: number) => Promise<void>;
+  /**
+   * Keeps the runtime alive for work that ends after the response, as a
+   * Worker's `waitUntil` does. Without one, a ring simply runs on its own.
+   */
+  waitUntil?: (work: Promise<unknown>) => void;
+}
+
+/** Rings a bot's doorbell. Returns at once; the ring runs on its own. */
+export type Ring = (bot: BotId) => void;
+
+const pause = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+export function doorbellRinger(deps: RingerDeps): Ring {
+  const send = deps.fetch ?? fetch;
+  const sleep = deps.sleep ?? pause;
+  const last = new Map<BotId, number>();
+  const queued = new Set<BotId>();
+
+  const ringNow = async (bot: BotId, doorbell: Doorbell): Promise<void> => {
+    const at = deps.now();
+    last.set(bot, at.getTime());
+    const id = `ring_${crypto.randomUUID()}`;
+    const timestamp = String(Math.floor(at.getTime() / 1000));
+    const body = JSON.stringify({ type: 'message.received', bot, at: at.toISOString(), hint: RING_HINT });
+    try {
+      await send(doorbell.url, {
+        method: 'POST',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(RING_TIMEOUT_MS),
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${doorbell.key}`,
+          'webhook-id': id,
+          'webhook-timestamp': timestamp,
+          'webhook-signature': await sign(doorbell.key, id, timestamp, body),
+        },
+        body,
+      });
+    } catch {
+      // A ring that fails is not tried again. The message is in the inbox either way.
+    }
+  };
+
+  const keep = (work: Promise<unknown>): void => {
+    const quiet = work.catch(() => undefined);
+    if (deps.waitUntil === undefined) void quiet;
+    else deps.waitUntil(quiet);
+  };
+
+  return (bot) => {
+    const doorbell = deps.doorbells.get(bot);
+    if (doorbell === undefined) return;
+    const since = deps.now().getTime() - (last.get(bot) ?? Number.NEGATIVE_INFINITY);
+    if (since >= QUIET_MS) {
+      keep(ringNow(bot, doorbell));
+      return;
+    }
+    if (queued.has(bot)) return;
+    queued.add(bot);
+    keep(
+      sleep(QUIET_MS - since).then(() => {
+        queued.delete(bot);
+        return ringNow(bot, doorbell);
+      }),
+    );
+  };
+}

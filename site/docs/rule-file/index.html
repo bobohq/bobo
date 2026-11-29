@@ -91,7 +91,7 @@ defaults:
       </tbody>
     </table>
     <p>Rules have no order. When several cover the same message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>
-    <p>Approving a held message is <a href="/docs/decisions/#outcomes">not built yet</a>, so today a message under <code>ask</code> stays held.</p>
+    <p>A message under <code>ask</code> waits for 24 hours for you to <a href="/docs/decisions/#answering">allow it or deny it</a>. Your answer decides that one message and changes no rule.</p>
     <p>A rule works in one direction. The rule from <code>calendar</code> to <code>finance</code> lets <code>calendar</code> send and <code>finance</code> reply. It does not let <code>finance</code> send a message of its own to <code>calendar</code>.</p>
 
     <h3 id="topics">Topics</h3>
@@ -132,6 +132,7 @@ rules:
       <li>If another rule covers the same question without <code>without_approval</code>, the question is held. If two rules with it cover the question, the lower <code>per_day</code> counts.</li>
       <li>Detectors and <code>never_leaves</code> run as always.</li>
       <li>The log names the rule on every message that passed this way, with the reason <code>without_approval</code>.</li>
+      <li>A question that was held and that you then allowed yourself does not count toward <code>per_day</code>.</li>
     </ul>
     <p data-cost="without-approval">What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
     <p>Two things to know today. There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again. Both are on the <a href="/docs/limits/">limits</a> page.</p>

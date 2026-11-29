@@ -302,7 +302,7 @@ describe('the hub on the Workers runtime, without a setup token', () => {
         const unknown = await hub.workers.fetch('/no-such-path');
         expect(unknown.status).toBe(404);
         const body = await unknown.text();
-        for (const path of ['/setup', '/setup/rules', '/setup/log', '/setup/bots/calendar/key']) {
+        for (const path of ['/setup', '/setup/rules', '/setup/log', '/setup/held', '/setup/bots/calendar/key']) {
           for (const method of ['GET', 'PUT', 'POST']) {
             const response = await hub.owner(path, { method, token });
             expect(response.status).toBe(404);

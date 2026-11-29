@@ -9,6 +9,7 @@ import type {
   LogEntry,
   LogEvent,
   SaveResult,
+  SettleResult,
   Store,
   StoredMessage,
 } from './types';
@@ -79,6 +80,34 @@ export class MemoryStore implements Store {
     const cursor = page.after === undefined ? -1 : inbox.findIndex((m) => m.id === page.after);
     const limit = Math.max(0, Math.floor(page.limit));
     return Promise.resolve(structuredClone(inbox.slice(cursor + 1, cursor + 1 + limit)));
+  }
+
+  listPending(): Promise<StoredMessage[]> {
+    return Promise.resolve(structuredClone(this.#messages.filter((m) => m.state === 'pending')));
+  }
+
+  settleMessage(
+    id: string,
+    state: 'delivered' | 'denied' | 'expired',
+    event: LogEvent,
+  ): Promise<SettleResult> {
+    // In turn with every other write, so of two calls for one message the
+    // second finds it settled.
+    return this.#inTurn(async (): Promise<SettleResult> => {
+      const index = this.#messages.findIndex((message) => message.id === id);
+      const pending = this.#messages[index];
+      if (pending?.state !== 'pending') return { settled: false };
+      // The entry first: if it cannot be written, the message stays pending.
+      const entry = await this.#append(event);
+      const settled: StoredMessage =
+        state === 'delivered' ? { ...pending, state } : { ...pending, state, text: '' };
+      this.#messages.splice(index, 1);
+      // A delivered message arrives now: it goes to the end of the inbox, so
+      // a bot that already read past its old place still finds it.
+      if (state === 'delivered') this.#messages.push(settled);
+      else this.#messages.splice(index, 0, settled);
+      return { settled: true, entry, message: structuredClone(settled) };
+    });
   }
 
   appendLog(event: LogEvent): Promise<LogEntry> {

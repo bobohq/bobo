@@ -48,12 +48,30 @@
     </ul>
 
     <div class="callout">
-      <strong>Approving a held message is not built yet.</strong>
-      <p>There is no screen, link or command to approve or refuse a held message. Today a held message stays held and is never delivered.</p>
+      <strong>You answer a held message through a link.</strong>
+      <p>The hub gives you a link to allow the message and a link to deny it. It does not tell you that a message waits: you have to look. <a href="#answering">Answering a held message</a> has the rest.</p>
     </div>
 
     <p>When several rules cover one message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>
     <p>The sender learns the status and a short reason code, such as <code>no_rule</code>. Which rule matched and which detector fired go to the log, which is for you. There is no screen to read the log yet.</p>
+
+    <h3 id="answering">Answering a held message</h3>
+    <p>When the hub holds a message, it prints two links in its terminal:</p>
+    <pre tabindex="0"><code data-held-notice>Held for you: a message from calendar to finance, on budget-check.
+  Open to allow: http://127.0.0.1:8787/approvals/...
+  Open to deny:  http://127.0.0.1:8787/approvals/...
+  The links work until ...</code></pre>
+    <p>Open one in a browser on the machine the hub runs on. The page shows who sent the message, to whom, on what topic, why it waits and its text, with two buttons: Allow and Deny. Either link shows the same page. It is made for a phone and runs no script. Opening the page changes nothing: the message is answered only when you press a button.</p>
+    <ul data-list="answering">
+      <li>Allow delivers the message to the receiver's inbox, with the text you were shown.</li>
+      <li>Deny ends it. It is never delivered, and its text is no longer kept.</li>
+      <li>A held message waits for 24 hours. Then it expires: it is never delivered, and its text is no longer kept.</li>
+      <li>A link works for 15 minutes, and once. After your answer both links of the message are refused.</li>
+      <li>Your answer decides that one message. It changes no rule, and the next message on the same route is held again.</li>
+      <li>A held reply is answered the same way. It uses up the one reply to its message, whatever you decide.</li>
+      <li>The log gets an entry for each ending: allowed by you, denied by you, or expired.</li>
+    </ul>
+    <p>What is missing: the hub does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires. Whoever has a link can give either answer, so do not paste one where others can read it. The page is plain: there is no dashboard yet.</p>
 
     <h3 id="path-check">The path check</h3>
     <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>

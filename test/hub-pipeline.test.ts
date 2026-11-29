@@ -62,6 +62,7 @@ async function setup(evaluate: Evaluate, extra: Partial<PipelineDeps> = {}) {
       return `msg-${String(count)}`;
     },
     maxTextBytes: 200,
+    holdMs: 24 * 60 * 60 * 1000,
     ...extra,
   };
   const everything = async () =>

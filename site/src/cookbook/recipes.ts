@@ -76,7 +76,8 @@ export const COOKBOOK_FILE = 'cookbook/index.html';
 export const recipePath = (slug: string): string => `/cookbook/${slug}/`;
 export const recipeFile = (slug: string): string => `cookbook/${slug}/index.html`;
 
-const NOT_BUILT = 'Approving a held message is not built yet';
+/** What every recipe that holds a message says against itself, until there is a doorbell. */
+const NOT_TOLD = 'The hub does not tell you when a message waits for you';
 
 // A well-known test card number and the example key from a cloud provider's
 // own documentation. Neither is real. The key is written in two parts so that
@@ -173,8 +174,8 @@ export const RECIPES: readonly Recipe[] = [
         text: 'A bot that can pay cannot use this. If your money bot can also pay or move money, a rule file with without_approval is not valid and everything is blocked. Take the line out, and every question and every answer is held for you.',
       },
       {
-        id: 'approving-not-built',
-        text: `${NOT_BUILT}, so today a question over the three stays held and gets no answer.`,
+        id: 'not-told',
+        text: `${NOT_TOLD}, so a question over the three gets no answer until you look and allow it. After 24 hours it expires.`,
       },
       {
         id: 'yes-no-is-coarse',
@@ -293,10 +294,10 @@ export const RECIPES: readonly Recipe[] = [
       },
     ],
     cons: [
-      { id: 'approving-not-built', text: `${NOT_BUILT}, so today nothing from the inbox bot arrives.` },
+      { id: 'not-told', text: `${NOT_TOLD}, so nothing from the inbox bot arrives until you look and allow it.` },
       {
         id: 'asked-often',
-        text: 'When approving is built, you will be asked often. That is the cost of a bot that reads strangers.',
+        text: 'You will be asked often. That is the cost of a bot that reads strangers.',
       },
       {
         id: 'summary-can-mislead',
@@ -421,7 +422,7 @@ export const RECIPES: readonly Recipe[] = [
         id: 'no-path-check-here',
         text: 'No bot here holds sensitive data, so nothing is held by the path check. If your shopping bot has a saved card, these risk facts are wrong for you.',
       },
-      { id: 'approving-not-built', text: `${NOT_BUILT}, so today a request to order stays held.` },
+      { id: 'not-told', text: `${NOT_TOLD}, so a request to order waits until you look and allow it.` },
     ],
     messages: [
       {
@@ -538,8 +539,8 @@ export const RECIPES: readonly Recipe[] = [
         text: 'bobo sees only what crosses it. What the travel bot does on the web with a time window is outside its reach.',
       },
       {
-        id: 'approving-not-built',
-        text: `${NOT_BUILT}, so today the travel bot gets no answer from the money bot.`,
+        id: 'not-told',
+        text: `${NOT_TOLD}, so the travel bot gets no answer from the money bot until you look and allow it.`,
       },
     ],
     messages: [
@@ -652,7 +653,7 @@ export const RECIPES: readonly Recipe[] = [
         id: 'detectors-miss',
         text: 'The detectors know a fixed list of forms. A password written in plain words passes.',
       },
-      { id: 'approving-not-built', text: `${NOT_BUILT}, so today a request to correct a note stays held.` },
+      { id: 'not-told', text: `${NOT_TOLD}, so a request to correct a note waits until you look and allow it.` },
     ],
     messages: [
       {
@@ -758,8 +759,8 @@ export const RECIPES: readonly Recipe[] = [
         text: 'Nothing passes on its own in this recipe. Every message between these two bots is held or blocked.',
       },
       {
-        id: 'approving-not-built',
-        text: `${NOT_BUILT}, so today the coding agent cannot get a deploy through bobo at all.`,
+        id: 'not-told',
+        text: `${NOT_TOLD}, so a deploy request waits until you look and allow it. After 24 hours it expires.`,
       },
       {
         id: 'words-not-code',

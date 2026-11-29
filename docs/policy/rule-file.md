@@ -93,6 +93,8 @@ Each rule covers messages from any bot in `from` to any bot in `to`, on any topi
 
 Rules have no order. When several cover the same message, the strictest decision wins: `block` over `ask` over `allow`.
 
+A message under `ask` waits for you for 24 hours. Allow it and it is delivered. Deny it, or let the time pass, and it never is. Your answer decides that one message and changes no rule. See [Approvals](../../ARCHITECTURE.md#approvals).
+
 ### `topics`
 
 The sending bot names one topic for each message. A topic is written like a bot id: 1 to 32 lowercase letters, digits and `-`, starting with a letter. A message whose topic is written any other way is blocked, even under a rule that covers every topic. A message whose topic no rule covers has no rule, even when another rule covers the same two bots on another topic.
@@ -220,6 +222,7 @@ What happens then:
 - If another rule covers the same question without `without_approval`, the question is held. If two rules with it cover the question, the lower `per_day` counts.
 - Detectors and `never_leaves` run as always.
 - The log names the rule on every message that passed this way, with the reason `without_approval`.
+- A question that was held and that you then allowed yourself does not count toward `per_day`.
 
 What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. `per_day` is what makes that slow, and the log is where you would see it. Keep `per_day` as low as your day needs, and do not use `without_approval` for a bot whose answers you would not want guessed at.
 

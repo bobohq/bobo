@@ -15,6 +15,7 @@ import {
   type LogEntry,
   type LogEvent,
   type SaveResult,
+  type SettleResult,
   type Store,
   type StoredMessage,
 } from '../src/store/index';
@@ -86,6 +87,9 @@ class RemoteStore implements Store {
   getMessage = (id: string) => this.#call('getMessage', id) as Promise<StoredMessage | undefined>;
   listInbox = (id: string, page: InboxPage) =>
     this.#call('listInbox', id, page) as Promise<StoredMessage[]>;
+  listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;
+  settleMessage = (id: string, state: 'delivered' | 'denied' | 'expired', event: LogEvent) =>
+    this.#call('settleMessage', id, state, event) as Promise<SettleResult>;
   appendLog = (event: LogEvent) => this.#call('appendLog', event) as Promise<LogEntry>;
   readLog = () => this.#call('readLog') as Promise<LogEntry[]>;
 }

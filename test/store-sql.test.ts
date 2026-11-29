@@ -19,7 +19,15 @@ import {
   type SqlValue,
 } from '../src/store/index';
 import { openSqlite, withDatabaseFile, type TestDatabase } from './helpers/sqlite';
-import { blocked, bot, message, save, storeContract } from './helpers/store-contract';
+import {
+  blocked,
+  bot,
+  heldMessage,
+  message,
+  save,
+  settle,
+  storeContract,
+} from './helpers/store-contract';
 
 const opened: TestDatabase[] = [];
 
@@ -51,7 +59,7 @@ function failing(db: SqlDatabase, breaks: RegExp): SqlDatabase & { failures: num
   return wrapped;
 }
 
-const count = (db: SqlDatabase, table: 'bots' | 'log' | 'messages'): unknown =>
+const count = (db: SqlDatabase, table: 'bots' | 'log' | 'messages' | 'held'): unknown =>
   db.query(`SELECT COUNT(*) AS n FROM ${table}`)[0]?.['n'];
 
 describe('SqlStore: a failed write leaves nothing behind', () => {
@@ -101,6 +109,158 @@ describe('SqlStore: a failed write leaves nothing behind', () => {
     const store = new SqlStore(failing(db, /INSERT INTO bots/));
     await expect(store.putBot(bot('finance', 'b'))).rejects.toThrow('disk full');
     expect(await store.listBots()).toEqual([bot('finance', 'a')]);
+  });
+});
+
+describe('SqlStore: an answer to a held message that cannot be written', () => {
+  const failures: [string, RegExp, 'owner_allowed' | 'owner_denied' | 'expired'][] = [
+    ['the log entry, on allow', /INSERT INTO log/, 'owner_allowed'],
+    ['the log entry, on deny', /INSERT INTO log/, 'owner_denied'],
+    ['the delivered message', /INSERT INTO messages/, 'owner_allowed'],
+    ['the removal of the pending message', /DELETE FROM messages/, 'owner_allowed'],
+    ['the denied message', /UPDATE messages/, 'owner_denied'],
+    ['the expired message', /UPDATE messages/, 'expired'],
+  ];
+  for (const [what, breaks, code] of failures) {
+    it(`leaves the message held, with its text, and logs nothing: ${what}`, async () => {
+      const db = database();
+      const held = heldMessage({ text: 'Pay the invoice?' });
+      await save(new SqlStore(db), held);
+
+      const broken = failing(db, breaks);
+      await expect(settle(new SqlStore(broken), held, code)).rejects.toThrow('disk full');
+      expect(broken.failures).toBe(1);
+
+      const store = new SqlStore(db);
+      expect(await store.getMessage(held.id)).toStrictEqual(held);
+      expect(await store.listPending()).toStrictEqual([held]);
+      expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
+      expect(count(db, 'log')).toBe(1);
+      expect(count(db, 'messages')).toBe(1);
+
+      // It can still be answered, and the chain carries on unbroken.
+      expect(await settle(store, held, 'owner_allowed')).toMatchObject({ settled: true });
+      expect(await store.listInbox('finance', { limit: 10 })).toHaveLength(1);
+      expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true, entries: 2 });
+    });
+  }
+
+  it('keeps no message and no log entry when the held record cannot be written', async () => {
+    const db = database();
+    const store = new SqlStore(failing(db, /INSERT INTO held/));
+    await expect(save(store, heldMessage())).rejects.toThrow('disk full');
+    expect(count(db, 'log')).toBe(0);
+    expect(count(db, 'messages')).toBe(0);
+    expect(count(db, 'held')).toBe(0);
+  });
+});
+
+describe('SqlStore: held messages in a database', () => {
+  it('are still held, with why and until when, after the store is opened again', async () => {
+    await withDatabaseFile(async (path) => {
+      const before = openSqlite(path);
+      const held = heldMessage({ text: 'before\0after' });
+      const answered = heldMessage();
+      const first = new SqlStore(before);
+      await save(first, held);
+      await save(first, answered);
+      await settle(first, answered, 'owner_denied');
+      before.close();
+
+      const after = openSqlite(path);
+      try {
+        const second = new SqlStore(after);
+        expect(await second.listPending()).toStrictEqual([held]);
+        // Settled stays settled across a restart: the link cannot be used again.
+        expect(await settle(second, answered, 'owner_allowed')).toEqual({ settled: false });
+        expect(await settle(second, held, 'owner_allowed')).toMatchObject({ settled: true });
+        expect(await second.listInbox('finance', { limit: 10 })).toStrictEqual([
+          { ...held, state: 'delivered' },
+        ]);
+        expect(await verifyLog(await second.readLog())).toMatchObject({ ok: true, entries: 4 });
+      } finally {
+        after.close();
+      }
+    });
+  });
+
+  it('settle a message once when two stores on one database answer together', async () => {
+    const db = database();
+    const held = heldMessage();
+    await save(new SqlStore(db), held);
+    const stores = [new SqlStore(db), new SqlStore(db), new SqlStore(db)];
+    const results = await Promise.all(
+      Array.from({ length: 9 }, (_, n) => {
+        const store = stores[n % stores.length];
+        if (store === undefined) throw new Error('no store');
+        return settle(store, held, n % 2 === 0 ? 'owner_allowed' : 'owner_denied');
+      }),
+    );
+    expect(results.filter((result) => result.settled)).toHaveLength(1);
+    const log = await new SqlStore(db).readLog();
+    expect(log).toHaveLength(2);
+    expect(await verifyLog(log)).toMatchObject({ ok: true });
+    expect(count(db, 'messages')).toBe(1);
+  });
+
+  it('open a database that was made before approvals existed', async () => {
+    const db = database();
+    // The tables as the store made them before this change, with one message in each state it knew.
+    db.query(`CREATE TABLE bots (id TEXT NOT NULL PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE,
+      reads_untrusted INTEGER NOT NULL, holds_sensitive INTEGER NOT NULL, acts_outside INTEGER NOT NULL)`);
+    db.query(`CREATE TABLE log (seq INTEGER NOT NULL PRIMARY KEY, prev TEXT NOT NULL UNIQUE,
+      hash TEXT NOT NULL UNIQUE, event_json TEXT NOT NULL)`);
+    db.query(`CREATE TABLE messages (arrival INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL, from_bot TEXT NOT NULL, to_bot TEXT NOT NULL, topic TEXT NOT NULL,
+      text_json TEXT NOT NULL, state TEXT NOT NULL, sent_at TEXT NOT NULL,
+      sender_reads_untrusted INTEGER NOT NULL, in_reply_to TEXT UNIQUE)`);
+    const insert = (id: string, state: string): SqlRow[] =>
+      db.query(
+        `INSERT INTO messages (id, kind, from_bot, to_bot, topic, text_json, state, sent_at, sender_reads_untrusted)
+         VALUES (?, 'message', 'calendar', 'finance', 'budget-check', '"old"', ?, 'then', 0)`,
+        [id, state],
+      );
+    insert('old-delivered', 'delivered');
+    insert('old-pending', 'pending');
+
+    const store = new SqlStore(db);
+    expect((await store.listInbox('finance', { limit: 10 })).map((each) => each.id)).toEqual([
+      'old-delivered',
+    ]);
+    // The old pending message is there, and has nothing that says until when it may be allowed.
+    const [old] = await store.listPending();
+    expect(old).toMatchObject({ id: 'old-pending', state: 'pending' });
+    expect(old).not.toHaveProperty('held');
+
+    const held = heldMessage();
+    await save(store, held);
+    expect(await store.listPending()).toHaveLength(2);
+    expect(await settle(store, held, 'owner_allowed')).toMatchObject({ settled: true });
+    expect((await store.listInbox('finance', { limit: 10 })).map((each) => each.id)).toEqual([
+      'old-delivered',
+      held.id,
+    ]);
+  });
+
+  it('refuse a held record that is not what the store wrote', async () => {
+    const db = database();
+    const store = new SqlStore(db);
+    const held = heldMessage();
+    await save(store, held);
+    db.query(`UPDATE held SET reasons_json = '42' WHERE message_id = ?`, [held.id]);
+    await expect(store.getMessage(held.id)).rejects.toThrow();
+    await expect(store.listPending()).rejects.toThrow();
+    db.query(`UPDATE held SET reasons_json = '[{"no":"code"}]' WHERE message_id = ?`, [held.id]);
+    await expect(store.getMessage(held.id)).rejects.toThrow();
+  });
+
+  it('keep one held record per message', () => {
+    const db = database();
+    new SqlStore(db);
+    const insert = (): SqlRow[] =>
+      db.query(`INSERT INTO held (message_id, reasons_json, expires_at) VALUES ('m1', '[]', 'then')`);
+    insert();
+    expect(insert).toThrow();
   });
 });
 

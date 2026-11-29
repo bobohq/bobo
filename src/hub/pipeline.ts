@@ -10,9 +10,14 @@
 //
 // Default deny: anything unexpected ends as a block, and the log entry of a
 // block never holds the text.
+//
+// A message the policy answers with `ask` is stored as pending, with why it
+// was held and until when the owner can answer. It reaches an inbox only if
+// the owner allows it in that time: see approvals.ts.
 
 import type { BotId, Decision, Reason, Topic } from '../policy';
 import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
+import { expireHeld } from './approvals';
 import { DAY_MS, oneAtATime, passedWithoutApproval } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
@@ -29,6 +34,36 @@ export interface PipelineDeps extends DecideDeps {
   now: () => Date;
   newId: () => string;
   maxTextBytes: number;
+  /** How long a held message waits for the owner, in milliseconds. After that it expires undelivered. */
+  holdMs: number;
+  /**
+   * Told about each message right after it was held. What it does, and
+   * whether it fails, changes nothing about the message or its receipt.
+   */
+  onHeld?: (message: StoredMessage) => void | Promise<void>;
+}
+
+/** How often, at most, a submission looks for held messages whose time is up. */
+const SWEEP_EVERY_MS = 60 * 1000;
+
+const lastSweep = new WeakMap<Store, number>();
+
+/**
+ * Ends the held messages whose time is up, so that the log says so even if
+ * the owner never looks. It is housekeeping: it runs at most once a minute
+ * for a store, and a failure here changes nothing for the message at hand. An
+ * expired message can never be allowed, whether or not this has run.
+ */
+async function sweepExpired(deps: PipelineDeps): Promise<void> {
+  const now = deps.now();
+  const last = lastSweep.get(deps.store);
+  if (last !== undefined && Math.abs(now.getTime() - last) < SWEEP_EVERY_MS) return;
+  lastSweep.set(deps.store, now.getTime());
+  try {
+    await expireHeld(deps.store, now);
+  } catch {
+    // Tried again at the next sweep.
+  }
 }
 
 /**
@@ -99,6 +134,8 @@ export async function submit(
     return { status: 'blocked', reasons: codes(reasons) };
   };
 
+  await sweepExpired(deps);
+
   let route: Route = { to: null, topic: null };
   try {
     // Where is it going? A message says. A reply goes back along the message
@@ -157,12 +194,30 @@ export async function submit(
         sent_at: at,
         sender_reads_untrusted: caller.facts.reads_untrusted,
         ...(route.in_reply_to === undefined ? {} : { in_reply_to: route.in_reply_to }),
+        // A held message is kept with why it was held and until when the
+        // owner can answer it.
+        ...(delivered
+          ? {}
+          : {
+              held: {
+                reasons: decision.reasons,
+                expires_at: new Date(Date.parse(at) + deps.holdMs).toISOString(),
+              },
+            }),
       };
       const saved = await deps.store.saveMessage(message, {
         ...event(route, decision.outcome, decision.reasons),
         message_id: message.id,
       });
       if (!saved.saved) return block(route, [{ code: saved.why }]);
+
+      if (!delivered && deps.onHeld !== undefined) {
+        try {
+          await deps.onHeld(message);
+        } catch {
+          // The message is held and logged. Telling the owner is not part of the decision.
+        }
+      }
 
       return {
         status: delivered ? 'delivered' : 'held',

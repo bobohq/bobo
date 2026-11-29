@@ -23,6 +23,9 @@ export function passedWithoutApproval(
 ): number {
   let passed = 0;
   for (const { event } of entries) {
+    // Only a decision of the pipeline counts. A message the owner allowed is
+    // logged as an approval, and passed with the owner, not without.
+    if (event.type !== 'decision') continue;
     if (event.kind !== 'message' || event.outcome !== 'allow') continue;
     if (event.from !== from || event.to !== to) continue;
     if (!event.reasons.some((reason) => reason.code === 'without_approval')) continue;

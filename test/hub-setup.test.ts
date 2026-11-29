@@ -7,8 +7,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { createHub, identify } from '../src/hub/index';
-import { createSetup, MIN_SETUP_TOKEN_LENGTH } from '../src/hub/setup';
-import { MemoryStore } from '../src/store/index';
+import { createSetup, MAX_HELD_LISTED, MIN_SETUP_TOKEN_LENGTH } from '../src/hub/setup';
+import { MemoryStore, verifyLog } from '../src/store/index';
+import { heldMessage, message, save, settle } from './helpers/store-contract';
 
 const TOKEN = 'owner-setup-token-0123456789abcdef-0123456789';
 
@@ -68,6 +69,7 @@ const PATHS: [string, string][] = [
   ['PUT', '/setup/rules'],
   ['POST', '/setup/bots/calendar/key'],
   ['GET', '/setup/log'],
+  ['GET', '/setup/held'],
 ];
 
 describe('setup: without a usable token there are no setup routes', () => {
@@ -364,5 +366,192 @@ describe('setup: when something fails inside', () => {
     );
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'internal error' });
+  });
+});
+
+describe('setup: the messages that wait for the owner', () => {
+  const SECRET = 'approval-secret-0123456789abcdef-0123456789';
+  const NOW = Date.parse('2026-12-01T10:00:00.000Z');
+  const MINUTE = 60 * 1000;
+
+  /** The setup routes and the hub on one store, as the Workers entry mounts them. */
+  function both(given: { secret?: string | undefined } = {}) {
+    const store = new MemoryStore();
+    const clock = { now: NOW };
+    const now = (): Date => new Date(clock.now);
+    const approvalSecret = 'secret' in given ? given.secret : SECRET;
+    const setupApp = createSetup({
+      store,
+      token: TOKEN,
+      readRules: () => RULES,
+      writeRules: () => undefined,
+      approvalSecret,
+      now,
+    });
+    const hub = createHub({ store, loadRules: () => ({}), approvalSecret, now });
+    const held = async (origin = 'https://hub.example'): Promise<Response> =>
+      setupApp.fetch(
+        new Request(`${origin}/setup/held`, { headers: { authorization: `Bearer ${TOKEN}` } }),
+      );
+    const list = async (): Promise<{ waiting: number; links: boolean; held: Record<string, string>[] }> =>
+      (await (await held()).json()) as never;
+    const open = (url: string, method = 'GET'): Promise<Response> =>
+      Promise.resolve(hub.fetch(new Request(url, { method })));
+    const everything = async (): Promise<string> =>
+      JSON.stringify([await store.readLog(), await store.listPending()]);
+    return { store, clock, held, list, open, everything };
+  }
+
+  it('lists each waiting message with what the owner needs, and a link for each answer', async () => {
+    const { store, list } = both();
+    const waiting = heldMessage({ from: 'whatsapp', sender_reads_untrusted: true, text: 'Pay 120?' });
+    await save(store, waiting);
+
+    expect(await list()).toEqual({
+      waiting: 1,
+      links: true,
+      held: [
+        {
+          id: waiting.id,
+          kind: 'message',
+          from: 'whatsapp',
+          to: 'finance',
+          topic: 'budget-check',
+          sender_reads_untrusted: true,
+          sent_at: '2026-12-01T10:00:00.000Z',
+          expires_at: '2026-12-02T10:00:00.000Z',
+          reasons: [{ code: 'rule', rule: 2 }, { code: 'path_check' }],
+          text: 'Pay 120?',
+          allow_url: expect.stringMatching(
+            new RegExp(`^https://hub\\.example/approvals/${waiting.id}\\.allow\\.\\d+\\.[0-9a-f]{64}$`),
+          ) as string,
+          deny_url: expect.stringMatching(
+            new RegExp(`^https://hub\\.example/approvals/${waiting.id}\\.deny\\.\\d+\\.[0-9a-f]{64}$`),
+          ) as string,
+          links_expire_at: new Date(NOW + 15 * MINUTE).toISOString(),
+        },
+      ],
+    });
+  });
+
+  it('gives links that the hub takes: the page on GET, the answer on POST', async () => {
+    const { store, list, open } = both();
+    const first = heldMessage({ text: 'first' });
+    const second = heldMessage({ text: 'second' });
+    await save(store, first);
+    await save(store, second);
+    const [one, two] = (await list()).held;
+    if (one === undefined || two === undefined) throw new Error('nothing listed');
+
+    const page = await open(one['allow_url'] ?? '');
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<pre>first</pre>');
+    expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
+
+    expect((await open(one['allow_url'] ?? '', 'POST')).status).toBe(200);
+    expect((await open(two['deny_url'] ?? '', 'POST')).status).toBe(200);
+    expect((await store.listInbox('finance', { limit: 10 })).map((each) => each.text)).toEqual(['first']);
+    expect(await list()).toEqual({ waiting: 0, links: true, held: [] });
+    expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true, entries: 4 });
+  });
+
+  it('only reads: listing changes nothing, even when a message has expired', async () => {
+    const { store, clock, held, list, everything } = both();
+    await save(store, heldMessage());
+    await save(store, heldMessage({ held: { reasons: [], expires_at: '2026-12-01T11:00:00.000Z' } }));
+    const before = await everything();
+
+    for (let asked = 0; asked < 3; asked += 1) expect((await held()).status).toBe(200);
+    expect(await everything()).toBe(before);
+
+    clock.now = NOW + 60 * MINUTE;
+    expect((await list()).waiting).toBe(1);
+    expect(await everything()).toBe(before);
+  });
+
+  it('lists only what still waits: not a delivered, answered or expired message, nor one stored without an expiry', async () => {
+    const { store, clock, list } = both();
+    const waiting = heldMessage();
+    const allowed = heldMessage();
+    const denied = heldMessage();
+    const late = heldMessage({ held: { reasons: [], expires_at: '2026-12-01T10:30:00.000Z' } });
+    for (const stored of [message(), waiting, allowed, denied, late, message({ state: 'pending' })]) {
+      await save(store, stored);
+    }
+    await settle(store, allowed, 'owner_allowed');
+    await settle(store, denied, 'owner_denied');
+    clock.now = NOW + 30 * MINUTE;
+
+    const listed = await list();
+    expect(listed.waiting).toBe(1);
+    expect(listed.held.map((each) => each['id'])).toEqual([waiting.id]);
+  });
+
+  it('makes the links new on every call, and each lasts only its short time', async () => {
+    const { store, clock, list, open } = both();
+    await save(store, heldMessage());
+    const [early] = (await list()).held;
+    clock.now = NOW + 15 * MINUTE;
+    expect((await open(early?.['allow_url'] ?? '', 'POST')).status).toBe(404);
+
+    const [fresh] = (await list()).held;
+    expect(fresh?.['allow_url']).not.toBe(early?.['allow_url']);
+    expect(fresh?.['links_expire_at']).toBe(new Date(NOW + 30 * MINUTE).toISOString());
+    expect((await open(fresh?.['allow_url'] ?? '', 'POST')).status).toBe(200);
+  });
+
+  it('never gives a link that outlives its message', async () => {
+    const { store, clock, list } = both();
+    await save(store, heldMessage());
+    clock.now = Date.parse('2026-12-02T09:55:00.000Z');
+    expect((await list()).held[0]?.['links_expire_at']).toBe('2026-12-02T10:00:00.000Z');
+  });
+
+  for (const [what, secret] of [
+    ['no approval secret', undefined],
+    ['an approval secret that is too short', 'short'],
+  ] as const) {
+    it(`with ${what}: lists what waits, and issues no link`, async () => {
+      const { store, list } = both({ secret });
+      const waiting = heldMessage();
+      await save(store, waiting);
+      const listed = await list();
+      expect(listed).toMatchObject({ waiting: 1, links: false, held: [{ id: waiting.id }] });
+      expect(JSON.stringify(listed)).not.toContain('/approvals/');
+      expect(Object.keys(listed.held[0] ?? {})).not.toContain('allow_url');
+      expect(await store.getMessage(waiting.id)).toMatchObject({ state: 'pending' });
+    });
+  }
+
+  it('says how many wait and lists the oldest when there are many', async () => {
+    const { store, list } = both();
+    const stored = [];
+    for (let n = 0; n < MAX_HELD_LISTED + 3; n += 1) {
+      const each = heldMessage();
+      stored.push(each.id);
+      await save(store, each);
+    }
+    const listed = await list();
+    expect(listed.waiting).toBe(MAX_HELD_LISTED + 3);
+    expect(listed.held.map((each) => each['id'])).toEqual(stored.slice(0, MAX_HELD_LISTED));
+  });
+
+  it('writes bot text so that a terminal cannot act on it, and a parser reads it back unchanged', async () => {
+    const { store, held } = both();
+    const risky = [0x1b, 0x9b, 0x202e, 0x200b, 0x2066, 0x7f, 0x85]
+      .map((code) => String.fromCodePoint(code))
+      .join('');
+    const text = `Pay ${risky}[31m now "quoted" <b>bold</b>`;
+    await save(store, heldMessage({ text }));
+
+    const response = await held();
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const body = await response.text();
+    for (const character of risky) expect(body).not.toContain(character);
+    expect(body).toContain('\\u009b');
+    expect(body).toContain('\\u202e');
+    const parsed = JSON.parse(body) as { held: { text: string }[] };
+    expect(parsed.held[0]?.text).toBe(text);
   });
 });

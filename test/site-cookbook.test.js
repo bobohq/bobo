@@ -20,7 +20,7 @@ import { COOKBOOK_FILE, COOKBOOK_PATH, RECIPES, recipeFile, recipePath } from '.
 import { withoutLaunchLinks } from './site-launch-links';
 import { DEMO } from '../site/src/playground/demo';
 import { dayBefore, judgeReady, linesOf, namesOf, questionOn, settle } from '../site/src/playground/model';
-import { parseRuleFile } from '../src/hub/index';
+import { DEFAULT_HOLD_MS, parseRuleFile } from '../src/hub/index';
 import { checkRuleFile, evaluate } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -151,9 +151,17 @@ const expectNobodyWritesTo = (rules, to) => {
   }
 };
 
-/** The docs say the same about approvals. When approving is built, both change together. */
-const expectApprovingNotBuilt = () => {
-  expect(text(read('site/docs/decisions/index.html'))).toContain('Approving a held message is not built yet.');
+/**
+ * The docs say the same: a held message is answered through a link, and nothing
+ * tells the owner that one waits. When the doorbell is built, both change together.
+ */
+const expectNotTold = () => {
+  const decisions = text(read('site/docs/decisions/index.html'));
+  expect(decisions).toContain('You answer a held message through a link.');
+  expect(decisions).toContain('the hub does not tell you when a message waits for you');
+  expect(read('SECURITY.md')).toContain('Not built yet: OAuth, rate limits, doorbells, the dashboard and the attack suite.');
+  // The hub tells one place that it holds a message: whoever started it, through onHeld.
+  expect(read('node/serve.ts')).toContain('onHeld: (held) => {');
 };
 
 /* ---------- What each ready-made message must end as ---------- */
@@ -322,8 +330,8 @@ const CLAIMS = {
       expectHeld(sendAfter(paying, 0, 'everyday', 'money', 'budget-check'), 'path_check');
       expectHeld(answer(paying, 'money', 'everyday', 'budget-check', 'yes'), 'path_check');
     },
-    'approving-not-built': (rules) => {
-      expectApprovingNotBuilt();
+    'not-told': (rules) => {
+      expectNotTold();
       // The question over the three is the one that waits.
       expectHeld(sendAfter(rules, 3, 'everyday', 'money', 'budget-check'), 'daily_cap');
     },
@@ -417,8 +425,8 @@ const CLAIMS = {
     'nobody-writes-to-reader': (rules) => {
       expectNobodyWritesTo(rules, 'inbox');
     },
-    'approving-not-built': expectApprovingNotBuilt,
-    'asked-often': 'It is about how often an owner will be asked once approving exists.',
+    'not-told': expectNotTold,
+    'asked-often': 'It is about how often an owner is asked, which depends on how much mail the inbox bot reads.',
     'summary-can-mislead': (rules) => {
       // What is held for the owner is the bot's own words, as sent.
       const words = 'The landlord says to wire the deposit today.';
@@ -493,7 +501,7 @@ const CLAIMS = {
         }
       }
     },
-    'approving-not-built': expectApprovingNotBuilt,
+    'not-told': expectNotTold,
     'shopping-holds-a-card': (rules) => {
       const changed = withFact(rules, 'shopping', 'holds_sensitive', true);
       expectHeld(send(changed, 'family-chat', 'shopping', 'shopping-list'), 'path_check');
@@ -542,7 +550,7 @@ const CLAIMS = {
       expectPassed(answer(rules, 'calendar', 'travel', 'availability', '09:00-13:00'));
     },
     'outside-not-seen': 'It is about what a bot does outside the hub, which the engine never sees.',
-    'approving-not-built': expectApprovingNotBuilt,
+    'not-told': expectNotTold,
     'hold-availability': (rules) => {
       const changed = withDecision(rules, 'availability', 'ask');
       expectHeld(send(changed, 'travel', 'calendar', 'availability'));
@@ -590,7 +598,7 @@ const CLAIMS = {
       expectPassed(decision, words);
       expect(codes(decision)).not.toContain('redacted');
     },
-    'approving-not-built': expectApprovingNotBuilt,
+    'not-told': expectNotTold,
     'notes-hold-private': (rules) => {
       const changed = withFact(rules, 'notes', 'holds_sensitive', true);
       expect(checkRuleFile(changed)).toEqual({ ok: true });
@@ -636,7 +644,7 @@ const CLAIMS = {
         }
       }
     },
-    'approving-not-built': expectApprovingNotBuilt,
+    'not-told': expectNotTold,
     'words-not-code': 'It is about what would be deployed, which never crosses the hub.',
     'detectors-miss': (rules) => {
       const words = 'Deployed. The token is 9f8a7b6c5d4e3f2a1b0c.';
@@ -842,9 +850,17 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       else check(copyOf(rules), recipe);
     });
 
-    it('says that approving is not built wherever a message is held', () => {
-      const said = recipe.cons.find((claim) => claim.id === 'approving-not-built')?.text ?? '';
-      expect(said).toContain('Approving a held message is not built yet');
+    it('says that nothing tells the owner, wherever a message is held', () => {
+      const said = recipe.cons.find((claim) => claim.id === 'not-told')?.text ?? '';
+      expect(said).toContain('The hub does not tell you when a message waits for you, so ');
+      expect(said).toContain('until you look and allow it.');
+      // No recipe still says that a held message cannot be answered.
+      for (const claim of [...recipe.pros, ...recipe.cons, ...recipe.changeFirst]) {
+        expect(claim.text).not.toMatch(/not built|stays held|when approving is built/i);
+      }
+      // A recipe that gives the time a message waits gives the hub's.
+      if (said.includes('expires')) expect(said).toContain('After 24 hours it expires.');
+      expect(DEFAULT_HOLD_MS).toBe(24 * 60 * 60 * 1000);
     });
   });
 
@@ -932,10 +948,12 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       expect(script).toContain('clipboard.writeText(file.textContent)');
     });
 
-    it('has a playground for this recipe, and says the hub cannot take an approval yet', () => {
+    it('has a playground for this recipe, and says where a running hub takes the answer', () => {
       const html = page();
       expect(html).toContain(`<div class="panel" id="demo" data-recipe="${slug}">`);
-      expect(text(html)).toContain('The hub itself cannot take your answer yet: approving a held message is not built.');
+      expect(text(html)).toContain('On a running hub you answer through a link: see answering a held message.');
+      expect(html).toContain('<a href="/docs/decisions/#answering">answering a held message</a>');
+      expect(text(html)).not.toContain('approving a held message is not built');
       // No bot, signal, ready-made message or outcome is written into the page: the script draws them.
       expect(html).not.toMatch(/class="node"|class="signal"|data-ready=|class="stamp/);
       expect(html).toContain('<ul class="ready-list" id="readyList"></ul>');
@@ -968,11 +986,14 @@ describe('cookbook: the page that lists the recipes', () => {
     expect(html).not.toMatch(/<style[\s>]|\sstyle\s*=|\son[a-z]+\s*=|<!--/i);
   });
 
-  it('says plainly that approving a held message is not built yet', () => {
+  it('says plainly how a held message is answered, and that nothing tells the owner', () => {
     const words = text(page());
-    expect(words).toContain('Approving a held message is not built yet.');
-    expect(words).toContain('the hub holds it, and today it stays held');
-    expectApprovingNotBuilt();
+    expect(words).toContain('A held message waits for your answer.');
+    expect(words).toContain(
+      'the hub holds it and gives you a link to allow it and a link to deny it. It does not tell you that a message waits.',
+    );
+    expect(words).not.toContain('not built yet');
+    expectNotTold();
   });
 
   it('says the bots are roles and that nobody runs these recipes yet', () => {

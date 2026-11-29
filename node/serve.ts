@@ -4,6 +4,10 @@
 // rule file, gives each a new key and prints the keys once. Nothing survives a
 // restart. It listens on this machine only.
 //
+// When a message is held for the owner, it prints two links: open one in a
+// browser to allow the message, or the other to deny it. The secret that
+// signs them is made new on every start.
+//
 // This folder is the only place that may use Node built-ins. It has its own
 // tsconfig.json so that Node's types stay out of src/, which must also run on
 // Cloudflare Workers.
@@ -13,7 +17,14 @@ import process from 'node:process';
 
 import { serve } from '@hono/node-server';
 
-import { botsInRuleFile, createHub, parseRuleFile, PRODUCT_NAME, registerBot } from '../src/hub';
+import {
+  botsInRuleFile,
+  createHub,
+  generateKey,
+  parseRuleFile,
+  PRODUCT_NAME,
+  registerBot,
+} from '../src/hub';
 import { MemoryStore } from '../src/store';
 
 const rulesPath = process.env['HUB_RULES'] ?? 'node/rules.example.yaml';
@@ -36,7 +47,20 @@ for (const bot of botsInRuleFile(rules)) {
   console.log(`  ${bot.id.padEnd(32)} ${await registerBot(store, bot)}`);
 }
 
-const app = createHub({ store, loadRules: () => rules });
+const address = `http://127.0.0.1:${String(port)}`;
+
+const app = createHub({
+  store,
+  loadRules: () => rules,
+  // 32 random bytes, for this run only.
+  approvalSecret: generateKey(),
+  onHeld: (held) => {
+    console.log(`Held for you: a ${held.kind} from ${held.from} to ${held.to}, on ${held.topic}.`);
+    console.log(`  Open to allow: ${address}${held.allow_path}`);
+    console.log(`  Open to deny:  ${address}${held.deny_path}`);
+    console.log(`  The links work until ${held.links_expire_at}.`);
+  },
+});
 
 serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, (info) => {
   console.log(`MCP endpoint: http://127.0.0.1:${String(info.port)}/mcp`);

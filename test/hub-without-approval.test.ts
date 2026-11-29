@@ -4,9 +4,11 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { approvalLinks, linkPair, listWaiting, takeAnswer } from '../src/hub/approvals';
+import { passedWithoutApproval } from '../src/hub/cap';
 import { submit, type Caller, type PipelineDeps, type Submission } from '../src/hub/index';
 import { evaluate, type RuleFile } from '../src/policy/index';
-import { MemoryStore, verifyLog } from '../src/store/index';
+import { MemoryStore, verifyLog, type LogEntry } from '../src/store/index';
 
 const BOTS = {
   everyday: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
@@ -49,6 +51,7 @@ async function setup() {
       return `msg-${String(count)}`;
     },
     maxTextBytes: 1000,
+    holdMs: 24 * 60 * 60 * 1000,
   };
   return { store, deps, clock };
 }
@@ -178,5 +181,76 @@ describe('hub without_approval: the daily cap', () => {
     const receipt = await submit(deps, caller('everyday'), question());
     expect(receipt).toEqual({ status: 'blocked', reasons: ['error'] });
     expect(await store.listInbox('money', { limit: 10 })).toEqual([]);
+  });
+});
+
+describe('hub without_approval: a question the owner allowed', () => {
+  const SECRET = 'approval-secret-0123456789abcdef-0123456789';
+
+  /** Answers the one waiting message through its allow link, as the owner would. */
+  async function ownerAllows(store: MemoryStore, now: number): Promise<void> {
+    const links = approvalLinks(SECRET);
+    const [waiting] = await listWaiting(store, now);
+    if (links === undefined || waiting === undefined) throw new Error('nothing to allow');
+    const pair = await linkPair(links, waiting, now, 60_000);
+    const answer = await takeAnswer(
+      { store, now: () => new Date(now), links },
+      pair.allow_path.replace('/approvals/', ''),
+    );
+    expect(answer.status).toBe(200);
+  }
+
+  it('does not count toward per_day: it passed with the owner, not without', async () => {
+    const { store, deps, clock } = await setup();
+    for (let asked = 0; asked < 3; asked += 1) await submit(deps, caller('everyday'), question());
+
+    // The fourth is held, and the owner lets it through an hour later.
+    clock.now = START + HOUR;
+    const fourth = await submit(deps, caller('everyday'), question());
+    expect(fourth).toMatchObject({ status: 'held', reasons: ['rule', 'path_check', 'daily_cap'] });
+    await ownerAllows(store, clock.now);
+    expect(await store.listInbox('money', { limit: 10 })).toHaveLength(4);
+
+    const log = await store.readLog();
+    expect(log.at(-1)?.event).toMatchObject({
+      type: 'approval',
+      outcome: 'allow',
+      reasons: [{ code: 'owner_allowed' }],
+    });
+    // Four reached the money bot. Three passed without approval.
+    expect(passedWithoutApproval(log, 'everyday', 'money', START - 1)).toBe(3);
+    expect(await verifyLog(log)).toMatchObject({ ok: true });
+
+    // The cap is neither used up further nor reset by the owner's answer.
+    clock.now = START + 2 * HOUR;
+    expect((await submit(deps, caller('everyday'), question())).status).toBe('held');
+
+    // A day after the first three, three pass again. Had the owner's allow
+    // counted as a fourth, at one hour past the start, only two would.
+    clock.now = START + 24 * HOUR;
+    const statuses: string[] = [];
+    for (let asked = 0; asked < 4; asked += 1) {
+      statuses.push((await submit(deps, caller('everyday'), question())).status);
+    }
+    expect(statuses).toEqual(['delivered', 'delivered', 'delivered', 'held']);
+  });
+
+  it('is not counted even if its log entry were to name without_approval', () => {
+    const entry = (event: LogEntry['event']): LogEntry => ({ seq: 1, prev: '', hash: '', event });
+    const route = {
+      at: '2026-12-01T10:00:00.000Z',
+      kind: 'message',
+      from: 'everyday',
+      to: 'money',
+      topic: 'budget-check',
+      outcome: 'allow',
+      reasons: [{ code: 'without_approval', rule: 0 }],
+      message_id: 'm1',
+    } as const;
+    const log = [
+      entry({ type: 'decision', ...route, reasons: [...route.reasons] }),
+      entry({ type: 'approval', ...route, reasons: [...route.reasons] }),
+    ];
+    expect(passedWithoutApproval(log, 'everyday', 'money', START - 1)).toBe(1);
   });
 });

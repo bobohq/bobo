@@ -2,7 +2,17 @@
 // Runs every message through the pipeline described in ARCHITECTURE.md.
 
 export { createHub, DEFAULT_MAX_BODY_BYTES } from './app';
-export type { HubOptions } from './app';
+export type { HeldNotice, HubOptions } from './app';
+export {
+  approvalLinks,
+  APPROVALS_PATH,
+  DEFAULT_HOLD_MS,
+  DEFAULT_LINK_MS,
+  expireHeld,
+  listWaiting,
+  MIN_APPROVAL_SECRET_LENGTH,
+} from './approvals';
+export type { Answer, ApprovalLinks, LinkClaim, LinkPair } from './approvals';
 export { PRODUCT_NAME } from './brand';
 export type { Evaluate } from './decide';
 export { INBOX_NOTICE } from './envelope';

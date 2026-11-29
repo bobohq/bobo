@@ -13,6 +13,14 @@ export interface BotRecord {
   facts: RiskFacts;
 }
 
+/** What is kept with a message the pipeline held, so that the owner can answer it later. */
+export interface HeldInfo {
+  /** Why it was held. Names rules, bots and detectors; never message text. */
+  reasons: LogReason[];
+  /** ISO 8601, set by the hub. From this moment on the message can no longer be allowed. */
+  expires_at: string;
+}
+
 /** A message or reply that passed the pipeline with `allow` or `ask`. Blocked text is never stored. */
 export interface StoredMessage {
   /** Set by the hub. Never chosen by a bot. */
@@ -27,14 +35,20 @@ export interface StoredMessage {
    * is untrusted wherever it is shown.
    */
   text: string;
-  /** `delivered` shows in the receiver's inbox. `pending` is held for the owner and does not. */
-  state: 'delivered' | 'pending';
+  /**
+   * `delivered` shows in the receiver's inbox. `pending` is held for the owner
+   * and shows nowhere. `denied` and `expired` are how a held message ends when
+   * it is not allowed: it shows nowhere, and its text is no longer kept.
+   */
+  state: 'delivered' | 'pending' | 'denied' | 'expired';
   /** ISO 8601, set by the hub. */
   sent_at: string;
   /** The sender's `reads_untrusted` fact when the message was decided. */
   sender_reads_untrusted: boolean;
   /** For a reply: the id of the message it answers. */
   in_reply_to?: string;
+  /** For a message the pipeline held. It stays after the owner's answer. */
+  held?: HeldInfo;
 }
 
 /** Why a decision came out as it did. Names rules, bots and detectors; never message text. */
@@ -61,8 +75,30 @@ export interface DecisionEvent {
   in_reply_to?: string;
 }
 
+/**
+ * How a held message ended: the owner allowed it, the owner denied it, or its
+ * time ran out. It has the fields of a decision, so every entry of the log
+ * reads the same way, and it carries no message text either.
+ */
+export interface ApprovalEvent {
+  type: 'approval';
+  /** ISO 8601, set by the hub: when the answer was taken, or when the hub saw that the time was up. */
+  at: string;
+  kind: 'message' | 'reply';
+  from: BotId;
+  to: BotId;
+  topic: Topic;
+  /** `allow`: delivered. `block`: never delivered. */
+  outcome: 'allow' | 'block';
+  /** One of `owner_allowed`, `owner_denied` and `expired`. */
+  reasons: LogReason[];
+  /** The held message. Its decision entry carries the same id. */
+  message_id: string;
+  in_reply_to?: string;
+}
+
 /** What the log records. More event types join this union as the hub grows. */
-export type LogEvent = DecisionEvent;
+export type LogEvent = DecisionEvent | ApprovalEvent;
 
 /** One link of the hash chain. See log.ts. */
 export interface LogEntry {
@@ -79,6 +115,11 @@ export type SaveResult =
   | { saved: true; entry: LogEntry }
   /** The message being answered already has a reply. Nothing was stored or logged. */
   | { saved: false; why: 'already_replied' };
+
+export type SettleResult =
+  | { settled: true; entry: LogEntry; /** The message as it is kept now. */ message: StoredMessage }
+  /** The message is not pending: unknown, delivered, or settled before. Nothing was changed or logged. */
+  | { settled: false };
 
 export interface InboxPage {
   /** Return messages that arrived after the one with this id. An unknown id starts from the oldest. */
@@ -102,6 +143,22 @@ export interface Store {
   getMessage(id: string): Promise<StoredMessage | undefined>;
   /** The delivered messages addressed to `bot`, oldest first. Never another bot's, never a pending one. */
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]>;
+  /** Every pending message, oldest first. */
+  listPending(): Promise<StoredMessage[]>;
+  /**
+   * Ends the wait of a pending message and appends the log entry that says
+   * how, both or neither. Only a pending message can be settled, so a message
+   * is settled at most once, however many calls arrive together.
+   *
+   * `delivered`: the message joins the receiver's inbox as its newest, with
+   * the text it was held with. `denied` and `expired`: it never shows in an
+   * inbox, and its text is replaced by the empty text.
+   */
+  settleMessage(
+    id: string,
+    state: 'delivered' | 'denied' | 'expired',
+    event: LogEvent,
+  ): Promise<SettleResult>;
 
   /** Appends an entry for something that stores no message, such as a block. */
   appendLog(event: LogEvent): Promise<LogEntry>;

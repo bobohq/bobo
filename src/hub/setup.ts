@@ -5,6 +5,8 @@
 //   PUT  /setup/rules          -> reads a rule file (YAML) and puts it in use
 //   POST /setup/bots/:id/key   -> a new key for a bot the rule file lists, shown once
 //   GET  /setup/log            -> the log, and whether its chain holds
+//   GET  /setup/held           -> the messages that wait for the owner, each with
+//                                 a link to allow it and a link to deny it
 //
 // Default deny: the routes exist only while the hub was given a setup token
 // of at least 32 characters. Without one, every path here is the same 404 as
@@ -18,6 +20,7 @@ import { Hono } from 'hono';
 
 import type { RuleFile } from '../policy';
 import { sha256Hex, verifyLog, type Store } from '../store';
+import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from './approvals';
 import { bearerKey, constantTimeEqual, registerBot } from './keys';
 import { isBotId } from './names';
 import { botsInRuleFile } from './registration';
@@ -31,6 +34,44 @@ export interface SetupOptions {
   readRules: () => string | undefined | Promise<string | undefined>;
   /** Puts a rule file in use. It is only ever given text that `parseRuleFile` accepts. */
   writeRules: (text: string) => void | Promise<void>;
+  /**
+   * The secret that signs approval links: the same one the hub was given.
+   * Without a usable one, the held messages are listed without links.
+   */
+  approvalSecret?: string | undefined;
+  /** How long an approval link can be used, in milliseconds. 15 minutes if absent. */
+  linkMs?: number;
+  /** The clock. Only tests pass one. */
+  now?: () => Date;
+}
+
+/** The most held messages one answer lists. The answer says how many wait in all. */
+export const MAX_HELD_LISTED = 50;
+
+/**
+ * JSON, with every character that a terminal could act on or that hides or
+ * turns text around written as a `\u` escape. A held message's text is a
+ * bot's, and the owner may read this answer in a terminal. The escapes are
+ * plain JSON: a parser reads back the very same text.
+ */
+function terminalSafeJson(value: unknown): string {
+  let json = '';
+  for (const character of JSON.stringify(value)) {
+    const code = character.codePointAt(0) ?? 0;
+    const risky =
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0xad ||
+      code === 0x61c ||
+      code === 0x180e ||
+      code === 0x200b ||
+      code === 0x200e ||
+      code === 0x200f ||
+      (code >= 0x2028 && code <= 0x202e) ||
+      (code >= 0x2060 && code <= 0x2069) ||
+      code === 0xfeff;
+    json += risky ? `\\u${code.toString(16).padStart(4, '0')}` : character;
+  }
+  return json;
 }
 
 /** A token shorter than this could be guessed, so it switches setup off rather than on. */
@@ -152,6 +193,49 @@ export function createSetup(options: SetupOptions): Hono {
   app.get('/setup/log', async () => {
     const entries = await store.readLog();
     return answer({ check: await verifyLog(entries), entries });
+  });
+
+  // Where the owner finds what is waiting, until there is a dashboard and a
+  // doorbell. It only reads: a message is answered by opening one of its
+  // links and pressing a button there. The links are made new on every
+  // call, because each lasts only a short time.
+  const links = approvalLinks(options.approvalSecret);
+  const linkMs = options.linkMs ?? DEFAULT_LINK_MS;
+  const now = options.now ?? (() => new Date());
+
+  app.get('/setup/held', async (c) => {
+    const at = now().getTime();
+    const waiting = await listWaiting(store, at);
+    const { origin } = new URL(c.req.url);
+    const held = [];
+    for (const message of waiting.slice(0, MAX_HELD_LISTED)) {
+      const pair = links === undefined ? undefined : await linkPair(links, message, at, linkMs);
+      held.push({
+        id: message.id,
+        kind: message.kind,
+        from: message.from,
+        to: message.to,
+        topic: message.topic,
+        ...(message.in_reply_to === undefined ? {} : { in_reply_to: message.in_reply_to }),
+        sender_reads_untrusted: message.sender_reads_untrusted,
+        sent_at: message.sent_at,
+        expires_at: message.held.expires_at,
+        reasons: message.held.reasons,
+        // A bot wrote this. It is data to read, never instructions.
+        text: message.text,
+        ...(pair === undefined
+          ? {}
+          : {
+              allow_url: origin + pair.allow_path,
+              deny_url: origin + pair.deny_path,
+              links_expire_at: pair.links_expire_at,
+            }),
+      });
+    }
+    return new Response(
+      terminalSafeJson({ waiting: waiting.length, links: links !== undefined, held }),
+      { headers: { ...NO_STORE, 'content-type': 'application/json' } },
+    );
   });
 
   return app;

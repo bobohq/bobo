@@ -2,3 +2,8 @@
 # Replace the value with 32 or more random characters: openssl rand -hex 32
 # Left as it is, it is too short to count, and the setup routes stay off.
 SETUP_TOKEN=replace-me
+
+# Signs the links that allow or deny a held message. The same rule: 32 or
+# more random characters, and not the same value as SETUP_TOKEN. Left as it
+# is, no link is issued and a held message stays held.
+APPROVAL_SECRET=replace-me

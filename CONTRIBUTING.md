@@ -38,6 +38,8 @@ curl -s -X POST http://127.0.0.1:8787/mcp \
 
 With the example rule file, `calendar` may send to `finance` on the topic `budget-check`, and `finance` may answer yes or no. Anything else is blocked, and every decision gets a log entry.
 
+When a rule says `ask`, or the path check holds a message, the hub prints two links: one to allow the message and one to deny it. Open one in a browser on this machine and press Allow or Deny: either link shows both buttons. The links work for 15 minutes, and the message waits for 24 hours. The example rule file holds nothing; change a rule's `decision` to `ask` to see it. See [Approvals](ARCHITECTURE.md#approvals).
+
 ## Run the hub on the Workers runtime
 
 This runs the Workers entry (`worker/index.ts`) in the local Workers runtime, with a real Durable Object and its SQLite storage. Nothing leaves this machine and nothing is deployed.
@@ -47,7 +49,7 @@ cp .dev.vars.example .dev.vars    # then put 32 or more random characters in it
 npm run dev:worker
 ```
 
-`.dev.vars` is git-ignored. It holds `SETUP_TOKEN`, which opens the [setup routes](ARCHITECTURE.md#setup-routes). Make a value with `openssl rand -hex 32`. A value shorter than 32 characters, such as the placeholder, leaves the setup routes off. The hub listens on `http://127.0.0.1:8787` and keeps its data in `.wrangler/`, which is git-ignored too; delete that folder to start empty.
+`.dev.vars` is git-ignored. It holds `SETUP_TOKEN`, which opens the [setup routes](ARCHITECTURE.md#setup-routes), and `APPROVAL_SECRET`, which signs the links that allow or deny a held message. Make each value with `openssl rand -hex 32`, and do not use one value for both. A value shorter than 32 characters, such as the placeholder, leaves the setup routes off, or leaves held messages with no links. The hub listens on `http://127.0.0.1:8787` and keeps its data in `.wrangler/`, which is git-ignored too; delete that folder to start empty.
 
 A new hub has no rule file and no bots, and allows nothing. Set it up in a second terminal:
 
@@ -65,7 +67,12 @@ curl -s -X POST "$HUB/setup/bots/finance/key" -H "$AUTH"
 
 # 3. See every decision so far, and whether the log's chain holds.
 curl -s "$HUB/setup/log" -H "$AUTH"
+
+# 4. See the messages that wait for you, each with a link to allow it and a link to deny it.
+curl -s "$HUB/setup/held" -H "$AUTH"
 ```
+
+To answer a held message, open its `allow_url` or its `deny_url` in a browser, on a phone or a computer, and press Allow or Deny: either link shows both buttons. Opening a link only shows the message. A link works for 15 minutes: ask for the list again to get new ones.
 
 Then point each bot at `$HUB/mcp` with the header `Authorization: Bearer <key>`, or use the `whoami` request shown above. To change the rules, send the file again: it is in use from the next request. To replace a bot's key, ask for a key again: the old one stops working.
 
@@ -125,6 +132,21 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    ```sh
    npx wrangler secret delete SETUP_TOKEN
    ```
+
+If your rules hold messages for you, the hub needs a second secret to sign the links that answer them. Make another value and set it the same way. It is not the setup token: do not reuse that value.
+
+```sh
+openssl rand -hex 32
+npx wrangler secret put APPROVAL_SECRET
+```
+
+Until there is a doorbell, the links come from `GET /setup/held`, so the setup token has to be set while you answer held messages:
+
+```sh
+curl -s "$HUB/setup/held" -H "$AUTH"
+```
+
+Open a message's `allow_url` or `deny_url` in a browser and press Allow or Deny. Without `APPROVAL_SECRET`, held messages are listed without links and stay held. A held message expires after 24 hours.
 
 To change the rules or replace a key later, set the secret again (step 3), do the change, and delete the secret again. To deploy new code, run `npx wrangler deploy` again: the data, the rule file and the keys stay.
 
@@ -197,7 +219,7 @@ A recipe is a bundle of bots with a complete rule file, served at `/cookbook/<na
 - Everything else a page says is in `site/src/cookbook/recipes.ts`: who the recipe is for, what speaks for and against it, why each bot has each risk fact, the ready-made messages, and what to change first. `site/src/cookbook/render.ts` writes every page from those two at build time, so the pages in `site/cookbook/` are all the same small file.
 - A ready-made message is only the message. What becomes of it is decided in the browser by `evaluate()`, under the signals as the visitor has set them, after the messages already sent. A message may carry `after: 3` to say that three of the same question have passed without approval before it. The map then sends those three first, each through the engine. That is how a recipe shows the question over a rule's `per_day`.
 - Bots are named by role, never by product.
-- A recipe that holds a message says, in its "Against" list, that approving a held message is not built yet. Take that line out of a recipe only in the pull request that builds approving.
+- A recipe that holds a message says, in its "Against" list, what answering a held message takes today: there is no notification, so the owner has to go and look. Change that line only in the pull request that builds the doorbell.
 
 To add a recipe:
 

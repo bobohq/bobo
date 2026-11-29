@@ -378,8 +378,10 @@ describe('use cases: examples, not reviews', () => {
     expect(decision.outcome).toBe('ask');
   });
 
-  it('says that approving a held message is not built yet', () => {
-    expect(text(examples)).toContain('Approving a held message is not built yet, so today a held message stays held.');
+  it('says how a held message is answered, and that nothing tells the owner', () => {
+    expect(text(examples)).toContain('You answer a held message through a link the hub gives you, to allow it or to deny it. It does not tell you that a message waits.');
+    expect(text(examples)).not.toContain('not built yet');
+    expect(text(read('site/docs/decisions/index.html'))).toContain('You answer a held message through a link.');
     expect(examples).toContain('href="/docs/decisions/"');
   });
 });
@@ -415,7 +417,7 @@ describe('landing page: the pair of bots above the examples', () => {
       'a message on that path is held for you, unless you write a rule that lets a few yes-or-no questions a day through',
     );
     expect(words).toContain('only yes or no can come back');
-    expect(words).toContain('Approving a held message is not built yet, so today a held message stays held.');
+    expect(words).toContain('You answer a held message through a link the hub gives you, to allow it or to deny it. It does not tell you that a message waits.');
     // The map's lead rule is that rule, and without it the same question is held.
     const [lead] = DEMO.rules.rules;
     expect(lead).toMatchObject({ from: 'everyday', to: 'money', answer: 'yes-no', decision: 'allow', without_approval: { per_day: 3 } });

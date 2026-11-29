@@ -1,6 +1,7 @@
 // Approvals: how the owner allows or denies a message the pipeline held.
 //
-//   GET  /approvals/<link>  -> shows the one held message the link is for
+//   GET  /approvals/<link>  -> shows the one held message the link is for,
+//                              with a button for each answer
 //   POST /approvals/<link>  -> takes the one answer the link carries
 //
 // A GET never changes anything, so a link preview or a mail scanner that
@@ -15,6 +16,11 @@
 // can be settled, and settling ends that. Once a message is answered or its
 // time is up, every link for it is refused, in the same words as a link that
 // never existed.
+//
+// The page of either link of a message shows both answers. Each button posts
+// to the link that carries its answer, so a POST can give only the answer
+// that was signed into the link it went to. The two links of a message are
+// one credential all the same: whoever can open one can give either answer.
 //
 // An approval decides one message. It never changes a rule.
 
@@ -277,12 +283,23 @@ async function waitingFor(
   return isWaiting(message, now) ? { claim, message } : undefined;
 }
 
-/** GET: shows the owner the message and the one answer this link gives. Changes nothing. */
+/**
+ * GET: shows the owner the message and a button for each answer. Changes
+ * nothing. The button for the other answer posts to the other link of the
+ * same message, which runs out at the same moment as this one: opening a page
+ * never makes a link last longer.
+ */
 export async function showApproval(deps: ApprovalDeps, link: string): Promise<Response> {
   try {
+    const { links } = deps;
     const found = await waitingFor(deps, link, deps.now().getTime());
-    if (found === undefined) return refusedLink();
-    return page(askPage(found.message, found.claim.answer, `${APPROVALS_PATH}/${link}`));
+    if (found === undefined || links === undefined) return refusedLink();
+    const { claim, message } = found;
+    const path = async (answer: Answer): Promise<string> =>
+      answer === claim.answer
+        ? `${APPROVALS_PATH}/${link}`
+        : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
+    return page(askPage(message, { allow: await path('allow'), deny: await path('deny') }));
   } catch {
     return failed();
   }

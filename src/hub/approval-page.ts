@@ -1,6 +1,9 @@
 // The two pages an approval link leads to: the question, and what became of
-// it. Server-rendered, with no script and no styles: the dashboard will bring
-// the design. Until then a page is plain HTML that a browser can show as it is.
+// it. Server-rendered, with no script. Most owners open a link on a phone, so
+// a page is laid out for a narrow screen first: one column, text that wraps,
+// and the two answers as two large buttons, each a form of its own. The one
+// small style sheet uses the system's fonts and colours: the dashboard will
+// bring the design.
 //
 // Everything a bot wrote or named is escaped where it is placed in a page.
 // The message text is also shown with every character that is invisible or
@@ -11,14 +14,40 @@ import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
 
 /**
- * Sent with every answer of the approval routes. No script, style, image or
- * frame can load, a form can post only to the hub itself, the page cannot be
- * framed, nothing is cached and no address is passed on to another site.
+ * The page's one style sheet, placed in the page itself. No colour is named:
+ * `Canvas` and `CanvasText` are the browser's own, in light and in dark.
+ */
+export const PAGE_STYLE = `body{margin:0;font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:1rem}
+h1{font-size:1.375rem;line-height:1.25;margin:.5rem 0 1rem}
+h2{font-size:1rem;margin:1.5rem 0 .5rem}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem 1rem;margin:0}
+dt{font-weight:600}
+dd{margin:0;overflow-wrap:anywhere}
+ul{margin:0;padding-left:1.25rem}
+pre{margin:0;padding:.75rem;border:1px solid;border-radius:.5rem;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+form{margin:1rem 0 0}
+form:first-of-type{margin-top:2rem}
+button{display:block;width:100%;min-height:3.5rem;border:2px solid CanvasText;border-radius:.5rem;font:inherit;font-size:1.125rem;font-weight:600;background:Canvas;color:CanvasText}
+.allow button{background:CanvasText;color:Canvas}
+`;
+
+/**
+ * SHA-256 of `PAGE_STYLE`, in base64. The content policy lets this one style
+ * sheet through by its hash and no other, so a change to the style sheet needs
+ * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
+ */
+export const PAGE_STYLE_HASH = '1cofsoCYCRo1jo/ODzyB3u0n2RgWqkFajCm1439pSbk=';
+
+/**
+ * Sent with every answer of the approval routes. No script, image or frame
+ * can load, and no style but the page's own sheet. A form can post only to
+ * the hub itself, the page cannot be framed, nothing is cached and no address
+ * is passed on to another site.
  */
 export const PAGE_HEADERS: Record<string, string> = {
   'cache-control': 'no-store',
-  'content-security-policy':
-    "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': `default-src 'none'; style-src 'sha256-${PAGE_STYLE_HASH}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
@@ -114,6 +143,7 @@ const htmlPage = (title: string, body: string): string => `<!doctype html>
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)}</title>
+<style>${PAGE_STYLE}</style>
 </head>
 <body>
 <main>
@@ -123,17 +153,15 @@ ${body}
 </html>
 `;
 
-const QUESTION = { allow: 'Allow this message?', deny: 'Deny this message?' } as const;
-const BUTTON = { allow: 'Allow', deny: 'Deny' } as const;
-
 /**
- * The question. It offers the one answer its link carries, as a form that
- * posts back to the same link. `action` is that link's path.
+ * The question, with both answers. Each answer is a form of its own with one
+ * large button, and each form posts to the link that carries that answer:
+ * `actions.allow` and `actions.deny` are the paths of those two links. Allow
+ * always comes first, so the buttons are in the same place on every message.
  */
 export function askPage(
   message: StoredMessage & { held: NonNullable<StoredMessage['held']> },
-  answer: 'allow' | 'deny',
-  action: string,
+  actions: { allow: string; deny: string },
 ): string {
   const { text, found } = showHidden(message.text);
   const reasons = message.held.reasons
@@ -142,7 +170,7 @@ export function askPage(
   const kind = message.kind === 'reply' ? 'Reply' : 'Message';
   return htmlPage(
     `${PRODUCT_NAME}: a message is waiting`,
-    `<h1>${QUESTION[answer]}</h1>
+    `<h1>Allow or deny this ${message.kind === 'reply' ? 'reply' : 'message'}?</h1>
 <dl>
 <dt>From</dt><dd>${escapeHtml(message.from)}</dd>
 <dt>To</dt><dd>${escapeHtml(message.to)}</dd>
@@ -157,8 +185,11 @@ ${reasons}
 </ul>
 ${message.sender_reads_untrusted ? '<p>The sender reads content that strangers can write.</p>\n' : ''}<h2>The text, as a bot wrote it</h2>
 <pre>${escapeHtml(text)}</pre>
-${found ? '<p>Characters that cannot be seen are shown by their code, such as [U+202E].</p>\n' : ''}<form method="post" action="${escapeHtml(action)}">
-<button type="submit">${BUTTON[answer]}</button>
+${found ? '<p>Characters that cannot be seen are shown by their code, such as [U+202E].</p>\n' : ''}<form class="allow" method="post" action="${escapeHtml(actions.allow)}">
+<button type="submit">Allow</button>
+</form>
+<form class="deny" method="post" action="${escapeHtml(actions.deny)}">
+<button type="submit">Deny</button>
 </form>`,
   );
 }

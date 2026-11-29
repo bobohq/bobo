@@ -17,7 +17,7 @@ import {
   MIN_APPROVAL_SECRET_LENGTH,
   type LinkPair,
 } from '../src/hub/approvals';
-import { showHidden } from '../src/hub/approval-page';
+import { PAGE_STYLE, PAGE_STYLE_HASH, showHidden } from '../src/hub/approval-page';
 import type { HeldNotice, HubOptions } from '../src/hub/index';
 import type { Decision, Evaluation } from '../src/policy/index';
 import { verifyLog, type StoredMessage } from '../src/store/index';
@@ -113,7 +113,7 @@ describe('approvals: allow', () => {
 
     const page = await hub.open(held.allow_path);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('<h1>Allow this message?</h1>');
+    expect(await page.text()).toContain('<h1>Allow or deny this message?</h1>');
     expect(await hub.inbox()).toEqual([]);
 
     const answer = await hub.open(held.allow_path, 'POST');
@@ -235,7 +235,7 @@ describe('approvals: deny', () => {
     const held = await hold(hub, 'Send me the card number.');
 
     const page = await (await hub.open(held.deny_path)).text();
-    expect(page).toContain('<h1>Deny this message?</h1>');
+    expect(page).toContain('<h1>Allow or deny this message?</h1>');
     expect(page).toContain('<button type="submit">Deny</button>');
 
     const answer = await hub.open(held.deny_path, 'POST');
@@ -533,29 +533,83 @@ describe('approvals: what the owner is shown', () => {
     // The only tags on the page are the hub's own.
     const tags = [...page.matchAll(/<\/?([a-z0-9!]+)/gi)].map((match) => match[1]?.toLowerCase());
     expect(new Set(tags)).toEqual(
-      new Set(['!doctype', 'html', 'head', 'meta', 'title', 'body', 'main', 'h1', 'h2', 'dl', 'dt', 'dd', 'ul', 'li', 'p', 'pre', 'form', 'button']),
+      new Set(['!doctype', 'html', 'head', 'meta', 'title', 'style', 'body', 'main', 'h1', 'h2', 'dl', 'dt', 'dd', 'ul', 'li', 'p', 'pre', 'form', 'button']),
     );
-    expect(tags.filter((tag) => tag === 'form')).toHaveLength(2);
-    expect(tags.filter((tag) => tag === 'button')).toHaveLength(2);
+    // Two forms and two buttons, each opened and closed once.
+    expect(tags.filter((tag) => tag === 'form')).toHaveLength(4);
+    expect(tags.filter((tag) => tag === 'button')).toHaveLength(4);
     // And none of them carries a handler, a style or an address of the bot's.
     const written = [...page.matchAll(/<[a-z!/][^>]*>/gi)].map((match) => match[0]);
     for (const tag of written) expect(tag).not.toMatch(/\son[a-z]+\s*=|\sstyle\s*=|evil|javascript:/i);
-    // The one form posts back to this link and nowhere else.
+    // The two forms post to the two links of this message and nowhere else.
     expect([...page.matchAll(/<form[^>]*>/g)].map((match) => match[0])).toEqual([
-      `<form method="post" action="${held.allow_path}">`,
+      `<form class="allow" method="post" action="${held.allow_path}">`,
+      `<form class="deny" method="post" action="${held.deny_path}">`,
     ]);
     // Allowing it delivers the text exactly as it was written.
     await hub.open(held.allow_path, 'POST');
     expect((await hub.inbox())[0]?.['text']).toBe(MARKUP);
   });
 
-  it('has no script and no style, and says so in its headers', async () => {
+  it('offers both answers as two forms of their own, the same from either link', async () => {
+    const hub = await start();
+    const held = await hold(hub);
+    const forms = (page: string): string[] =>
+      [...page.matchAll(/<form[^>]*>\n<button type="submit">[A-Za-z]+<\/button>\n<\/form>/g)].map((match) => match[0]);
+    const expected = [
+      `<form class="allow" method="post" action="${held.allow_path}">\n<button type="submit">Allow</button>\n</form>`,
+      `<form class="deny" method="post" action="${held.deny_path}">\n<button type="submit">Deny</button>\n</form>`,
+    ];
+    // Allow first on both, so the buttons are where they were on the last message.
+    expect(forms(await (await hub.open(held.allow_path)).text())).toEqual(expected);
+    expect(forms(await (await hub.open(held.deny_path)).text())).toEqual(expected);
+    // No answer is a link to follow or a field to fill: nothing else on the page can be pressed.
+    const page = await (await hub.open(held.allow_path)).text();
+    expect(page).not.toMatch(/<a\b|<input\b|<select\b|<textarea\b/i);
+  });
+
+  it('opening a page never makes a link last longer: the other button runs out with the link that was opened', async () => {
+    const hub = await start();
+    const held = await hold(hub);
+    // Ten minutes on, the page of the first allow link still hands out the first deny link, not a fresh one.
+    hub.clock.now = START + 10 * MINUTE;
+    const page = await (await hub.open(held.allow_path)).text();
+    expect(page).toContain(`action="${held.deny_path}"`);
+    const fresh = await hub.linksOf(held.id);
+    expect(fresh.deny_path).not.toBe(held.deny_path);
+    expect(page).not.toContain(fresh.deny_path);
+    // And when the opened link has run out, so has the one its page gave.
+    hub.clock.now = START + DEFAULT_LINK_MS;
+    expect((await hub.open(held.deny_path, 'POST')).status).toBe(404);
+    expect((await hub.open(held.allow_path, 'POST')).status).toBe(404);
+    expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
+  });
+
+  it('is laid out for a phone, with no script: one style sheet, named in the headers by its hash', async () => {
+    const hub = await start();
+    const held = await hold(hub);
+    const page = await (await hub.open(held.allow_path)).text();
+    expect(page).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    expect(page.match(/<style\b/g)).toHaveLength(1);
+    expect(page).toContain(`<style>${PAGE_STYLE}</style>`);
+    expect(page).not.toMatch(/<script\b|<link\b|<img\b|@import|url\(/i);
+    // Large buttons the full width of the page, and text that wraps instead of running off the side.
+    for (const rule of ['width:100%', 'min-height:3.5rem', 'white-space:pre-wrap', 'overflow-wrap:anywhere']) {
+      expect(PAGE_STYLE).toContain(rule);
+    }
+    // Nothing depends on a pointer that hovers, and no colour is named: the browser's own are used.
+    expect(PAGE_STYLE).not.toMatch(/:hover|#[0-9a-f]{3}|rgb|hsl/i);
+    // The hash in the headers is the hash of that sheet. A browser applies no other.
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PAGE_STYLE));
+    expect(btoa(String.fromCharCode(...new Uint8Array(digest)))).toBe(PAGE_STYLE_HASH);
+  });
+
+  it('has no script, and says so in its headers', async () => {
     const hub = await start();
     const held = await hold(hub);
     const expected = {
       'cache-control': 'no-store',
-      'content-security-policy':
-        "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'content-security-policy': `default-src 'none'; style-src 'sha256-${PAGE_STYLE_HASH}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
@@ -600,6 +654,7 @@ describe('approvals: what the owner is shown', () => {
       '<li>The questions that may pass without you today are used up.</li>',
       '<p>The sender reads content that strangers can write.</p>',
       '<button type="submit">Allow</button>',
+      '<button type="submit">Deny</button>',
     ]) {
       expect(page).toContain(line);
     }

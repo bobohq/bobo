@@ -31,7 +31,21 @@ None. There is no release yet.
 
 - A route that joins all three risk facts is held for the owner. The one exception is a rule the owner marks `without_approval`, which is accepted only with `answer: yes-no`, named topics, an answering bot that cannot act outside, and a cap of at most 20 questions in 24 hours (`test/policy-without-approval.test.ts`). The hub counts from its log and holds the cap when questions arrive together (`test/hub-without-approval.test.ts`). What it does not stop: each answer gives the asking bot one yes or no, so a tricked bot can piece a secret together slowly. The cap and the log are the limit on that.
 
-Not built yet: OAuth, rate limits, approvals, doorbells, the dashboard and the attack suite.
+- A held message reaches an inbox only if the owner allows it through an approval link (`test/hub-approvals.test.ts`). A link is signed with HMAC-SHA-256 under a secret of at least 32 characters, is bound to one message and one answer, works for 15 minutes and never past the message's 24 hours, and can be used once. A forged, altered, expired or reused link, and a link moved to another message, are all refused with the same answer as a link that never existed. Without a usable secret no link is issued and none is accepted.
+- Opening a link changes nothing. Only a POST answers, so a link preview or a mail scanner cannot approve.
+- Allowing delivers the text the owner was shown, once, even when requests arrive together: the store settles a held message at most once, in one transaction with its log entry (`test/helpers/store-contract.ts`, `test/worker-approvals.test.ts`). Denying and expiry never deliver, and the text is then no longer kept. If the store fails, nothing is delivered.
+- An approval decides one message. It reads no rule and changes none, and a message the owner allowed does not count toward `without_approval.per_day` (`test/hub-without-approval.test.ts`).
+- The approval page has no script. It is served under `default-src 'none'`, with its one style sheet let through by hash, and cannot be framed or cached. Every bot-supplied value on it is escaped, and characters that cannot be seen or that turn text around are written out by their code.
+
+What approvals do not do yet:
+
+- Whoever holds a link can answer it. A link is a credential for 15 minutes: do not paste it where others can read it. There is no sign-in in front of it. The page of either link of a message offers both answers, so the two links are one credential: an allow link and a deny link differ in what a POST to them does, not in who may answer.
+- The owner is not told that a message waits. The links are read from `GET /setup/held`, which needs the setup token, or from the terminal of a hub running on Node. On Node they are printed once: if they run out before the owner answers, the message stays held until it expires.
+- Expiry is noticed when the hub next handles a message, so the log entry and the removal of the text can come later than the moment itself. An expired message is never delivered, whenever that is.
+- Nothing limits how many messages a bot can have held.
+- The owner sees the sending bot's words, after redaction. A tricked bot's words can still mislead.
+
+Not built yet: OAuth, rate limits, doorbells, the dashboard and the attack suite.
 
 ## Requirements the code must meet
 

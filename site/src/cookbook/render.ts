@@ -134,7 +134,7 @@ ${items(recipe.lets, '      ')}
 
     <h2 id="try">Try it</h2>
     <p>Send a ready-made message, or click a signal to change a rule. Every outcome on this map is decided by the same policy engine the hub runs, under this recipe's rule file.</p>
-    <p>On the map you can answer a held message yourself, to see both ways it can end. The hub itself cannot take your answer yet: approving a held message is not built.</p>
+    <p>On the map you can answer a held message yourself, to see both ways it can end. On a running hub you answer through a link: see <a href="/docs/decisions/#answering">answering a held message</a>.</p>
   </div>
 
   <div class="recipe-play">
@@ -184,8 +184,8 @@ export const renderIndex = (): string => `<main class="recipe wrap">
     <p class="lede">Bundles of bots that go well together, each with a complete rule file to copy. Every recipe says who it is for and what speaks for and against it, and has a live map to try it on.</p>
 
     <div class="callout">
-      <strong>Approving a held message is not built yet.</strong>
-      <p>Where a recipe says ask, or the path check holds a message, the hub holds it, and today it stays held. On the maps of these pages you can answer a held message yourself, to see both ways it can end.</p>
+      <strong>A held message waits for your answer.</strong>
+      <p>Where a recipe says ask, or the path check holds a message, the hub holds it and gives you a link to allow it and a link to deny it. It does not tell you that a message waits. On the maps of these pages you can answer a held message yourself, to see both ways it can end.</p>
     </div>
 
     <p>The bots are named by what they do, not by product. bobo is not released yet, so nobody runs these recipes: they are starting points we wrote, and each claim a page makes is checked against the policy engine.</p>

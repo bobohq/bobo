@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. Approvals, doorbells and the dashboard are not built. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its five tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link. Doorbells and the dashboard are not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -44,7 +44,7 @@ The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `r
 | --- | --- |
 | 1. Identify | Before `submit()`: see [Sign-in](#sign-in). The sender is the caller. A submission has no field for it. |
 | 2 to 4 | One call to the policy's `evaluate(rules, input)`, which returns a decision: `allow`, `ask` or `block`, the reasons, and the text to deliver after redaction. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). The call goes through `decide()` in `src/hub/decide.ts`, which turns a failure into a block. |
-| 5. Deliver | `allow`: the message is stored as `delivered` and shows in the receiver's inbox. `ask`: it is stored as `pending` and shows nowhere until the owner approves it (the approval screens are not built). `block`: nothing is stored. |
+| 5. Deliver | `allow`: the message is stored as `delivered` and shows in the receiver's inbox. `ask`: it is stored as `pending` and shows nowhere unless the owner allows it: see [Approvals](#approvals). `block`: nothing is stored. |
 | 6. Log | One entry per submission, whatever the outcome, written together with the message: see [The store](#the-store). |
 
 What `submit()` guarantees:
@@ -53,7 +53,7 @@ What `submit()` guarantees:
 - **A blocked message leaves only a log entry**, and the entry holds the reasons but not the text.
 - **Anything unexpected ends blocked:** the rules fail to load, the policy throws or returns something that is not a well-formed decision, or the store fails. If even the block cannot be logged, the caller gets an error and no receipt. The policy does not fail this way itself; the hub does not rely on that.
 - **A message text is at most 16 KiB** (UTF-8 bytes). A longer one is blocked and logged before the policy is asked.
-- **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered. A blocked reply does not use up the one answer.
+- **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered. A blocked reply does not use up the one answer. A held reply does, whatever the owner then decides.
 - **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log.
 
 The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule` or `too_large`. Which rule matched and which detector fired stay in the log, for the owner.
@@ -78,7 +78,7 @@ A delivered message is shown to its receiver in an envelope (`src/hub/envelope.t
 
 ## The hub
 
-`createHub()` in `src/hub/app.ts` returns a [Hono](https://hono.dev) app with two routes: `GET /`, a health line, and `/mcp`, the MCP endpoint. Everything else is a 404. The owner's [setup routes](#setup-routes) are a second app, mounted beside it by the Workers entry. The hub is given a store and a function that returns the rule file; it reads no configuration of its own.
+`createHub()` in `src/hub/app.ts` returns a [Hono](https://hono.dev) app with these routes: `GET /`, a health line, `/mcp`, the MCP endpoint, and `GET` and `POST /approvals/<link>`, where the owner answers a held message. Everything else is a 404. The owner's [setup routes](#setup-routes) are a second app, mounted beside it by the Workers entry. The hub is given a store and a function that returns the rule file; it reads no configuration of its own.
 
 ### Sign-in
 
@@ -105,6 +105,66 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 
+### Approvals
+
+A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). There is no dashboard and no doorbell yet, so [where the owner finds the links](#where-the-owner-finds-what-is-waiting) is plain.
+
+What is kept with a held message: who sent it, to whom, the topic, the text as the content check left it, the reasons it was held, and when it expires. A held message waits 24 hours (`holdMs`).
+
+| Route | What it does |
+| --- | --- |
+| `GET /approvals/<link>` | Shows the owner the one held message the link is for, with a button for each answer. It changes nothing. |
+| `POST /approvals/<link>` | Takes the one answer the link carries. |
+
+A link is `<message id>.<answer>.<until>.<signature>`. The answer is `allow` or `deny`, and `until` is the moment the link runs out, in milliseconds. The signature is an HMAC-SHA-256 over the other three parts, made with Web Crypto under the hub's approval secret.
+
+- **Signed.** A link cannot be made without the secret, and no part of one can be changed: the signature is checked before anything is looked up.
+- **Bound to one message and one answer.** A link for one message opens no other, and a POST to a link gives the answer signed into it and no other: changing `deny` to `allow` in a link breaks its signature.
+- **Two links, one credential.** The page of either link shows both buttons, and each button posts to the link that carries its answer. So whoever can open one link of a message can give either answer. The other link on a page runs out at the same moment as the one that was opened: opening a page never makes a link last longer.
+- **Short-lived.** A link works for 15 minutes (`linkMs`), and never past the moment its message expires. A message that still waits gets new links when the owner asks for them.
+- **Single-use.** Only a pending message can be settled, and settling ends that. The store does it in one step with the log entry, so of two requests that arrive together one is refused. After the answer, both links of the message are dead.
+- **A GET never answers.** A link preview, a mail scanner or a browser that loads a link ahead of time approves nothing. Only the POST settles the message.
+- **One refusal.** A link that was never issued, was altered, has run out, was already answered, or is for an expired message gets the same 404 with the same words.
+- **No secret, no links.** The secret must be at least 32 characters. Without one, or with a shorter one, no link is issued and none is accepted, and a held message stays held until it expires.
+
+What each ending does:
+
+| Ending | The message | The log entry |
+| --- | --- | --- |
+| The owner allows it | Delivered, in the same [envelope](#the-envelope) as a message the pipeline allows at once, with the text it was held with. It joins the inbox as its newest message, so a bot that has read on still finds it. | `approval`, outcome `allow`, reason `owner_allowed` |
+| The owner denies it | Never delivered. Its text is no longer kept. | `approval`, outcome `block`, reason `owner_denied` |
+| 24 hours pass | Never delivered. Its text is no longer kept. | `approval`, outcome `block`, reason `expired` |
+
+- **An approval decides one message.** It reads no rule and writes none. The next message on the same route is held again.
+- **Allowing does not ask the policy again.** The owner was shown the exact text that is delivered. A rule file that changed while the message waited does not change that.
+- **A message the owner allowed does not count toward `without_approval.per_day`.** The count takes only pipeline decisions with the reason `without_approval` (`src/hub/cap.ts`).
+- **A held reply follows the same path**, and it uses up the one answer whatever the owner decides.
+- **Expiry is noticed, not timed.** An expired message can never be allowed. The log entry and the removal of the text happen when the hub next handles a message, at most once a minute, so they can come later than the moment itself. The entry carries `expired_at`.
+- **If the store fails while an answer is taken, nothing is delivered** and the message stays held. The link was not used up.
+
+#### The page
+
+`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom, on what topic, why it waits and until when, and the text.
+
+- **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
+- **One small style sheet, in the page.** It uses the system's fonts and colours, so it follows light and dark: the dashboard will bring the design. The content policy names that sheet by its hash, and a test works the hash out again.
+
+- **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
+- **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. The delivered text is unchanged.
+- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.
+- **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer.
+
+#### Where the owner finds what is waiting
+
+Until there is a dashboard and a doorbell:
+
+- **On Cloudflare Workers:** `GET /setup/held`, behind the setup token. It lists every message that still waits, oldest first and 50 at most, each with its text, its reasons, an `allow_url` and a `deny_url`. The links are made new on every call. It only reads.
+- **On Node:** the hub prints the two links to its terminal when it holds a message. They are printed once. If their 15 minutes pass before the owner answers, the message stays held until it expires.
+
+Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text. A doorbell will be rung from there.
+
+Not done yet: nothing tells the owner that a message waits, the page has a layout but no design, and nothing limits how many messages a bot can have held.
+
 ### Reading the rule file
 
 `parseRuleFile(text)` in `src/hub/rules.ts` turns the text of a rule file into the parsed rules that `loadRules` hands to the hub, or into one problem with its line, column and field path. It runs the policy's `checkRuleFile()` before it returns, so what it returns is a file the policy accepts.
@@ -116,7 +176,7 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 
 ### Running on Node
 
-`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory.
+`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal.
 
 ### Running on Cloudflare Workers
 
@@ -131,6 +191,7 @@ request -> Worker (forwards, nothing else) -> one Durable Object: createHub(), t
 - **Why one object:** a Durable Object exists once and handles its requests in one place, so every bot sees the same state and a message is written with its log entry in one transaction, without a network hop between the hub and its data. One owner's bots do not need more than one.
 - **The rule file is kept in the same object**, as the YAML text the owner sent, and read by `parseRuleFile()`. It is not a Worker variable: a variable is limited to 5 KB, and a Worker cannot write its own variables, which the rule map will need to do. A changed rule file is in use from the next request.
 - **Until there is a rule file, nothing is allowed.** `loadRules` throws, and the hub blocks. The same holds if the stored text can no longer be read.
+- **The approval secret is the `APPROVAL_SECRET` secret.** Without it a held message stays held: see [Approvals](#approvals).
 
 ### Setup routes
 
@@ -142,6 +203,7 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `PUT /setup/rules` | Reads the body with `parseRuleFile()` and, if it has no problem, puts it in use. A file with a problem is refused with the problem and its line, and the file in use stays. |
 | `POST /setup/bots/:id/key` | Makes a new key for a bot the rule file lists and returns it once. The bot's facts come from the rule file. A second call replaces the key. |
 | `GET /setup/log` | Returns the log and the result of `verifyLog()`. |
+| `GET /setup/held` | Returns the messages that wait for the owner, each with a link to allow it and a link to deny it: see [Approvals](#where-the-owner-finds-what-is-waiting). |
 
 - **The routes exist only while the hub has a setup token**, the `SETUP_TOKEN` secret, of at least 32 characters. Without one, every path under `/setup` is the same 404 as any unknown path. Removing the secret switches setup off.
 - **A request must carry the token** as `Authorization: Bearer <token>`. It is compared as a hash, in constant time. A request with an `Origin` header is refused.
@@ -156,14 +218,16 @@ Everything bobo keeps goes through one interface, `Store` in `src/store/types.ts
 | Kept | What it holds |
 | --- | --- |
 | Bots | The bot's id, the SHA-256 hash of its key and its three risk facts. The key itself is never stored. |
-| Messages | Messages and replies that were allowed (`delivered`) or held for the owner (`pending`), with the text as the decision left it after redaction. Blocked text is never stored. |
-| Log | One entry for every decision. An entry carries no message text. |
+| Messages | Messages and replies that were allowed (`delivered`) or held for the owner (`pending`), with the text as the decision left it after redaction. A held message also has why it was held and when it expires. One the owner denied (`denied`) or that ran out of time (`expired`) stays as a record without its text. Blocked text is never stored. |
+| Log | One entry for every decision, and one for the end of every held message's wait. An entry carries no message text. |
 
 What the interface promises, whatever the adapter:
 
 - A message is stored together with the log entry that records its decision, both or neither.
 - A bot's inbox holds only delivered messages addressed to that bot.
 - A message has at most one stored reply. Without this, a rule that limits a reply to yes or no could be turned into a channel for any amount of data, one reply at a time.
+- A held message is settled at most once, as delivered, denied or expired, together with the log entry that says which, both or neither. Only a pending message can be settled.
+- A held message that is delivered joins the inbox as its newest message. One that is denied or expired never shows in an inbox, and its text is replaced by the empty text.
 - Two bots cannot have the same key.
 - The log has no gap and no fork, even when writes overlap.
 - Text comes back character for character, whatever a bot put in it.
@@ -178,8 +242,9 @@ These promises are written once, as tests, in `test/helpers/store-contract.ts`, 
 
 How `SqlStore` keeps the promises:
 
-- **The database enforces them, not only the code.** Unique columns allow one bot per key hash, one message per id, one reply per message, one log entry per position and one entry after any other entry.
-- **A message and its log entry are written in one transaction.** If either write fails, neither is kept.
+- **The database enforces them, not only the code.** Unique columns allow one bot per key hash, one message per id, one reply per message, one held record per message, one log entry per position and one entry after any other entry.
+- **A message and its log entry are written in one transaction.** If either write fails, neither is kept. The end of a held message's wait is written the same way, and the transaction reads the message's state first, so a second answer finds it settled.
+- **What is kept with a held message is in a table of its own**, `held`. A database made before approvals existed needs no change: the table is added when the store opens.
 - **The log is appended in two steps**, because hashing is async and a transaction is not. The store reads the last entry and builds the next one, then, inside the transaction, checks that the log still ends at the entry it read. If another writer got in first, it starts over. One store also takes its writes one at a time.
 - **Every value is a bound parameter.** No statement is built from one.
 - **Message text is stored as a JSON string.** SQLite text is UTF-8, which cannot hold half of a surrogate pair, and a driver may cut text at a NUL; JSON escapes both. Ids, names and topics are compared in SQL, so they are stored as they are, and one that SQLite could not hold exactly is refused when written and matches nothing when looked up.
@@ -188,6 +253,8 @@ How `SqlStore` keeps the promises:
 ### The log
 
 The log is a hash chain (`src/store/log.ts`). Each entry holds its position, the hash of the entry before it, and its own hash: SHA-256 over the position, the previous hash and the event, written as JSON with sorted keys. The first entry points at 64 zeros.
+
+There are two kinds of event. A `decision` is what the pipeline decided for one submission. An `approval` is how a held message ended: allowed by the owner, denied by the owner, or expired. Both carry the same fields, so the log reads one way, and the `message_id` of an approval is the `message_id` of the decision that held the message.
 
 `verifyLog(entries)` recomputes the chain and reports the first entry that does not fit. It catches a changed, removed, added or reordered entry. It cannot by itself catch entries cut from the end, because a shorter chain is still a valid chain: for that, pass the hash of the last entry as you noted it earlier, kept somewhere the hub cannot write.
 

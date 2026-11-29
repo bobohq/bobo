@@ -13,7 +13,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DOCS_PAGES, docsFile, docsPath } from '../site/src/docs/pages';
 import { withoutLaunchLinks } from './site-launch-links';
-import { parseRuleFile } from '../src/hub/index';
+import { call, connect, startHub, tablePolicy } from './helpers/hub';
+import { approvalLinks, linkPair } from '../src/hub/approvals';
+import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, parseRuleFile } from '../src/hub/index';
 import { checkRuleFile, evaluate } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -57,6 +59,13 @@ const withoutCanonical = (markup) => {
 
 const all = (markup, pattern) => [...markup.matchAll(pattern)].map((match) => match[1]);
 const idsIn = (markup) => new Set(all(markup, /\sid="([^"]+)"/g));
+
+/** The links for a message that waits in a test hub, signed with that hub's secret. */
+const linkPairFor = (hub, message, now) => {
+  const links = approvalLinks('docs-approval-secret-0123456789abcdef-0123456789');
+  if (links === undefined) throw new Error('the test secret is not usable');
+  return linkPair(links, message, now, DEFAULT_LINK_MS);
+};
 
 /** The file a path on the site is served from: a folder serves its index.html. */
 const fileAt = (pathname) =>
@@ -243,23 +252,44 @@ describe('docs pages: honest about what exists', () => {
     expect(namesInTable(written['getting-started'], 'tools')).toEqual(registered);
   });
 
-  it('the decisions page says that approving a held message is not built', () => {
+  it('no page says any more that a held message cannot be answered, and each says how it is', () => {
+    for (const [slug, page] of Object.entries(written)) {
+      expect(text(page), slug).not.toMatch(/approving a held message is not built|stays held and is never delivered|no way to approve/i);
+    }
     const page = text(written['decisions']);
-    expect(page).toContain('Approving a held message is not built yet.');
-    expect(page).toContain('Today a held message stays held and is never delivered.');
-    expect(text(written['rule-file'])).toContain('today a message under ask stays held');
+    expect(page).toContain('You answer a held message through a link.');
+    expect(page).toContain('It does not tell you that a message waits: you have to look.');
+    expect(text(written['rule-file'])).toContain(
+      'A message under ask waits for 24 hours for you to allow it or deny it. Your answer decides that one message and changes no rule.',
+    );
+    expect(written['rule-file']).toContain('href="/docs/decisions/#answering"');
+    // The reference says the same of a message under ask.
+    expect(read('docs/policy/rule-file.md')).toContain(
+      'A message under `ask` waits for you for 24 hours. Allow it and it is delivered. Deny it, or let the time pass, and it never is.',
+    );
   });
 
-  it('the limits page names everything SECURITY.md says is not built', () => {
+  it('the limits page names everything SECURITY.md says is not built, and no longer approvals', () => {
     const security = read('SECURITY.md');
-    expect(security).toContain(
-      'Not built yet: OAuth, rate limits, approvals, doorbells, the dashboard and the attack suite.',
-    );
+    expect(security).toContain('Not built yet: OAuth, rate limits, doorbells, the dashboard and the attack suite.');
     const page = text(written['limits']);
     const notBuilt = page.slice(page.indexOf('What is not built yet'), page.indexOf('What is built and tested today'));
-    for (const missing of ['OAuth', 'Rate limits', 'Approvals', 'Doorbells', 'A dashboard', 'The attack suite', 'Hosted deploy']) {
+    for (const missing of ['OAuth', 'Rate limits', 'Doorbells', 'A dashboard', 'The attack suite', 'Hosted deploy']) {
       expect(notBuilt).toContain(missing);
     }
+    expect(notBuilt).not.toContain('Approvals.');
+    // What is missing around approvals is still named there.
+    expect(notBuilt).toContain('you are not told when a message is held for you: the hub prints its links in its terminal, once.');
+    expect(notBuilt).toContain('Nothing limits how many messages a bot sends, or how many it has waiting for you.');
+    // And what is built is listed as built, in the words the answering section is tested for.
+    const tested = page.slice(page.indexOf('What is built and tested today'));
+    expect(tested).toContain(
+      'A held message is delivered only if you allow it through its link, and then once. A link is signed, is for one message, and works once, for 15 minutes. Opening a link changes nothing: only pressing a button answers.',
+    );
+    expect(tested).toContain(
+      'A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward per_day.',
+    );
+    expect(read('src/hub/cap.ts')).toContain("if (event.type !== 'decision') continue;");
   });
 
   it('the limits page keeps the three limits of the landing page', () => {
@@ -451,6 +481,216 @@ describe('docs pages: the examples on the decisions page', () => {
   });
 });
 
+// A held message is answered through a link. What the decisions page says about
+// that is asked of the hub itself: a hub is started, a message is held, and the
+// links it hands out are opened the way the page describes.
+describe('docs pages: answering a held message', () => {
+  const page = written['decisions'].replaceAll('\r\n', '\n');
+  const section = page.slice(page.indexOf('<h3 id="answering">'), page.indexOf('<h3 id="path-check">'));
+  const words = text(section);
+  const claims = all(/<ul data-list="answering">([\s\S]*?)<\/ul>/.exec(section)?.[1] ?? '', /<li>([\s\S]*?)<\/li>/g).map(text);
+  const serve = read('node/serve.ts');
+
+  const START = Date.parse('2026-12-01T10:00:00.000Z');
+  const HOUR = 60 * 60 * 1000;
+  const MINUTE = 60 * 1000;
+
+  /** A hub that holds every message from whatsapp to finance on spending, and tells the test as it tells the terminal. */
+  const start = async (evaluate = tablePolicy({ 'whatsapp>finance:spending': 'ask' })) => {
+    const clock = { now: START };
+    const notices = [];
+    const hub = await startHub({
+      evaluate,
+      approvalSecret: 'docs-approval-secret-0123456789abcdef-0123456789',
+      now: () => new Date(clock.now),
+      onHeld: (notice) => {
+        notices.push(notice);
+      },
+    });
+    const bot = (name) => connect(hub.app, hub.keys[name]);
+    return {
+      hub,
+      clock,
+      bot,
+      open: (link, method = 'GET') => hub.app.request(`http://hub.test${link}`, { method }),
+      async hold(messageText = 'Pay 120 to the plumber?') {
+        const receipt = await call(await bot('whatsapp'), 'send', { to: 'finance', topic: 'spending', text: messageText });
+        expect(receipt.status).toBe('held');
+        return notices.at(-1);
+      },
+      inbox: async (name = 'finance') => (await call(await bot(name), 'inbox')).messages,
+      endings: async () =>
+        (await hub.store.readLog()).filter(({ event }) => event.type === 'approval').map(({ event }) => event.reasons[0]?.code),
+    };
+  };
+
+  it('has the section, with every claim in one list', () => {
+    expect(words).toContain('Answering a held message');
+    expect(claims).toHaveLength(7);
+  });
+
+  it('shows the lines the hub prints, as node/serve.ts writes them', () => {
+    const shown = text(/<code data-held-notice>([\s\S]*?)<\/code>/.exec(section)?.[1] ?? '').split('\n');
+    expect(shown).toHaveLength(4);
+    const printed = [
+      ['Held for you: a ', '`Held for you: a ${held.kind} from ${held.from} to ${held.to}, on ${held.topic}.`'],
+      ['  Open to allow: ', '`  Open to allow: ${address}${held.allow_path}`'],
+      ['  Open to deny:  ', '`  Open to deny:  ${address}${held.deny_path}`'],
+      ['  The links work until ', '`  The links work until ${held.links_expire_at}.`'],
+    ];
+    printed.forEach(([starts, written], line) => {
+      expect(serve).toContain(written);
+      expect(shown[line].startsWith(starts), shown[line]).toBe(true);
+    });
+    expect(shown[0]).toBe('Held for you: a message from calendar to finance, on budget-check.');
+    expect(shown[1]).toContain(`http://127.0.0.1:8787${APPROVALS_PATH}/`);
+    expect(serve).toContain('const address = `http://127.0.0.1:${String(port)}`;');
+    // Getting started sends the reader here.
+    expect(text(written['getting-started'])).toContain(
+      'When a message is held, the hub prints two links in its terminal, one to allow it and one to deny it.',
+    );
+    expect(written['getting-started']).toContain('href="/docs/decisions/#answering"');
+  });
+
+  it('gives the times the hub uses: a message waits 24 hours, a link works 15 minutes', () => {
+    expect(DEFAULT_HOLD_MS).toBe(24 * HOUR);
+    expect(DEFAULT_LINK_MS).toBe(15 * MINUTE);
+    // The hub that runs today sets neither, so these are its times.
+    expect(serve).not.toMatch(/holdMs|linkMs/);
+    expect(claims[2]).toContain('A held message waits for 24 hours.');
+    expect(claims[3]).toContain('A link works for 15 minutes, and once.');
+  });
+
+  it('opening a link shows the message with a button for each answer, and changes nothing', async () => {
+    const { hub, open, hold, inbox } = await start();
+    const held = await hold('Pay <b>120</b> to the plumber?');
+    const before = JSON.stringify([await hub.store.readLog(), await hub.store.listPending()]);
+    for (const link of [held.allow_path, held.deny_path, held.allow_path]) {
+      const shown = await open(link);
+      expect(shown.status).toBe(200);
+      const html = await shown.text();
+      for (const part of ['<dt>From</dt><dd>whatsapp</dd>', '<dt>To</dt><dd>finance</dd>', '<dt>Topic</dt><dd>spending</dd>', 'Why it waits']) {
+        expect(html).toContain(part);
+      }
+      expect(html).toContain('<pre>Pay &lt;b&gt;120&lt;/b&gt; to the plumber?</pre>');
+      expect(all(html, /<button type="submit">([^<]+)<\/button>/g)).toEqual(['Allow', 'Deny']);
+      expect(html).not.toMatch(/<script\b/i);
+    }
+    expect(JSON.stringify([await hub.store.readLog(), await hub.store.listPending()])).toBe(before);
+    expect(await inbox()).toEqual([]);
+    expect(words).toContain('Opening the page changes nothing: the message is answered only when you press a button.');
+    expect(words).toContain(
+      'The page shows who sent the message, to whom, on what topic, why it waits and its text, with two buttons: Allow and Deny. Either link shows the same page.',
+    );
+    expect(words).toContain('It is made for a phone and runs no script.');
+  });
+
+  it('allow delivers the text that was shown, and both links are then refused', async () => {
+    const { open, hold, inbox, endings } = await start();
+    const held = await hold();
+    expect((await open(held.allow_path, 'POST')).status).toBe(200);
+    expect(await inbox()).toMatchObject([{ id: held.id, from: 'whatsapp', text: 'Pay 120 to the plumber?' }]);
+    for (const link of [held.allow_path, held.deny_path]) expect((await open(link, 'POST')).status).toBe(404);
+    expect(await inbox()).toHaveLength(1);
+    expect(await endings()).toEqual(['owner_allowed']);
+    expect(claims[0]).toBe("Allow delivers the message to the receiver's inbox, with the text you were shown.");
+    expect(claims[3]).toBe('A link works for 15 minutes, and once. After your answer both links of the message are refused.');
+  });
+
+  it('deny never delivers, and the text is no longer kept', async () => {
+    const { hub, open, hold, inbox, endings } = await start();
+    const held = await hold();
+    expect((await open(held.deny_path, 'POST')).status).toBe(200);
+    expect((await open(held.allow_path, 'POST')).status).toBe(404);
+    expect(await inbox()).toEqual([]);
+    expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'denied', text: '' });
+    expect(await endings()).toEqual(['owner_denied']);
+    expect(claims[1]).toBe('Deny ends it. It is never delivered, and its text is no longer kept.');
+  });
+
+  it('after 24 hours the message expires: never delivered, text no longer kept', async () => {
+    const { hub, clock, open, hold, inbox, endings } = await start();
+    const held = await hold();
+    clock.now = START + 24 * HOUR;
+    const fresh = await hub.store.getMessage(held.id);
+    expect(fresh?.held?.expires_at).toBe(new Date(clock.now).toISOString());
+    expect((await open(held.allow_path, 'POST')).status).toBe(404);
+    expect(await inbox()).toEqual([]);
+    // The hub writes the ending down when it next handles a message.
+    await hold('Another one.');
+    expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'expired', text: '' });
+    expect(await endings()).toEqual(['expired']);
+    expect(claims[2]).toBe(
+      'A held message waits for 24 hours. Then it expires: it is never delivered, and its text is no longer kept.',
+    );
+    expect(claims[6]).toBe('The log gets an entry for each ending: allowed by you, denied by you, or expired.');
+  });
+
+  it('a link that ran out is refused, and the message stays held until it expires', async () => {
+    const { hub, clock, open, hold, inbox } = await start();
+    const held = await hold();
+    clock.now = START + 15 * MINUTE - 1;
+    expect((await open(held.allow_path)).status).toBe(200);
+    clock.now = START + 15 * MINUTE;
+    expect((await open(held.allow_path, 'POST')).status).toBe(404);
+    expect(await inbox()).toEqual([]);
+    expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
+    expect(words).toContain(
+      'the hub does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires.',
+    );
+    // "Once": the hub tells its terminal when it holds a message and at no other time.
+    expect(serve.match(/Open to allow/g)).toHaveLength(1);
+    expect(read('src/hub/pipeline.ts').match(/deps\.onHeld\b/g)?.length).toBeGreaterThan(0);
+  });
+
+  it('an answer decides one message: the next one on the same route is held again', async () => {
+    const { open, hold, inbox } = await start();
+    const first = await hold();
+    expect((await open(first.allow_path, 'POST')).status).toBe(200);
+    const second = await hold('And 80 more?');
+    expect(second.id).not.toBe(first.id);
+    expect(await inbox()).toHaveLength(1);
+    expect(claims[4]).toBe(
+      'Your answer decides that one message. It changes no rule, and the next message on the same route is held again.',
+    );
+  });
+
+  it('a held reply is answered the same way, and uses up the one reply whatever the owner decides', async () => {
+    const replyHeld = (_rules, input) => ({
+      outcome: input.kind === 'reply' ? 'ask' : 'allow',
+      reasons: [{ code: 'rule', rule: 0 }],
+      text: input.text,
+    });
+    const { hub, bot, open, inbox } = await start(replyHeld);
+    const asked = await call(await bot('calendar'), 'send', { to: 'finance', topic: 'spending', text: 'Is there budget left?' });
+    const finance = await bot('finance');
+    const receipt = await call(finance, 'reply', { message_id: asked.message_id, text: 'yes' });
+    expect(receipt.status).toBe('held');
+    const [waiting] = await hub.store.listPending();
+    expect(waiting).toMatchObject({ id: receipt.message_id, kind: 'reply' });
+    // The owner denies it, and finance still cannot answer that message a second time.
+    const links = await linkPairFor(hub, waiting, START);
+    expect((await open(links.deny_path, 'POST')).status).toBe(200);
+    expect(await inbox('calendar')).toEqual([]);
+    expect(await call(finance, 'reply', { message_id: asked.message_id, text: 'no' })).toMatchObject({
+      status: 'blocked',
+      reasons: ['already_replied'],
+    });
+    expect(await inbox('calendar')).toEqual([]);
+    expect(claims[5]).toBe(
+      'A held reply is answered the same way. It uses up the one reply to its message, whatever you decide.',
+    );
+  });
+
+  it('says who can answer, as SECURITY.md does', () => {
+    expect(words).toContain('Whoever has a link can give either answer, so do not paste one where others can read it.');
+    expect(read('SECURITY.md')).toContain('Whoever holds a link can answer it.');
+    expect(text(written['limits'])).toContain(
+      'Whoever has a link to a held message can allow it or deny it, for the 15 minutes the link works. There is no sign-in in front of it.',
+    );
+  });
+});
+
 // `without_approval` is the one way past the path check. The pages say what the
 // reference says about it, limit for limit, with the same statement of what it
 // costs, and the engine does what they say.
@@ -498,7 +738,11 @@ describe('docs pages: without_approval', () => {
     expect(section.length).toBeGreaterThan(1000);
     expect(cost.length).toBeGreaterThan(200);
     expect(listAfter('It is accepted only where a tricked bot can do little:')).toHaveLength(4);
-    expect(listAfter('What happens then:')).toHaveLength(5);
+    const effects = listAfter('What happens then:');
+    expect(effects).toHaveLength(6);
+    // The last one is about the hub, not the engine: the count takes pipeline decisions only.
+    expect(effects[5]).toBe('A question that was held and that you then allowed yourself does not count toward per_day.');
+    expect(read('src/hub/cap.ts')).toContain("if (event.type !== 'decision') continue;");
   });
 
   it('the rule-file page lists the fields of a rule that the reference lists, in its order', () => {
@@ -640,7 +884,7 @@ describe('docs pages: without_approval', () => {
     expect(read('src/hub/pipeline.ts')).toContain('await deps.store.readLog()');
     const limits = text(written['limits']);
     expect(limits).toContain('A running hub keeps everything in memory. Stopping it loses every key, every message and the log.');
-    expect(limits).toContain('There is no screen for the rule map, for approvals or for reading the log.');
+    expect(limits).toContain('There is no screen for the rule map, for the messages that wait for you or for reading the log.');
     expect(limits).toContain(
       'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',
     );

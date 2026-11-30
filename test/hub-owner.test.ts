@@ -333,7 +333,7 @@ describe('owner: what is kept, and what the pages allow', () => {
     const html = await page.text();
     expect(html).not.toContain('<script>x</script>');
     expect(html).toContain('data-next="/a&quot;&gt;&lt;script&gt;x&lt;/script&gt;"');
-    for (const bad of ['https://evil.example', '//evil.example', '/\\evil.example', 'evil', '', '/a\nb', 42, undefined, `/${'a'.repeat(2000)}`]) {
+    for (const bad of ['https://evil.example', '//evil.example', '/\\evil.example', 'evil', '', '/a\nb', 42, undefined, `/${'a'.repeat(4096)}`]) {
       expect(safeNext(bad), String(bad)).toBe(OWNER_PATH);
     }
     expect(safeNext('/oauth/authorize?x=1')).toBe('/oauth/authorize?x=1');

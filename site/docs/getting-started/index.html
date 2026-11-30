@@ -139,7 +139,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <pre tabindex="0"><code data-connect="langchain">MCPAdapter(Client("http://127.0.0.1:8787/mcp", auth=os.environ["BOBO_KEY"]))</code></pre>
 
     <h3 id="connect-later">Not yet: the Claude apps, ChatGPT and Grok</h3>
-    <p>These run on their makers' servers and reach a hub over the internet. A hub on your own computer is out of their reach, and bobo has no hosted hub yet, so they cannot connect today. The Claude apps and ChatGPT also sign in with OAuth, which bobo does not have yet. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
+    <p>These run on their makers' servers and reach a hub over the internet. A hub on your own computer is out of their reach, and bobo has no hosted hub yet, so they cannot connect today. The Claude apps and ChatGPT also sign in with OAuth, which a hub on your own computer does not offer. A hub on Cloudflare does, but none of them has been tried against it yet. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
 
     <h2 id="tools">What a connected bot can do</h2>
     <p>The hub gives each bot six tools.</p>

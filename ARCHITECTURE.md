@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -82,7 +82,7 @@ A delivered message is shown to its receiver in an envelope (`src/hub/envelope.t
 
 ### Sign-in
 
-Today a bot signs in with a static key, sent as `Authorization: Bearer <key>` on every request. OAuth is planned and will use a library.
+A bot signs in with a static key, sent as `Authorization: Bearer <key>` on every request, or, on Workers, with OAuth: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth). Either way the bot is whatever its credential says. The points below are about keys.
 
 - A key is 32 random bytes, issued by `registerBot()` and shown once. The store keeps only its SHA-256 hash.
 - `identify()` hashes the key it was sent and compares the hash with every registered bot's, in constant time and without stopping at a match.
@@ -93,7 +93,7 @@ Today a bot signs in with a static key, sent as `Authorization: Bearer <key>` on
 
 ### The owner's passkey
 
-The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. Today a session opens only the page that says the owner is signed in; the sign-in for bots that connect with OAuth will ask for it.
+The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the page that says the owner is signed in, and the page where the owner connects a bot that signs in with OAuth.
 
 | Route | What it does |
 | --- | --- |
@@ -118,6 +118,39 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 What is kept: for each passkey, its id, its public key, its signature counter, its transports and when it was added. Nothing kept can sign anyone in.
 
 Not done yet: a passkey cannot be removed except by deleting the hub's data, adding a passkey and signing in are not written to the log, and nothing limits how often the routes are called.
+
+### Bots that sign in with OAuth
+
+Most bots that live in a phone app connect to an MCP server by signing in with OAuth. On Workers they can: the bot's app finds out from the hub how to sign in, the owner approves it on a page of the hub, signed in with the passkey, and says which bot it is. On Node a bot signs in with a static key only, because the OAuth library runs on Workers alone.
+
+The authorization server is [`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider), not code of the hub's. It stands in front of every request inside the Durable Object (`worker/oauth.ts`) and answers these itself:
+
+| Route | What it does |
+| --- | --- |
+| `/.well-known/oauth-protected-resource/mcp` | Says that `/mcp` is a protected resource, and which authorization server signs bots in to it: this hub. |
+| `/.well-known/oauth-authorization-server` | The server's metadata: its endpoints, PKCE with `S256` only, `iss` in every answer, and that an app may register itself or be known by a URL. |
+| `POST /oauth/register` | An app registers itself, as MCP clients do. A registration gets nothing by itself: only the owner connects it. |
+| `POST /oauth/token` | A code, or a refresh token, becomes an access token for `/mcp`. |
+| `/mcp` | Needs an access token this hub issued, or a bot's static key. A request without one gets a 401 that says where to sign in. |
+
+The hub adds the page where the owner says yes (`src/hub/connect.ts`, `src/hub/connect-page.ts`):
+
+| Route | What it does |
+| --- | --- |
+| `GET /authorize` | The library checks the request first. Then the owner, signed in, sees which app asks, whether its name was checked, and where it sends them back to, and picks which of their bots it is. An owner who is not signed in is sent to sign in and brought back. |
+| `POST /authorize` | The owner's answer: connect the app as that bot, or refuse. |
+
+- **The owner is the only one who connects an app.** The page needs the owner's session, and its answer is taken only as a form, from a page of this hub (its `Origin` header), from the browser that opened the page (the library's consent cookie), within the 10 minutes the library allows.
+- **The app becomes one of the bots the rule file lists, and nothing else.** The bot goes into the grant, and every token from it stands for that bot. A bot that signs in only with OAuth is registered when it is first connected, with a key nobody is shown.
+- **The library does the protocol.** It requires PKCE with `S256`, accepts only exact redirect URIs that are `https` or on the device itself, binds every code and token to this hub's `/mcp` (RFC 8707), sends `iss` (RFC 9207), rotates refresh tokens, and ends a grant whose code was used twice. Its consent cookie ties the page to the browser that opened it. An app known by a URL has its published details fetched by the library, which needs the `global_fetch_strictly_public` flag: outbound fetches reach public addresses only.
+- **Everything the app says about itself is shown as text.** Its name is escaped, written with its hidden characters shown and cut at 80 characters, and the page says whether anything checked it. A broken request goes back to the app only when the library says the address is safe; otherwise the owner sees one page that says nothing was connected.
+- **The page has no script.** It is served under `default-src 'none'`, and its form may send the browser on only to this hub and to the app's own address.
+- **One scope, `mcp`.** A token can use every tool; the rule file decides what the bot may do with them.
+- **How long it lasts.** An access token works for an hour. A connection lasts 30 days without use, and each refresh starts the 30 days again. The owner ends every connection of a bot at once with `POST /setup/bots/<id>/disconnect`.
+- **A static key passes the same gate.** The library hands a credential it did not issue to the hub's key check (`resolveExternalToken`). A token for another resource, and a token whose bot is no longer registered, are refused.
+- **Where its records are.** The library expects Workers KV. The hub gives it a view of the store's key-value space instead (`src/hub/oauth-store.ts`), so its clients, grants and tokens are in the same SQLite as everything else, and a used code or a revoked token is gone at once. By its own documentation, the library keeps tokens and secrets only as hashes and encrypts what a grant carries.
+
+Not done yet: nothing limits how often an app registers or asks for a token, registered apps and connections are not written to the log, and the owner cannot see which apps are connected.
 
 ### The MCP endpoint
 
@@ -232,7 +265,7 @@ Not done yet: the owner has no doorbell for held messages, and a doorbell is set
 
 ### Running on Node
 
-`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. It prints a link that adds the owner's passkey. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal. Doorbells are read from `HUB_DOORBELLS`.
+`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. It prints a link that adds the owner's passkey. Bots sign in with static keys only: the OAuth library runs on Workers alone. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal. Doorbells are read from `HUB_DOORBELLS`.
 
 ### Running on Cloudflare Workers
 
@@ -249,6 +282,7 @@ request -> Worker (forwards, nothing else) -> one Durable Object: createHub(), t
 - **Until there is a rule file, nothing is allowed.** `loadRules` throws, and the hub blocks. The same holds if the stored text can no longer be read.
 - **The approval secret is the `APPROVAL_SECRET` secret.** Without it a held message stays held: see [Approvals](#approvals).
 - **Doorbells are the `DOORBELLS` secret**, read when the object starts. A ring outlives the request that caused it through the object's `waitUntil`. See [Doorbells](#doorbells).
+- **The OAuth library stands in front of the hub inside the object** (`worker/oauth.ts`). It answers its own routes and checks every `/mcp` request, then hands the rest to the setup routes and the hub. See [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth).
 
 ### Setup routes
 
@@ -262,6 +296,7 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `GET /setup/log` | Returns the log and the result of `verifyLog()`. |
 | `GET /setup/held` | Returns the messages that wait for the owner, each with a link to allow it and a link to deny it: see [Approvals](#where-the-owner-finds-what-is-waiting). |
 | `POST /setup/owner-link` | Returns a one-time link, for 15 minutes, that adds a passkey for the owner: see [The owner's passkey](#the-owners-passkey). |
+| `POST /setup/bots/:id/disconnect` | Ends every OAuth connection of a bot and says how many there were. Its static key is not touched. Workers only: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth). |
 
 - **The routes exist only while the hub has a setup token**, the `SETUP_TOKEN` secret, of at least 32 characters. Without one, every path under `/setup` is the same 404 as any unknown path. Removing the secret switches setup off.
 - **A request must carry the token** as `Authorization: Bearer <token>`. It is compared as a hash, in constant time. A request with an `Origin` header is refused.
@@ -278,7 +313,7 @@ Everything bobo keeps goes through one interface, `Store` in `src/store/types.ts
 | Bots | The bot's id, the SHA-256 hash of its key and its three risk facts. The key itself is never stored. |
 | Messages | Messages and replies that were allowed (`delivered`) or held for the owner (`pending`), with the text as the decision left it after redaction. A held message also has why it was held and when it expires. One the owner denied (`denied`) or that ran out of time (`expired`) stays as a record without its text. Blocked text is never stored. |
 | Log | One entry for every decision, and one for the end of every held message's wait. An entry carries no message text. |
-| The hub's own records | A small key-value space: the owner's passkeys, and the hashes of enrollment links, challenges and sessions, each with the moment it expires. |
+| The hub's own records | A small key-value space: the owner's passkeys, and the hashes of enrollment links, challenges and sessions, each with the moment it expires. On Workers also the OAuth library's records, under `oauth:`. |
 
 What the interface promises, whatever the adapter:
 

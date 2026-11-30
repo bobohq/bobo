@@ -4,6 +4,7 @@
 // Routes, and nothing else:
 //   GET  /                  -> a health line
 //   ANY  /mcp               -> the MCP endpoint, for a request that carries a registered key
+//                              (on Workers the OAuth library checks it first: worker/oauth.ts)
 //   GET  /approvals/<link>  -> shows the owner the held message a link is for
 //   POST /approvals/<link>  -> takes the owner's answer to it
 // A request is identified before the MCP SDK sees a byte of it.
@@ -108,7 +109,16 @@ const refusal = (status: 401 | 403 | 404 | 500, error: string, headers?: Headers
 /** Carries the identified caller from the route to the server factory, through the SDK. */
 const CALLER = 'caller';
 
-export function createHub(options: HubOptions): Hono {
+/**
+ * The hub's routes, and `serveMcp`: the MCP endpoint for a caller that
+ * something in front of the hub has identified already, as the OAuth library
+ * does on Workers. Whoever calls it vouches for the caller.
+ */
+export type Hub = Hono & {
+  serveMcp(request: Request, caller: Caller): Promise<Response>;
+};
+
+export function createHub(options: HubOptions): Hub {
   const now = options.now ?? (() => new Date());
   const links = approvalLinks(options.approvalSecret);
   const linkMs = options.linkMs ?? DEFAULT_LINK_MS;
@@ -170,10 +180,24 @@ export function createHub(options: HubOptions): Hono {
     { maxRequestBodySize: options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES },
   );
 
+  /** The MCP endpoint, for a caller already identified. No credential goes past here. */
+  const serveMcp = (request: Request, caller: Caller): Promise<Response> => {
+    const origin = request.headers.get('origin');
+    if (origin !== null && !allowedOrigins.has(origin)) {
+      return Promise.resolve(refusal(403, 'forbidden'));
+    }
+    return mcp.fetch(request, {
+      authInfo: { token: '', clientId: caller.id, scopes: [], extra: { [CALLER]: caller } },
+    });
+  };
+
   const app = new Hono();
 
   app.get('/', (c) => c.text(`${PRODUCT_NAME} ok`));
 
+  // A bot's static key. On Workers the OAuth library stands in front of
+  // /mcp, checks keys and tokens alike, and calls `serveMcp`: this route is
+  // then never reached.
   app.all('/mcp', async (c) => {
     const origin = c.req.header('origin');
     if (origin !== undefined && !allowedOrigins.has(origin)) return refusal(403, 'forbidden');
@@ -183,9 +207,7 @@ export function createHub(options: HubOptions): Hono {
       return refusal(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
     }
     // The key itself goes no further than this function.
-    return mcp.fetch(c.req.raw, {
-      authInfo: { token: '', clientId: caller.id, scopes: [], extra: { [CALLER]: caller } },
-    });
+    return serveMcp(c.req.raw, caller);
   });
 
   // The link is the owner's credential here: a request needs no key, and a
@@ -200,5 +222,5 @@ export function createHub(options: HubOptions): Hono {
   // An unexpected error says nothing about itself to the caller.
   app.onError(() => refusal(500, 'internal error'));
 
-  return app;
+  return Object.assign(app, { serveMcp });
 }

@@ -154,7 +154,7 @@ describe('works-with strip: what cannot connect yet', () => {
     expect(text(soon)).toContain('These cannot connect today.');
     // Why, for all of them and for the two that need more.
     expect(text(soon)).toContain('bobo has no hosted hub yet');
-    expect(text(soon)).toContain('The Claude apps and ChatGPT also sign in with OAuth, which bobo does not have yet either.');
+    expect(text(soon)).toContain('The Claude apps and ChatGPT also sign in with OAuth, which bobo has only on a hub on Cloudflare, and none of them has been tried against it yet.');
   });
 
   it('names the same products as the docs page, each once', () => {
@@ -178,7 +178,7 @@ describe('works-with strip: what cannot connect yet', () => {
     expect(later).not.toMatch(/<pre\b/);
     expect(text(later)).toContain('they cannot connect today');
     const notBuilt = text(between(limits, '<h2 id="not-built">', '</ul>'));
-    expect(notBuilt).toContain('Sign-in with OAuth.');
+    expect(notBuilt).toContain('Sign-in with OAuth on your own machine.');
     expect(notBuilt).toContain('Hosted deploy.');
   });
 });

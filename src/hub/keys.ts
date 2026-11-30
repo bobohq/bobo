@@ -10,7 +10,10 @@ import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
 import { isBotId } from './names';
 
-/** A bot whose key was checked. Only `identify` makes one. */
+/**
+ * A bot whose credential was checked. Only `identify` (a static key) and
+ * `registeredCaller` (a bot the OAuth library vouched for) make one.
+ */
 export interface Caller {
   readonly id: BotId;
   readonly facts: Readonly<RiskFacts>;
@@ -73,6 +76,17 @@ export async function identify(store: Store, key: string | undefined): Promise<C
     if (constantTimeEqual(bot.key_hash, hash)) caller = { id: bot.id, facts: bot.facts };
   }
   return caller;
+}
+
+/**
+ * The caller for a bot the OAuth library has already identified, from the
+ * grant the owner made. The bot must still be registered: one that is gone
+ * signs in as nothing.
+ */
+export async function registeredCaller(store: Store, id: unknown): Promise<Caller | undefined> {
+  if (!isBotId(id)) return undefined;
+  const bot = await store.getBot(id);
+  return bot === undefined ? undefined : { id: bot.id, facts: bot.facts };
 }
 
 /** The key in an `Authorization: Bearer <key>` header, if that is what the header holds. */

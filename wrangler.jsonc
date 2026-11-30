@@ -5,6 +5,9 @@
   "name": "bobo",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-23",
+  // Outbound fetches reach public addresses only. The OAuth library needs it
+  // before it fetches a bot's published details, and doorbells get it too.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
   "durable_objects": {

@@ -5,6 +5,9 @@
 // rule file all live in that object, so every bot sees the same state and a
 // message is written in one place. The object keeps its data in SQLite.
 //
+// In the object, the OAuth library stands in front of everything: it signs
+// bots in, with a token or a static key, and hands the rest on. See oauth.ts.
+//
 // This folder is the only place that may use Workers-only APIs. It has its
 // own tsconfig.json so that Workers types stay out of src/, which must also
 // run on Node.
@@ -14,6 +17,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { createHub, parseDoorbells, parseRuleFile } from '../src/hub';
 import { createSetup } from '../src/hub/setup';
 import { durableObjectStore } from '../src/store';
+import { oauthHub, type OAuthHub } from './oauth';
 
 export interface Env {
   HUB: DurableObjectNamespace<HubObject>;
@@ -48,8 +52,7 @@ interface App {
 }
 
 export class HubObject extends DurableObject<Env> {
-  readonly #hub: App;
-  readonly #setup: App;
+  readonly #oauth: OAuthHub;
   /** The rule file, read once per change. Only this object writes it. */
   #rules: { value: unknown } | undefined;
 
@@ -76,7 +79,7 @@ export class HubObject extends DurableObject<Env> {
     };
 
     const approvalSecret = env.APPROVAL_SECRET;
-    this.#hub = createHub({
+    const hub = createHub({
       store,
       loadRules,
       approvalSecret,
@@ -85,19 +88,31 @@ export class HubObject extends DurableObject<Env> {
         ctx.waitUntil(work);
       },
     });
-    this.#setup = createSetup({
+    const setup: App = createSetup({
       store,
       token: env.SETUP_TOKEN,
       readRules,
       writeRules,
       approvalSecret,
+      disconnect: (bot, origin) => this.#oauth.disconnect(bot, origin),
+    });
+    this.#oauth = oauthHub({
+      store,
+      hub,
+      loadRules,
+      rest: (request) => {
+        const { pathname } = new URL(request.url);
+        const app = pathname === '/setup' || pathname.startsWith('/setup/') ? setup : hub;
+        return app.fetch(request);
+      },
+      waitUntil: (work) => {
+        ctx.waitUntil(work);
+      },
     });
   }
 
-  override fetch(request: Request): Response | Promise<Response> {
-    const { pathname } = new URL(request.url);
-    const app = pathname === '/setup' || pathname.startsWith('/setup/') ? this.#setup : this.#hub;
-    return app.fetch(request);
+  override fetch(request: Request): Promise<Response> {
+    return this.#oauth.fetch(request);
   }
 }
 

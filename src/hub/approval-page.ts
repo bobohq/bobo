@@ -30,6 +30,11 @@ form{margin:1rem 0 0}
 form:first-of-type{margin-top:2rem}
 button{display:block;width:100%;min-height:3.5rem;border:2px solid CanvasText;border-radius:.5rem;font:inherit;font-size:1.125rem;font-weight:600;background:Canvas;color:CanvasText}
 .allow button{background:CanvasText;color:Canvas}
+fieldset{margin:1.5rem 0 1rem;padding:0;border:0}
+legend{font-weight:600;margin-bottom:.25rem}
+label{display:flex;align-items:center;gap:.75rem;min-height:3rem;margin:.5rem 0;padding:0 .75rem;border:1px solid;border-radius:.5rem;overflow-wrap:anywhere}
+input[type=radio]{flex:none;width:1.25rem;height:1.25rem;margin:0}
+.warn{font-weight:600}
 `;
 
 /**
@@ -37,7 +42,7 @@ button{display:block;width:100%;min-height:3.5rem;border:2px solid CanvasText;bo
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = '1cofsoCYCRo1jo/ODzyB3u0n2RgWqkFajCm1439pSbk=';
+export const PAGE_STYLE_HASH = '2yXc48vCSFCQZRuZaa1McQN+faHBhmRni9JVFR8hbFo=';
 
 /**
  * Sent with every answer of the approval routes. No script, image or frame

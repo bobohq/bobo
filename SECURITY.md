@@ -56,6 +56,16 @@ The owner's passkey (`test/hub-owner.test.ts`, `test/worker-hub.test.ts`):
 
 What the passkey does not do yet: a passkey cannot be removed without deleting the hub's data, and signing in is not logged.
 
+Bots that sign in with OAuth, on Workers (`test/worker-oauth.test.ts`, `test/hub-connect.test.ts`, `test/hub-oauth-store.test.ts`):
+
+- The authorization server is `@cloudflare/workers-oauth-provider`, not code of the hub's. It requires PKCE with `S256`, binds every code and token to this hub's `/mcp`, sends `iss`, and refuses a code used twice, a wrong verifier, another resource and a refresh for another resource.
+- Only the owner, signed in with the passkey, connects an app, and only by a form from the hub's own page, in the browser that opened it. The app becomes a bot the rule file lists, and every token stands for that bot only.
+- Everything an app says about itself is shown as text, with its hidden characters written out. The page has no script, and its form may send the browser on only to the hub and to the app's own address.
+- A static key passes the same gate. A token for another resource and a request from a web page are refused.
+- The owner ends every connection of a bot with one call.
+
+What OAuth does not do yet: nothing limits how often an app registers or asks for a token, so anyone can make the hub store app registrations (each lasts 90 days unless used); connections are not logged; and the owner cannot list connected apps. On Node, bots sign in with static keys only.
+
 Doorbells (`test/hub-doorbell.test.ts`):
 
 - A ring says only that a message arrived for that bot. It carries no message text, no sender, no topic and no message id, so it gives nothing away and a forged ring can only make a bot read its inbox.
@@ -65,7 +75,7 @@ Doorbells (`test/hub-doorbell.test.ts`):
 
 `wait_for_reply` only reads (`test/hub-wait-for-reply.test.ts`). It answers only for a message the caller sent: another bot's message, a reply and an id that does not exist all get the same `unknown`. It shows a reply only once it is delivered.
 
-Not built yet: OAuth, rate limits, telling the owner that a message waits, the dashboard and the attack suite.
+Not built yet: rate limits, telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.
 
 ## Requirements the code must meet
 

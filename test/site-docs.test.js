@@ -271,7 +271,7 @@ describe('docs pages: honest about what exists', () => {
 
   it('the limits page names everything SECURITY.md says is not built, and no longer approvals', () => {
     const security = read('SECURITY.md');
-    expect(security).toContain('Not built yet: OAuth, rate limits, telling the owner that a message waits, the dashboard and the attack suite.');
+    expect(security).toContain('Not built yet: rate limits, telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.');
     const page = text(written['limits']);
     const notBuilt = page.slice(page.indexOf('What is not built yet'), page.indexOf('What is built and tested today'));
     for (const missing of ['OAuth', 'Rate limits', 'Telling you a message waits', 'A dashboard', 'The attack suite', 'Hosted deploy']) {

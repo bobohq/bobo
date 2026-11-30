@@ -8,6 +8,8 @@
 //   GET  /setup/held           -> the messages that wait for the owner, each with
 //                                 a link to allow it and a link to deny it
 //   POST /setup/owner-link     -> a one-time link that adds the owner's passkey
+//   POST /setup/bots/:id/disconnect
+//                              -> ends every OAuth connection of a bot (Workers only)
 //
 // Default deny: the routes exist only while the hub was given a setup token
 // of at least 32 characters. Without one, every path here is the same 404 as
@@ -19,7 +21,7 @@
 
 import { Hono } from 'hono';
 
-import type { RuleFile } from '../policy';
+import type { BotId, RuleFile } from '../policy';
 import { sha256Hex, verifyLog, type Store } from '../store';
 import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from './approvals';
 import { bearerKey, constantTimeEqual, registerBot } from './keys';
@@ -45,6 +47,12 @@ export interface SetupOptions {
   linkMs?: number;
   /** The clock. Only tests pass one. */
   now?: () => Date;
+  /**
+   * Ends every connection a bot made with OAuth, and says how many there
+   * were. Only a hub with OAuth (on Workers) has one; without it there is no
+   * disconnect route.
+   */
+  disconnect?: (bot: BotId, origin: string) => Promise<number>;
 }
 
 /** The most held messages one answer lists. The answer says how many wait in all. */
@@ -250,6 +258,17 @@ export function createSetup(options: SetupOptions): Hono {
       { headers: NO_STORE },
     );
   });
+
+  // Every app that connected as this bot loses its tokens at once. The bot's
+  // static key, if it has one, is not touched: a new key ends that one.
+  const { disconnect } = options;
+  if (disconnect !== undefined) {
+    app.post('/setup/bots/:id/disconnect', async (c) => {
+      const id = c.req.param('id');
+      if (!isBotId(id)) return refusal(404, 'not found');
+      return answer({ bot: id, disconnected: await disconnect(id, new URL(c.req.url).origin) });
+    });
+  }
 
   return app;
 }

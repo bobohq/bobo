@@ -58,7 +58,8 @@ export const SESSION_MS = 60 * 60 * 1000;
 export const SESSION_COOKIE = '__Host-bobo-owner';
 /** Larger than any passkey response. */
 const MAX_BODY_BYTES = 16 * 1024;
-const MAX_NEXT_LENGTH = 1024;
+/** Room for a bot's request to connect, which comes back here after sign-in. */
+const MAX_NEXT_LENGTH = 4096;
 /** The passkey's user handle. The hub has one owner, so it is the same for every passkey. */
 const USER_ID = new Uint8Array(new TextEncoder().encode(`${PRODUCT_NAME}-owner`));
 

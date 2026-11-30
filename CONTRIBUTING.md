@@ -117,7 +117,7 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
 
    The answer lists the bots in the file. A file with a problem is refused and changes nothing.
 
-5. **Get a key for each bot.** Each answer shows the key once. Put it in that bot's settings, as the header `Authorization: Bearer <key>` for the MCP server at `$HUB/mcp`.
+5. **Get a key for each bot that takes one.** Each answer shows the key once. Put it in that bot's settings, as the header `Authorization: Bearer <key>` for the MCP server at `$HUB/mcp`. A bot that signs in with OAuth needs no key: see step 7.
 
    ```sh
    curl -s -X POST "$HUB/setup/bots/<bot-id>/key" -H "$AUTH"
@@ -131,13 +131,19 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
 
    The passkey belongs to the hub's address: if you move the hub to another domain, add a passkey again there.
 
-7. **Check.** Let one bot send the other a message your rules allow, and one they do not. Then read the log: the first is `allow`, the second `block`, and `check.ok` is `true`.
+7. **Connect the bots that sign in with OAuth.** In the bot's app, add `$HUB/mcp` as an MCP server or connector. The app opens a page of your hub: sign in with your passkey, check the app's name and where it sends you back to, pick which of your bots it is, and press Connect. To end every connection of a bot later:
+
+   ```sh
+   curl -s -X POST "$HUB/setup/bots/<bot-id>/disconnect" -H "$AUTH"
+   ```
+
+8. **Check.** Let one bot send the other a message your rules allow, and one they do not. Then read the log: the first is `allow`, the second `block`, and `check.ok` is `true`.
 
    ```sh
    curl -s "$HUB/setup/log" -H "$AUTH"
    ```
 
-8. **Switch setup off.** With the secret gone, every `/setup` path is a 404. The bots and their keys keep working.
+9. **Switch setup off.** With the secret gone, every `/setup` path is a 404. The bots, their keys and their connections keep working.
 
    ```sh
    npx wrangler secret delete SETUP_TOKEN

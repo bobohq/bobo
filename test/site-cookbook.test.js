@@ -159,7 +159,7 @@ const expectNotTold = () => {
   const decisions = text(read('site/docs/decisions/index.html'));
   expect(decisions).toContain('You answer a held message through a link.');
   expect(decisions).toContain('the hub does not tell you when a message waits for you');
-  expect(read('SECURITY.md')).toContain('Not built yet: OAuth, rate limits, telling the owner that a message waits, the dashboard and the attack suite.');
+  expect(read('SECURITY.md')).toContain('Not built yet: rate limits, telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.');
   // The hub tells one place that it holds a message: whoever started it, through onHeld.
   expect(read('node/serve.ts')).toContain('onHeld: (held) => {');
 };

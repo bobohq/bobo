@@ -11,6 +11,10 @@
 // Default deny: anything unexpected ends as a block, and the log entry of a
 // block never holds the text.
 //
+// Before all of it, the sender's rate limits: a bot that sends too often is
+// blocked with `rate_limited`. Only the first such block in a window is
+// logged, so that a bot stuck in a loop cannot fill the log. See rate.ts.
+//
 // A message the policy answers with `ask` is stored as pending, with why it
 // was held and until when the owner can answer. It reaches an inbox only if
 // the owner allows it in that time: see approvals.ts.
@@ -22,6 +26,7 @@ import { DAY_MS, oneAtATime, passedWithoutApproval } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
 import { isBotId, isTopic } from './names';
+import { DEFAULT_RATE_LIMITS, take, type RateLimits } from './rate';
 
 /** The largest message text, in UTF-8 bytes. */
 export const DEFAULT_MAX_TEXT_BYTES = 16 * 1024;
@@ -46,6 +51,8 @@ export interface PipelineDeps extends DecideDeps {
    * can ring. Must return at once; what it does changes nothing here.
    */
   onDelivered?: (bot: BotId) => void;
+  /** How often a bot may send. The defaults in rate.ts if absent. */
+  rateLimits?: RateLimits;
 }
 
 /** How often, at most, a submission looks for held messages whose time is up. */
@@ -100,6 +107,8 @@ export type HubReason =
   /** A bot id, topic or text that is not one. */
   | { code: 'invalid_request' }
   | { code: 'too_large'; limit: number }
+  /** The sender used up a rate limit: `limit` sends per `window_seconds`. */
+  | { code: 'rate_limited'; limit: number; window_seconds: number }
   /** A reply to something the caller did not receive. Deliberately says no more than that. */
   | { code: 'no_such_message' }
   | { code: 'already_replied' };
@@ -157,6 +166,20 @@ export async function submit(
 
   let route: Route = { to: null, topic: null };
   try {
+    // Counted before anything else, so that every try counts, a broken one too.
+    const limits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
+    const taken = await take(deps.store, Date.parse(at), [
+      { limit: limits.botPerMinute, subject: caller.id },
+      { limit: limits.botPerHour, subject: caller.id },
+    ]);
+    if (!taken.ok) {
+      const reasons: HubReason[] = [
+        { code: 'rate_limited', limit: taken.limit.max, window_seconds: taken.limit.windowMs / 1000 },
+      ];
+      if (taken.first) return await block(route, reasons);
+      return { status: 'blocked', reasons: codes(reasons) };
+    }
+
     // Where is it going? A message says. A reply goes back along the message
     // it answers, on that message's topic.
     let to: BotId;

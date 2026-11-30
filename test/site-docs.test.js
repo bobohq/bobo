@@ -271,16 +271,16 @@ describe('docs pages: honest about what exists', () => {
 
   it('the limits page names everything SECURITY.md says is not built, and no longer approvals', () => {
     const security = read('SECURITY.md');
-    expect(security).toContain('Not built yet: rate limits, telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.');
+    expect(security).toContain('Not built yet: telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.');
     const page = text(written['limits']);
     const notBuilt = page.slice(page.indexOf('What is not built yet'), page.indexOf('What is built and tested today'));
-    for (const missing of ['OAuth', 'Rate limits', 'Telling you a message waits', 'A dashboard', 'The attack suite', 'Hosted deploy']) {
+    for (const missing of ['OAuth', 'Telling you a message waits', 'A dashboard', 'The attack suite', 'Hosted deploy']) {
       expect(notBuilt).toContain(missing);
     }
     expect(notBuilt).not.toContain('Approvals.');
     // What is missing around approvals is still named there.
     expect(notBuilt).toContain('you are not told when a message is held for you: the hub prints its links in its terminal, once.');
-    expect(notBuilt).toContain('Nothing limits how many messages a bot sends, or how many it has waiting for you.');
+    expect(notBuilt).not.toContain('Rate limits.');
     // And what is built is listed as built, in the words the answering section is tested for.
     const tested = page.slice(page.indexOf('What is built and tested today'));
     expect(tested).toContain(

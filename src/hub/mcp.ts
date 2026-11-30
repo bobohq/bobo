@@ -51,7 +51,8 @@ const envelopeSchema = z.object({
 
 const RECEIPT_HELP =
   'The result says what happened: "delivered", "held" (waiting for the owner to approve) or ' +
-  '"blocked" (dropped; do not retry unchanged).';
+  '"blocked" (dropped; do not retry unchanged). A block with the reason "rate_limited" means ' +
+  'you sent too many in a short time: wait a minute before you send again.';
 
 const receiptResult = (receipt: Receipt): CallToolResult => jsonResult({ ...receipt });
 

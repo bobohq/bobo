@@ -30,6 +30,18 @@ export type { OAuthKv } from './oauth-store';
 export { isOwner, newEnrollLink, OWNER_PATH, safeNext, SESSION_COOKIE } from './owner';
 export { DEFAULT_MAX_TEXT_BYTES, submit } from './pipeline';
 export type { HubReason, PipelineDeps, Receipt, Submission } from './pipeline';
+export {
+  addressSubject,
+  BOT_PER_HOUR,
+  BOT_PER_MINUTE,
+  DEFAULT_RATE_LIMITS,
+  OPEN_PER_ADDRESS,
+  OPEN_PER_HUB,
+  take,
+  takeOpen,
+  tooMany,
+} from './rate';
+export type { Limit, RateLimits, Taken, Use } from './rate';
 export { botsInRuleFile } from './registration';
 export { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
 export type { RuleFileProblem, RuleFileResult } from './rules';

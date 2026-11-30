@@ -44,6 +44,13 @@ export interface Env {
 /** There is one hub per deployment, so one object, under one fixed name. */
 const HUB_NAME = 'hub';
 
+/**
+ * The address a request came from. Cloudflare sets this header on every
+ * request it passes to a Worker, replacing any the client sent.
+ */
+const clientAddress = (request: Request): string | undefined =>
+  request.headers.get('cf-connecting-ip') ?? undefined;
+
 /** Where the object keeps the rule file: the YAML text, as the owner sent it. */
 const RULES_KEY = 'rules';
 
@@ -84,6 +91,7 @@ export class HubObject extends DurableObject<Env> {
       loadRules,
       approvalSecret,
       doorbells: parseDoorbells(env.DOORBELLS),
+      clientAddress,
       waitUntil: (work) => {
         ctx.waitUntil(work);
       },
@@ -100,6 +108,7 @@ export class HubObject extends DurableObject<Env> {
       store,
       hub,
       loadRules,
+      clientAddress,
       rest: (request) => {
         const { pathname } = new URL(request.url);
         const app = pathname === '/setup' || pathname.startsWith('/setup/') ? setup : hub;

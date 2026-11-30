@@ -36,6 +36,7 @@ import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
 import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
+import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate';
 
 export interface HubOptions {
   store: Store;
@@ -88,6 +89,14 @@ export interface HubOptions {
   waitUntil?: (work: Promise<unknown>) => void;
   /** Sends the rings. Only tests pass one. */
   doorbellFetch?: typeof fetch;
+  /** How often a bot may send, and how often anyone may ask for a passkey prompt. The defaults in rate.ts if absent. */
+  rateLimits?: RateLimits;
+  /**
+   * The address a request came from, as the platform reports it, or nothing
+   * when it cannot tell. Used only to count requests made before signing in.
+   * Without it, those are counted for the hub as a whole.
+   */
+  clientAddress?: (request: Request) => string | undefined;
 }
 
 /** What `onHeld` is told about a held message. */
@@ -123,6 +132,7 @@ export function createHub(options: HubOptions): Hub {
   const links = approvalLinks(options.approvalSecret);
   const linkMs = options.linkMs ?? DEFAULT_LINK_MS;
   const { onHeld } = options;
+  const rateLimits = options.rateLimits ?? DEFAULT_RATE_LIMITS;
   const ring =
     options.doorbells === undefined || options.doorbells.size === 0
       ? undefined
@@ -141,6 +151,7 @@ export function createHub(options: HubOptions): Hub {
     newId: () => crypto.randomUUID(),
     maxTextBytes: options.maxTextBytes ?? DEFAULT_MAX_TEXT_BYTES,
     holdMs: options.holdMs ?? DEFAULT_HOLD_MS,
+    rateLimits,
     ...(ring === undefined ? {} : { onDelivered: ring }),
     ...(links === undefined || onHeld === undefined
       ? {}
@@ -216,7 +227,15 @@ export function createHub(options: HubOptions): Hub {
   app.post(`${APPROVALS_PATH}/:link`, (c) => takeAnswer(approvals, c.req.param('link')));
 
   // The owner's passkey and session. See owner.ts.
-  app.route('/', ownerRoutes({ store: options.store, now }));
+  app.route(
+    '/',
+    ownerRoutes({
+      store: options.store,
+      now,
+      rateLimits,
+      ...(options.clientAddress === undefined ? {} : { clientAddress: options.clientAddress }),
+    }),
+  );
 
   app.notFound(() => refusal(404, 'not found'));
   // An unexpected error says nothing about itself to the caller.

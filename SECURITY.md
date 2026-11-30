@@ -64,7 +64,7 @@ Bots that sign in with OAuth, on Workers (`test/worker-oauth.test.ts`, `test/hub
 - A static key passes the same gate. A token for another resource and a request from a web page are refused.
 - The owner ends every connection of a bot with one call.
 
-What OAuth does not do yet: nothing limits how often an app registers or asks for a token, so anyone can make the hub store app registrations (each lasts 90 days unless used); connections are not logged; and the owner cannot list connected apps. On Node, bots sign in with static keys only.
+What OAuth does not do yet: connections are not logged, and the owner cannot list connected apps. On Node, bots sign in with static keys only.
 
 Doorbells (`test/hub-doorbell.test.ts`):
 
@@ -75,7 +75,15 @@ Doorbells (`test/hub-doorbell.test.ts`):
 
 `wait_for_reply` only reads (`test/hub-wait-for-reply.test.ts`). It answers only for a message the caller sent: another bot's message, a reply and an id that does not exist all get the same `unknown`. It shows a reply only once it is delivered.
 
-Not built yet: rate limits, telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.
+Rate limits (`test/hub-rate.test.ts`, `test/worker-oauth.test.ts`):
+
+- A bot may send 30 messages and replies a minute and 300 an hour, every try counted. Past that a send is blocked with `rate_limited` and nothing it sent is stored. Only the first such block in a window is logged, so a bot in a loop cannot fill the log.
+- Before sign-in, asking for a passkey prompt, and on Workers registering an app or opening the connect page, are limited to 20 in 10 minutes for an address and 200 an hour for the hub. Past that the answer is a 429.
+- A count is one record per limit and subject, and expires with its window. A refused try writes nothing after the first of its window. An address is kept only as a hash. A count that cannot be read counts as full; in the pipeline, a store that fails blocks.
+
+What rate limits do not do yet: the token endpoint is not limited (it writes only for a valid code or refresh token); on Node the address is not known, so only the hub-wide limit applies; and whoever uses up the hub-wide limit also makes the owner wait to sign in or connect an app, for up to an hour.
+
+Not built yet: telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.
 
 ## Requirements the code must meet
 

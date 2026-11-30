@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -90,6 +90,34 @@ Today a bot signs in with a static key, sent as `Authorization: Bearer <key>` on
 - A missing or unknown key gets a 401, and the request never reaches the MCP server. A key is accepted only in the `Authorization` header, never in the address.
 - A request that carries an `Origin` header comes from a web page, not a bot. It is refused with a 403 unless the origin is listed in `allowedOrigins`, which is empty by default.
 - A request body over 128 KiB is refused with a 413 before it is parsed.
+
+### The owner's passkey
+
+The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. Today a session opens only the page that says the owner is signed in; the sign-in for bots that connect with OAuth will ask for it.
+
+| Route | What it does |
+| --- | --- |
+| `GET /owner/enroll/<token>` | The page that adds a passkey. It changes nothing: a link preview adds no passkey. |
+| `POST /owner/enroll/<token>/options` | Options for the browser's passkey prompt, with a new challenge. |
+| `POST /owner/enroll/<token>` | Checks what the prompt made, adds the passkey, ends the link and starts a session. |
+| `GET /owner/sign-in` | The sign-in page. `next` says where to go after it, on this hub only. |
+| `POST /owner/sign-in/options` | Options for the prompt, with a new challenge. They name no passkey, so they say nothing about which exist. |
+| `POST /owner/sign-in` | Checks the passkey's answer and starts a session. |
+| `POST /owner/sign-out` | Ends the session. |
+| `GET /owner` | Says that the owner is signed in. Anyone else is sent to sign in. |
+
+- **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link`, with the setup token. On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.
+- **Every challenge is the hub's, used once, for 5 minutes.** It is kept in the store with what it is for: one link's enrollment, or a sign-in. A challenge for one cannot be used for the other.
+- **A passkey must check the user** (`userVerification: required`), and must be made for this hub's host name, on a page of this hub's origin. A passkey for another site, an answer made on another page, and a signature by any other key are refused.
+- **A session lasts one hour.** Its token goes to the browser in a `__Host-` cookie that is `Secure`, `HttpOnly` and `SameSite=Lax`, and the store keeps only its hash.
+- **The POST routes take JSON only, and only from a page of this hub:** the `Origin` header must be the hub's own. A body over 16 KiB is refused.
+- **One failure.** Every failure gets the same answer, whatever went wrong.
+- **The pages need script**, because a passkey can only be used from script. They carry one small script, `OWNER_SCRIPT`, let through by its hash under `default-src 'none'`. It may talk to the hub alone and writes to the page through `textContent` only. The pages cannot be framed or cached.
+- **The passkey belongs to the host name.** A passkey made for one address does not work at another: moving the hub to a new domain means adding a passkey again. On Node the link says `localhost`, because a passkey cannot be made for an IP address.
+
+What is kept: for each passkey, its id, its public key, its signature counter, its transports and when it was added. Nothing kept can sign anyone in.
+
+Not done yet: a passkey cannot be removed except by deleting the hub's data, adding a passkey and signing in are not written to the log, and nothing limits how often the routes are called.
 
 ### The MCP endpoint
 
@@ -204,7 +232,7 @@ Not done yet: the owner has no doorbell for held messages, and a doorbell is set
 
 ### Running on Node
 
-`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal. Doorbells are read from `HUB_DOORBELLS`.
+`node/serve.ts` is the Node entry, for local development: see [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally). `node/` is the only folder that may use Node built-ins, and it has its own `tsconfig.json` so that Node's types stay out of `src/`. It keeps everything in memory. It prints a link that adds the owner's passkey. The secret that signs approval links is made new on every start, and the links for a held message are printed to the terminal. Doorbells are read from `HUB_DOORBELLS`.
 
 ### Running on Cloudflare Workers
 
@@ -233,6 +261,7 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `POST /setup/bots/:id/key` | Makes a new key for a bot the rule file lists and returns it once. The bot's facts come from the rule file. A second call replaces the key. |
 | `GET /setup/log` | Returns the log and the result of `verifyLog()`. |
 | `GET /setup/held` | Returns the messages that wait for the owner, each with a link to allow it and a link to deny it: see [Approvals](#where-the-owner-finds-what-is-waiting). |
+| `POST /setup/owner-link` | Returns a one-time link, for 15 minutes, that adds a passkey for the owner: see [The owner's passkey](#the-owners-passkey). |
 
 - **The routes exist only while the hub has a setup token**, the `SETUP_TOKEN` secret, of at least 32 characters. Without one, every path under `/setup` is the same 404 as any unknown path. Removing the secret switches setup off.
 - **A request must carry the token** as `Authorization: Bearer <token>`. It is compared as a hash, in constant time. A request with an `Origin` header is refused.
@@ -249,6 +278,7 @@ Everything bobo keeps goes through one interface, `Store` in `src/store/types.ts
 | Bots | The bot's id, the SHA-256 hash of its key and its three risk facts. The key itself is never stored. |
 | Messages | Messages and replies that were allowed (`delivered`) or held for the owner (`pending`), with the text as the decision left it after redaction. A held message also has why it was held and when it expires. One the owner denied (`denied`) or that ran out of time (`expired`) stays as a record without its text. Blocked text is never stored. |
 | Log | One entry for every decision, and one for the end of every held message's wait. An entry carries no message text. |
+| The hub's own records | A small key-value space: the owner's passkeys, and the hashes of enrollment links, challenges and sessions, each with the moment it expires. |
 
 What the interface promises, whatever the adapter:
 
@@ -258,6 +288,7 @@ What the interface promises, whatever the adapter:
 - A held message is settled at most once, as delivered, denied or expired, together with the log entry that says which, both or neither. Only a pending message can be settled.
 - A held message that is delivered joins the inbox as its newest message. One that is denied or expired never shows in an inbox, and its text is replaced by the empty text.
 - Two bots cannot have the same key.
+- A record of the hub's own is gone from the moment it expires, and one that is taken is given to one caller only, however many ask together.
 - The log has no gap and no fork, even when writes overlap.
 - Text comes back character for character, whatever a bot put in it.
 

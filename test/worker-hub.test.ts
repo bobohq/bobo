@@ -7,6 +7,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { call } from './helpers/hub';
+import { softPasskey } from './helpers/passkey';
 import { startWorkers, type RunningWorkers } from './helpers/worker';
 
 const TOKEN = 'test-setup-token-0123456789abcdef-0123456789';
@@ -288,6 +289,40 @@ describe('the hub on the Workers runtime', () => {
     expect(await call(finance, 'whoami')).toMatchObject({ id: 'finance' });
     // Its messages are still its own.
     expect((await call(finance, 'inbox'))['messages']).toHaveLength(2);
+  });
+
+  it('adds a passkey for the owner through a setup link, and signs the owner in with it', async () => {
+    const hub = running();
+    const { origin, hostname } = new URL(hub.workers.url);
+    const linkAnswer = await hub.owner('/setup/owner-link', { method: 'POST' });
+    expect(linkAnswer.status).toBe(200);
+    const { url } = (await linkAnswer.json()) as { url: string };
+    const path = new URL(url).pathname;
+    const post = async (to: string, body: unknown, cookie?: string) => {
+      const response = await hub.workers.fetch(to, {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json', ...(cookie === undefined ? {} : { cookie }) },
+        body: JSON.stringify(body),
+      });
+      return { response, body: (await response.json()) as Record<string, unknown> };
+    };
+    const passkey = await softPasskey(hostname);
+    expect((await hub.workers.fetch(path)).status).toBe(200);
+    const created = await post(`${path}/options`, {});
+    const options = created.body['options'] as { challenge: string; rp: { id?: string } };
+    const added = await post(path, { credential: await passkey.register(options, origin) });
+    expect(added.body).toEqual({ ok: true, next: '/owner' });
+    expect((await post(path, { credential: await passkey.register(options, origin) })).body['ok']).toBe(false);
+
+    const asked = await post('/owner/sign-in/options', {});
+    const signedIn = await post('/owner/sign-in', {
+      credential: await passkey.signIn(asked.body['options'] as { challenge: string }, origin),
+    });
+    expect(signedIn.body).toEqual({ ok: true, next: '/owner' });
+    const cookie = /(__Host-bobo-owner=[^;]*)/.exec(signedIn.response.headers.get('set-cookie') ?? '')?.[1];
+    const page = await hub.workers.fetch('/owner', { headers: { cookie: cookie ?? '' } });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('knows 1 passkey of yours');
   });
 });
 

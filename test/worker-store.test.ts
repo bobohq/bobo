@@ -12,6 +12,8 @@ import {
   verifyLog,
   type BotRecord,
   type InboxPage,
+  type KvEntry,
+  type KvPage,
   type LogEntry,
   type LogEvent,
   type SaveResult,
@@ -86,6 +88,13 @@ class RemoteStore implements Store {
     this.#call('saveMessage', stored, event) as Promise<SaveResult>;
   getMessage = (id: string) => this.#call('getMessage', id) as Promise<StoredMessage | undefined>;
   findReply = (id: string) => this.#call('findReply', id) as Promise<StoredMessage | undefined>;
+  kvGet = (key: string, now: number) => this.#call('kvGet', key, now) as Promise<string | undefined>;
+  kvPut = (key: string, value: string, expiresAt?: number) =>
+    this.#call('kvPut', key, value, expiresAt) as Promise<void>;
+  kvTake = (key: string, now: number) => this.#call('kvTake', key, now) as Promise<string | undefined>;
+  kvDelete = (key: string) => this.#call('kvDelete', key) as Promise<void>;
+  kvList = (prefix: string, now: number, page: KvPage) =>
+    this.#call('kvList', prefix, now, page) as Promise<KvEntry[]>;
   listInbox = (id: string, page: InboxPage) =>
     this.#call('listInbox', id, page) as Promise<StoredMessage[]>;
   listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;

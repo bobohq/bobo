@@ -70,6 +70,7 @@ const PATHS: [string, string][] = [
   ['POST', '/setup/bots/calendar/key'],
   ['GET', '/setup/log'],
   ['GET', '/setup/held'],
+  ['POST', '/setup/owner-link'],
 ];
 
 describe('setup: without a usable token there are no setup routes', () => {

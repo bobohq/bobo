@@ -46,6 +46,16 @@ What approvals do not do yet:
 - Nothing limits how many messages a bot can have held.
 - The owner sees the sending bot's words, after redaction. A tricked bot's words can still mislead.
 
+The owner's passkey (`test/hub-owner.test.ts`, `test/worker-hub.test.ts`):
+
+- The owner signs in with a passkey, checked by SimpleWebAuthn. There is no password.
+- A passkey is added only through a one-time link that works for 15 minutes. Of two answers that arrive together, one adds a passkey. Opening the link changes nothing.
+- A passkey must verify the user and must have been made for this hub. A passkey for another site, an answer made on another page, a signature by another key, a challenge used twice or after 5 minutes, and a challenge issued for something else are all refused, with the same answer.
+- A session lasts one hour, in a `__Host-` cookie that script cannot read. The store keeps only hashes of links, sessions and their tokens; nothing it keeps can sign anyone in.
+- The pages run one script, let through by its hash, that writes to the page as text only. The POST routes take JSON only from the hub's own pages.
+
+What the passkey does not do yet: a passkey cannot be removed without deleting the hub's data, and signing in is not logged.
+
 Doorbells (`test/hub-doorbell.test.ts`):
 
 - A ring says only that a message arrived for that bot. It carries no message text, no sender, no topic and no message id, so it gives nothing away and a forged ring can only make a bot read its inbox.

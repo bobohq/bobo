@@ -20,6 +20,8 @@ import type {
   BotRecord,
   HeldInfo,
   InboxPage,
+  KvEntry,
+  KvPage,
   LogEntry,
   LogEvent,
   LogReason,
@@ -95,6 +97,15 @@ const SCHEMA = [
      reasons_json TEXT NOT NULL,
      expires_at TEXT NOT NULL
    )`,
+  // The hub's own records. The value is kept as JSON text, as message text
+  // is, so that it comes back exactly. expires_at is in milliseconds, or
+  // NULL for a record that does not expire.
+  `CREATE TABLE IF NOT EXISTS kv (
+     key TEXT NOT NULL PRIMARY KEY,
+     value_json TEXT NOT NULL,
+     expires_at INTEGER
+   )`,
+  `CREATE INDEX IF NOT EXISTS kv_expiry ON kv (expires_at)`,
 ];
 
 /**
@@ -505,5 +516,70 @@ export class SqlStore implements Store {
     return this.#answer(() =>
       this.#db.query('SELECT seq, prev, hash, event_json FROM log ORDER BY seq').map(entryIn),
     );
+  }
+
+  #kvValue(row: SqlRow | undefined): string | undefined {
+    if (row === undefined) return undefined;
+    const value: unknown = JSON.parse(textIn(row, 'value_json'));
+    if (typeof value !== 'string') throw new Error('store: a kv value is not text');
+    return value;
+  }
+
+  kvGet(key: string, now: number): Promise<string | undefined> {
+    return this.#answer(() => {
+      if (!isExact(key)) return undefined;
+      const [row] = this.#db.query(
+        'SELECT value_json FROM kv WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)',
+        [key, now],
+      );
+      return this.#kvValue(row);
+    });
+  }
+
+  kvPut(key: string, value: string, expiresAt?: number): Promise<void> {
+    return this.#answer(() => {
+      const values: SqlValue[] = [exact(key, 'a kv key'), JSON.stringify(value), expiresAt ?? null];
+      this.#db.query(
+        `INSERT INTO kv (key, value_json, expires_at) VALUES (?, ?, ?)
+         ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, expires_at = excluded.expires_at`,
+        values,
+      );
+    });
+  }
+
+  kvTake(key: string, now: number): Promise<string | undefined> {
+    return this.#answer(() => {
+      if (!isExact(key)) return undefined;
+      return this.#db.transaction(() => {
+        const [row] = this.#db.query(
+          'SELECT value_json FROM kv WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)',
+          [key, now],
+        );
+        this.#db.query('DELETE FROM kv WHERE key = ?', [key]);
+        // Housekeeping: expired records go whenever one is taken.
+        this.#db.query('DELETE FROM kv WHERE expires_at IS NOT NULL AND expires_at <= ?', [now]);
+        return this.#kvValue(row);
+      });
+    });
+  }
+
+  kvDelete(key: string): Promise<void> {
+    return this.#answer(() => {
+      if (!isExact(key)) return;
+      this.#db.query('DELETE FROM kv WHERE key = ?', [key]);
+    });
+  }
+
+  kvList(prefix: string, now: number, page: KvPage): Promise<KvEntry[]> {
+    return this.#answer(() => {
+      if (!isExact(prefix) || (page.after !== undefined && !isExact(page.after))) return [];
+      const rows = this.#db.query(
+        `SELECT key, value_json FROM kv
+         WHERE substr(key, 1, ?) = ? AND key > ? AND (expires_at IS NULL OR expires_at > ?)
+         ORDER BY key LIMIT ?`,
+        [prefix.length, prefix, page.after ?? '', now, Math.max(0, Math.floor(page.limit))],
+      );
+      return rows.map((row) => ({ key: textIn(row, 'key'), value: this.#kvValue(row) ?? '' }));
+    });
   }
 }

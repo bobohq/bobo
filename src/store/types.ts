@@ -128,6 +128,19 @@ export interface InboxPage {
   limit: number;
 }
 
+/** One record of the hub's own key-value space. */
+export interface KvEntry {
+  key: string;
+  value: string;
+}
+
+export interface KvPage {
+  /** At most this many records. */
+  limit: number;
+  /** Only records whose key comes after this one. */
+  after?: string;
+}
+
 export interface Store {
   /** Adds a bot, or replaces the bot with the same id. Refuses a key hash that another bot already has. */
   putBot(bot: BotRecord): Promise<void>;
@@ -161,6 +174,24 @@ export interface Store {
     state: 'delivered' | 'denied' | 'expired',
     event: LogEvent,
   ): Promise<SettleResult>;
+
+  /**
+   * A small key-value space for the hub's own records: the owner's passkeys,
+   * one-time links, sign-in challenges and sessions. A key is text the hub
+   * chose; a value is text the hub wrote. A record whose `expiresAt`, in
+   * milliseconds, is at or before `now` is as if it were not there.
+   */
+  kvGet(key: string, now: number): Promise<string | undefined>;
+  /** Writes a record, or replaces the one with the same key. Without `expiresAt` it never expires. */
+  kvPut(key: string, value: string, expiresAt?: number): Promise<void>;
+  /**
+   * Returns a record and removes it, in one step: of calls for one key that
+   * arrive together, one gets the value and the others get nothing.
+   */
+  kvTake(key: string, now: number): Promise<string | undefined>;
+  kvDelete(key: string): Promise<void>;
+  /** The records whose key starts with `prefix`, in key order. */
+  kvList(prefix: string, now: number, page: KvPage): Promise<KvEntry[]>;
 
   /** Appends an entry for something that stores no message, such as a block. */
   appendLog(event: LogEvent): Promise<LogEntry>;

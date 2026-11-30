@@ -23,6 +23,7 @@ This runs `node/serve.ts` on Node, with no build step. It:
 
 - reads the rule file at `node/rules.example.yaml`, or at the path in `HUB_RULES`. The file is YAML; a JSON file works too, because JSON is YAML and the same loader reads it. If the file has a problem, the hub does not start, and it prints the problem with its line and column.
 - registers every bot in the file's `bots` section and prints a new key for each. Keys are not stored and change on every start.
+- prints a link that adds your passkey, at `http://localhost:8787`. Open it in a browser on this machine: a passkey is made for a name, and `127.0.0.1` is not one. Safari may refuse the session cookie on plain http; Chrome and Firefox keep it.
 - keeps everything in memory. A restart loses all of it.
 - listens on `http://127.0.0.1:8787/mcp`, on this machine only. Set `PORT` to change the port.
 - rings the [doorbells](ARCHITECTURE.md#doorbells) in `HUB_DOORBELLS`, if it is set: JSON such as `{"calendar":{"url":"https://...","key":"..."}}`. A doorbell must be https to a public address, so to try one locally, point it at a public webhook tester.
@@ -122,13 +123,21 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    curl -s -X POST "$HUB/setup/bots/<bot-id>/key" -H "$AUTH"
    ```
 
-6. **Check.** Let one bot send the other a message your rules allow, and one they do not. Then read the log: the first is `allow`, the second `block`, and `check.ok` is `true`.
+6. **Add your passkey.** Ask for a one-time link and open it on the phone you will approve from. It works once, for 15 minutes. Your phone asks for your face, your fingerprint or your screen lock.
+
+   ```sh
+   curl -s -X POST "$HUB/setup/owner-link" -H "$AUTH"
+   ```
+
+   The passkey belongs to the hub's address: if you move the hub to another domain, add a passkey again there.
+
+7. **Check.** Let one bot send the other a message your rules allow, and one they do not. Then read the log: the first is `allow`, the second `block`, and `check.ok` is `true`.
 
    ```sh
    curl -s "$HUB/setup/log" -H "$AUTH"
    ```
 
-7. **Switch setup off.** With the secret gone, every `/setup` path is a 404. The bots and their keys keep working.
+8. **Switch setup off.** With the secret gone, every `/setup` path is a 404. The bots and their keys keep working.
 
    ```sh
    npx wrangler secret delete SETUP_TOKEN

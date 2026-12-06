@@ -13,6 +13,10 @@
 //   /authorize                            -> the owner's page: src/hub/connect.ts
 //   anything else                         -> the hub, as before
 //
+// Registering an app and opening the connect page are open to anyone, and
+// make the hub keep a record or fetch an address. Both are counted, for the
+// address they came from and for the hub, before the library sees them.
+//
 // The library keeps its records in the hub's own store, through a view that
 // looks like Workers KV (src/hub/oauth-store.ts). Static keys pass the same
 // gate through its `resolveExternalToken` hook, so every credential becomes a
@@ -34,11 +38,15 @@ import {
   identify,
   OAUTH_SCOPE,
   oauthKv,
+  DEFAULT_RATE_LIMITS,
   PRODUCT_NAME,
   registeredCaller,
+  takeOpen,
+  tooMany,
   type ConnectBindings,
   type GrantProps,
   type Hub,
+  type RateLimits,
 } from '../src/hub';
 import type { Store } from '../src/store';
 
@@ -69,6 +77,10 @@ export interface OAuthDeps {
   rest: (request: Request) => Response | Promise<Response>;
   waitUntil: (work: Promise<unknown>) => void;
   now?: () => Date;
+  /** The defaults in src/hub/rate.ts if absent. */
+  rateLimits?: RateLimits;
+  /** The address a request came from. See `HubOptions.clientAddress`. */
+  clientAddress?: (request: Request) => string | undefined;
 }
 
 export interface OAuthHub {
@@ -171,9 +183,30 @@ export function oauthHub(deps: OAuthDeps): OAuthHub {
     props: undefined,
   } as unknown as ExecutionContext;
 
+  /** Whether a request is one that anyone may make and that is counted. */
+  const counted = (request: Request, pathname: string): boolean =>
+    (pathname === REGISTER_PATH && request.method === 'POST') ||
+    (pathname === AUTHORIZE_PATH && request.method === 'GET');
+
   return {
-    fetch(request) {
-      return providerFor(new URL(request.url).origin).provider.fetch(request, envFor(), context);
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (counted(request, url.pathname)) {
+        const at = now().getTime();
+        const taken = await takeOpen(
+          store,
+          deps.rateLimits ?? DEFAULT_RATE_LIMITS,
+          at,
+          deps.clientAddress?.(request),
+        );
+        if (!taken.ok) {
+          return tooMany(taken, at, {
+            error: 'temporarily_unavailable',
+            error_description: 'Too many requests. Try again later.',
+          });
+        }
+      }
+      return providerFor(url.origin).provider.fetch(request, envFor(), context);
     },
 
     async disconnect(bot, origin) {

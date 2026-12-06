@@ -47,6 +47,7 @@ import {
   signedInPage,
   signInPage,
 } from './owner-page';
+import { DEFAULT_RATE_LIMITS, takeOpen, tooMany, type RateLimits } from './rate';
 
 export const OWNER_PATH = '/owner';
 /** How long an enrollment link works. */
@@ -164,7 +165,14 @@ function challengeOf(response: { response?: { clientDataJSON?: unknown } }): str
 export interface OwnerDeps {
   store: Store;
   now: () => Date;
+  /** Limits how often anyone may ask for a sign-in prompt. The defaults in rate.ts if absent. */
+  rateLimits?: RateLimits;
+  /** The address a request came from, if the platform says. See `HubOptions.clientAddress`. */
+  clientAddress?: (request: Request) => string | undefined;
 }
+
+/** Said when too many sign-in prompts were asked for. */
+const TOO_MANY = 'Too many tries. Wait a few minutes, then try again.';
 
 /** Said for every failure, whatever it was, so that a failure tells an attacker nothing. */
 const FAILED = 'That did not work. Try again, or ask your hub for a new link.';
@@ -318,6 +326,16 @@ export function ownerRoutes(deps: OwnerDeps): Hono {
 
   app.post(`${OWNER_PATH}/sign-in/options`, async (c) => {
     if ((await posted(c)) === undefined) return failed(c);
+    // Anyone can ask for a prompt, and each one is kept for a few minutes,
+    // so how often is limited, for the address and for the hub.
+    const at = deps.now().getTime();
+    const taken = await takeOpen(
+      store,
+      deps.rateLimits ?? DEFAULT_RATE_LIMITS,
+      at,
+      deps.clientAddress?.(c.req.raw),
+    );
+    if (!taken.ok) return tooMany(taken, at, { ok: false, error: TOO_MANY });
     // Passkeys the device finds by itself: the hub names none, so the page
     // says nothing about which passkeys exist.
     const options = await generateAuthenticationOptions({

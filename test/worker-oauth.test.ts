@@ -6,8 +6,13 @@
 // What must hold: a bot finds out how to sign in from the hub itself; only
 // the owner, signed in, connects an app, and says which bot it is; the token
 // stands for that bot and nothing else, for this hub only; PKCE is required;
-// a code works once; the owner can end a connection; and a static key still
-// passes the same gate.
+// a code works once; the owner can end a connection; a static key still
+// passes the same gate; and registering and connecting are rate limited.
+//
+// Registering and opening the connect page are counted per client address.
+// Every request here comes from an address of its own, as `cf-connecting-ip`
+// says, unless a test names one, so that the limit is met only where a test
+// means to meet it.
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -58,7 +63,19 @@ const setup = (path: string, init: RequestInit = {}) => {
 };
 
 beforeAll(async () => {
-  workers = await startWorkers([{ configPath: 'wrangler.jsonc', secrets: { SETUP_TOKEN: TOKEN } }]);
+  const started = await startWorkers([{ configPath: 'wrangler.jsonc', secrets: { SETUP_TOKEN: TOKEN } }]);
+  let address = 0;
+  workers = {
+    ...started,
+    fetch: (input, init) => {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      if (!headers.has('cf-connecting-ip')) {
+        address += 1;
+        headers.set('cf-connecting-ip', `10.${String(Math.floor(address / 250))}.${String(address % 250)}.1`);
+      }
+      return started.fetch(input, { ...init, headers });
+    },
+  };
   origin = workers.url.origin;
   expect((await setup('/setup/rules', { method: 'PUT', body: RULES })).status).toBe(200);
 
@@ -84,11 +101,11 @@ afterAll(async () => {
   await workers.close();
 });
 
-/** The bot's app registers itself. */
-async function register(redirect = REDIRECT): Promise<string> {
-  const response = await workers.fetch('/oauth/register', {
+/** The bot's app asks to register itself. */
+const askToRegister = (redirect = REDIRECT, headers: Record<string, string> = {}) =>
+  workers.fetch('/oauth/register', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({
       client_name: 'Muse',
       redirect_uris: [redirect],
@@ -97,6 +114,10 @@ async function register(redirect = REDIRECT): Promise<string> {
       token_endpoint_auth_method: 'none',
     }),
   });
+
+/** The bot's app registers itself. */
+async function register(redirect = REDIRECT): Promise<string> {
+  const response = await askToRegister(redirect);
   expect(response.status).toBe(201);
   const { client_id } = (await response.json()) as { client_id: string };
   return client_id;
@@ -390,6 +411,27 @@ describe('OAuth on the Workers runtime: staying connected, and ending it', () =>
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
     expect(response.status).toBe(403);
+  });
+});
+
+describe('OAuth on the Workers runtime: rate limits', () => {
+  it('limits registering and opening the connect page, for each address', async () => {
+    const from = { 'cf-connecting-ip': '203.0.113.7' };
+    for (let n = 0; n < 19; n += 1) expect((await askToRegister(REDIRECT, from)).status).toBe(201);
+    const client = (await (await askToRegister(REDIRECT, from)).json()) as { client_id: string };
+    const { challenge } = await pkce();
+
+    const refused = await askToRegister(REDIRECT, from);
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await refused.json()).toMatchObject({ error: 'temporarily_unavailable' });
+    const page = await workers.fetch(authorizeUrl(client.client_id, challenge), { headers: { ...from, cookie: owner } });
+    expect(page.status).toBe(429);
+
+    // Another address is not held back by this one.
+    expect((await askToRegister()).status).toBe(201);
+    const other = await workers.fetch(authorizeUrl(client.client_id, challenge), { headers: { cookie: owner } });
+    expect(other.status).toBe(200);
   });
 });
 

@@ -125,10 +125,11 @@ describe('hub without_approval: the daily cap', () => {
   it('holds the cap when many questions arrive at the same moment', async () => {
     const { store, deps } = await setup();
     const receipts = await Promise.all(
-      Array.from({ length: 40 }, () => submit(deps, caller('everyday'), question())),
+      // 25: under a bot's rate limit of 30 a minute, which is not what this tests.
+      Array.from({ length: 25 }, () => submit(deps, caller('everyday'), question())),
     );
     expect(receipts.filter((receipt) => receipt.status === 'delivered')).toHaveLength(3);
-    expect(receipts.filter((receipt) => receipt.status === 'held')).toHaveLength(37);
+    expect(receipts.filter((receipt) => receipt.status === 'held')).toHaveLength(22);
     expect(await store.listInbox('money', { limit: 100 })).toHaveLength(3);
     expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true });
   });

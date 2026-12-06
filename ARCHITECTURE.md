@@ -27,7 +27,7 @@ The other modules are written against web-standard APIs (`Request`, `Response`, 
 
 Every message, reply and note passes the same six steps, in this order:
 
-1. **Identify.** The caller's identity comes from its credential only. A name inside a message is never trusted.
+1. **Identify.** The caller's identity comes from its credential only. A name inside a message is never trusted. A bot that sends too often is blocked here: see [Rate limits](#rate-limits).
 2. **Find rule.** Find the owner's rule that covers the message. No matching rule means block.
 3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content.
 4. **Content check.** Run the detectors and the `never_leaves` checks on the text.
@@ -45,7 +45,7 @@ The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `r
 | 1. Identify | Before `submit()`: see [Sign-in](#sign-in). The sender is the caller. A submission has no field for it. |
 | 2 to 4 | One call to the policy's `evaluate(rules, input)`, which returns a decision: `allow`, `ask` or `block`, the reasons, and the text to deliver after redaction. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). The call goes through `decide()` in `src/hub/decide.ts`, which turns a failure into a block. |
 | 5. Deliver | `allow`: the message is stored as `delivered` and shows in the receiver's inbox. `ask`: it is stored as `pending` and shows nowhere unless the owner allows it: see [Approvals](#approvals). `block`: nothing is stored. |
-| 6. Log | One entry per submission, whatever the outcome, written together with the message: see [The store](#the-store). |
+| 6. Log | One entry per submission, whatever the outcome, written together with the message: see [The store](#the-store). The one exception: of the sends a rate limit blocks, only the first in a window is logged. |
 
 What `submit()` guarantees:
 
@@ -53,10 +53,11 @@ What `submit()` guarantees:
 - **A blocked message leaves only a log entry**, and the entry holds the reasons but not the text.
 - **Anything unexpected ends blocked:** the rules fail to load, the policy throws or returns something that is not a well-formed decision, or the store fails. If even the block cannot be logged, the caller gets an error and no receipt. The policy does not fail this way itself; the hub does not rely on that.
 - **A message text is at most 16 KiB** (UTF-8 bytes). A longer one is blocked and logged before the policy is asked.
+- **A bot sends at most 30 a minute and 300 an hour.** Past that, a send is blocked with `rate_limited` before anything else is looked at: see [Rate limits](#rate-limits).
 - **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered. A blocked reply does not use up the one answer. A held reply does, whatever the owner then decides.
 - **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log.
 
-The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule` or `too_large`. Which rule matched and which detector fired stay in the log, for the owner.
+The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule`, `too_large` or `rate_limited`. Which rule matched and which detector fired stay in the log, for the owner.
 
 ### The envelope
 
@@ -117,7 +118,7 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 
 What is kept: for each passkey, its id, its public key, its signature counter, its transports and when it was added. Nothing kept can sign anyone in.
 
-Not done yet: a passkey cannot be removed except by deleting the hub's data, adding a passkey and signing in are not written to the log, and nothing limits how often the routes are called.
+Not done yet: a passkey cannot be removed except by deleting the hub's data, and adding a passkey and signing in are not written to the log. How often anyone may ask for a sign-in prompt is limited: see [Rate limits](#rate-limits).
 
 ### Bots that sign in with OAuth
 
@@ -150,7 +151,26 @@ The hub adds the page where the owner says yes (`src/hub/connect.ts`, `src/hub/c
 - **A static key passes the same gate.** The library hands a credential it did not issue to the hub's key check (`resolveExternalToken`). A token for another resource, and a token whose bot is no longer registered, are refused.
 - **Where its records are.** The library expects Workers KV. The hub gives it a view of the store's key-value space instead (`src/hub/oauth-store.ts`), so its clients, grants and tokens are in the same SQLite as everything else, and a used code or a revoked token is gone at once. By its own documentation, the library keeps tokens and secrets only as hashes and encrypts what a grant carries.
 
-Not done yet: nothing limits how often an app registers or asks for a token, registered apps and connections are not written to the log, and the owner cannot see which apps are connected.
+Registering an app and opening the connect page are rate limited: see [Rate limits](#rate-limits).
+
+Not done yet: registered apps and connections are not written to the log, and the owner cannot see which apps are connected.
+
+### Rate limits
+
+A bot stuck in a loop, or anyone who finds the hub's address, could otherwise make it write without end. So the hub counts (`src/hub/rate.ts`):
+
+| What | Counted for | Limit | Past it |
+| --- | --- | --- | --- |
+| `send` and `reply` | the bot | 30 a minute, and 300 an hour | blocked with `rate_limited` |
+| Asking for a sign-in prompt; on Workers also registering an app and opening the connect page | the address it came from | 20 in 10 minutes | `429`, with `Retry-After` |
+| The same | the hub as a whole | 200 an hour | `429`, with `Retry-After` |
+
+- **Every try of a bot counts**, a broken one too. Nothing a limited bot sent is stored. Only the first `rate_limited` block in a window is logged, with the limit it met, so that a loop cannot fill the log. That is the one exception to one entry per submission.
+- **Only what anyone can ask for, and what makes the hub keep a record or fetch an address, is limited before sign-in.** A prompt is kept for five minutes; a registration for 90 days unless used; the connect page may fetch an app's published details. The token endpoint is not limited: it writes nothing unless the code or refresh token it is given is valid.
+- **The address** is the `CF-Connecting-IP` header, which Cloudflare sets on every request a Worker gets. On Node the hub does not know it, so only the hub-wide limit applies there. An address is kept only as a hash, until its window ends.
+- **A count is one record per limit and subject** in the store's key-value space, under `rate:`, and expires with its window. A try that finds no room is not counted and writes nothing, except the first of its window. A record that cannot be read counts as full. Counting is one at a time per hub, so two tries cannot take the last place.
+- **The windows are fixed:** up to twice a limit can pass around the turn of a window. The limits cannot be changed without changing the code yet.
+- **The cost:** someone who sends many requests can use up the hub-wide limit, and then the owner also waits, up to an hour, to sign in or connect an app. Bots already connected, and links to held messages, keep working.
 
 ### The MCP endpoint
 

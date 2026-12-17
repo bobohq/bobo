@@ -14,3 +14,8 @@ APPROVAL_SECRET=replace-me
 # as a bearer token. The call says only that there is mail. Leave it out for
 # no doorbells. On Node the same JSON goes in HUB_DOORBELLS.
 # DOORBELLS=
+
+# Optional. The token of a Telegram bot of your own, from @BotFather. With it
+# the hub can tell your chat when a message waits: pair it with
+# POST /setup/telegram/start and /finish. Leave it out for no Telegram.
+# TELEGRAM_BOT_TOKEN=

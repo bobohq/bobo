@@ -158,8 +158,10 @@ const expectNobodyWritesTo = (rules, to) => {
 const expectNotTold = () => {
   const decisions = text(read('site/docs/decisions/index.html'));
   expect(decisions).toContain('You answer a held message through a link.');
-  expect(decisions).toContain('the hub does not tell you when a message waits for you');
-  expect(read('SECURITY.md')).toContain('Not built yet: telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.');
+  expect(decisions).toContain('a hub on your own machine does not tell you when a message waits for you');
+  expect(decisions).toContain('A hub on Cloudflare can also tell you on Telegram');
+  expect(read('worker/index.ts')).toContain('onHeld: telegramNotifier(telegram)');
+  expect(read('SECURITY.md')).toContain('Not built yet: telling the owner on Node that a message waits, the dashboard, the attack suite, and OAuth on Node.');
   // The hub tells one place that it holds a message: whoever started it, through onHeld.
   expect(read('node/serve.ts')).toContain('onHeld: (held) => {');
 };
@@ -852,7 +854,7 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
 
     it('says that nothing tells the owner, wherever a message is held', () => {
       const said = recipe.cons.find((claim) => claim.id === 'not-told')?.text ?? '';
-      expect(said).toContain('The hub does not tell you when a message waits for you, so ');
+      expect(said).toContain('A hub on your own machine does not tell you when a message waits for you, so ');
       expect(said).toContain('until you look and allow it.');
       // No recipe still says that a held message cannot be answered.
       for (const claim of [...recipe.pros, ...recipe.cons, ...recipe.changeFirst]) {
@@ -990,7 +992,7 @@ describe('cookbook: the page that lists the recipes', () => {
     const words = text(page());
     expect(words).toContain('A held message waits for your answer.');
     expect(words).toContain(
-      'the hub holds it and gives you a link to allow it and a link to deny it. It does not tell you that a message waits.',
+      'the hub holds it and gives you a link to allow it and a link to deny it. A hub on Cloudflare can tell you on Telegram that a message waits; on your own machine, you have to look.',
     );
     expect(words).not.toContain('not built yet');
     expectNotTold();

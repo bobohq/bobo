@@ -41,7 +41,7 @@ None. There is no release yet.
 What approvals do not do yet:
 
 - Whoever holds a link can answer it. A link is a credential for 15 minutes: do not paste it where others can read it. There is no sign-in in front of it. The page of either link of a message offers both answers, so the two links are one credential: an allow link and a deny link differ in what a POST to them does, not in who may answer.
-- The owner is not told that a message waits. The links are read from `GET /setup/held`, which needs the setup token, or from the terminal of a hub running on Node. On Node they are printed once: if they run out before the owner answers, the message stays held until it expires.
+- A Telegram notice is not sent again when its links run out: after 15 minutes the owner reads new links from `GET /setup/held`, which needs the setup token. A hub on Node tells nobody: it prints the links to its terminal, once, and if they run out before the owner answers, the message stays held until it expires.
 - Expiry is noticed when the hub next handles a message, so the log entry and the removal of the text can come later than the moment itself. An expired message is never delivered, whenever that is.
 - Nothing limits how many messages a bot can have held.
 - The owner sees the sending bot's words, after redaction. A tricked bot's words can still mislead.
@@ -83,7 +83,16 @@ Rate limits (`test/hub-rate.test.ts`, `test/worker-oauth.test.ts`):
 
 What rate limits do not do yet: the token endpoint is not limited (it writes only for a valid code or refresh token); on Node the address is not known, so only the hub-wide limit applies; and whoever uses up the hub-wide limit also makes the owner wait to sign in or connect an app, for up to an hour.
 
-Not built yet: telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.
+Telling the owner on Telegram (`test/hub-telegram.test.ts`):
+
+- The hub learns the owner's chat only from a one-time code sent from it, through routes behind the setup token. The code works once, for 15 minutes, and only its hash is kept. A code from a group, from a bot, or with other text around it is not taken.
+- A notice carries the sender's and receiver's ids, the topic and the two approval links, and nothing else: never the message text or the reasons it was held.
+- A notice never delays or changes a message. One that fails is not tried again, and the message waits either way.
+- The hub calls Telegram and never listens to it: it reads the bot's messages only while pairing, so nothing a stranger sends the bot reaches the hub. The bot token goes only to `api.telegram.org`.
+
+What Telegram notices do not do yet: Telegram sees that a message waits, between which bots and on which topic; whoever can read the owner's chat can use the buttons for 15 minutes; and pairing and notices are not written to the log.
+
+Not built yet: telling the owner on Node that a message waits, the dashboard, the attack suite, and OAuth on Node.
 
 ## Requirements the code must meet
 

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. The dashboard is not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -201,7 +201,7 @@ The wait is bounded by a count of reads as well as by the clock, so a clock that
 
 ### Approvals
 
-A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). There is no dashboard, and nothing tells the owner that a message waits, so [where the owner finds the links](#where-the-owner-finds-what-is-waiting) is plain.
+A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). There is no dashboard yet. On Workers the hub can tell the owner on Telegram, and otherwise [where the owner finds the links](#where-the-owner-finds-what-is-waiting) is plain.
 
 What is kept with a held message: who sent it, to whom, the topic, the text as the content check left it, the reasons it was held, and when it expires. A held message waits 24 hours (`holdMs`).
 
@@ -250,14 +250,48 @@ What each ending does:
 
 #### Where the owner finds what is waiting
 
-Until there is a dashboard and a way to tell the owner:
+Until there is a dashboard:
 
-- **On Cloudflare Workers:** `GET /setup/held`, behind the setup token. It lists every message that still waits, oldest first and 50 at most, each with its text, its reasons, an `allow_url` and a `deny_url`. The links are made new on every call. It only reads.
+- **On Cloudflare Workers:** a Telegram notice with Allow and Deny buttons, if the owner set it up: see [Telling the owner on Telegram](#telling-the-owner-on-telegram). And `GET /setup/held`, behind the setup token. It lists every message that still waits, oldest first and 50 at most, each with its text, its reasons, an `allow_url` and a `deny_url`. The links are made new on every call. It only reads.
 - **On Node:** the hub prints the two links to its terminal when it holds a message. They are printed once. If their 15 minutes pass before the owner answers, the message stays held until it expires.
 
-Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text. Telling the owner will start from there.
+Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text.
 
-Not done yet: nothing tells the owner that a message waits, the page has a layout but no design, and nothing limits how many messages a bot can have held.
+Not done yet: a hub on Node does not tell the owner beyond its terminal, the page has a layout but no design, and nothing limits how many messages a bot can have held.
+
+### Telling the owner on Telegram
+
+On Workers the hub can tell the owner that a message waits, in a Telegram chat with a bot of the owner's own (`src/hub/telegram.ts`). It is switched on by the `TELEGRAM_BOT_TOKEN` secret, the token @BotFather gives for that bot, and it needs `APPROVAL_SECRET` too: without links there is nothing to send.
+
+**Finding the owner's chat.** The hub learns which chat is the owner's from a one-time code, through two setup routes:
+
+1. `POST /setup/telegram/start` asks Telegram for the bot's name and returns a link, `https://t.me/<bot>?start=<code>`. The owner opens it in Telegram and presses Start, which sends the bot `/start <code>`.
+2. `POST /setup/telegram/finish` reads the bot's new messages with `getUpdates`, finds the one with that code, and keeps its chat as the owner's, with the hub's address as the owner reached it. The bot says hello there.
+
+- **The code works once, for 15 minutes.** Only its SHA-256 hash is kept. A new start ends the old code. Of two finishes that find it together, one keeps the chat.
+- **Only a private chat with a person counts.** The code sent from a group, by a bot, or with anything around it is not taken.
+- **`GET /setup/telegram`** says whether the hub has the owner's chat, and **`DELETE /setup/telegram`** forgets it. Without `TELEGRAM_BOT_TOKEN` none of the four routes exist.
+
+**The notice.** For each held message the hub sends one notice to that chat:
+
+```
+A message waits for your answer.
+From: duet
+To: grok
+Topic: book
+
+The buttons work for 15 minutes. If nobody answers, the message is refused in 24 hours.
+```
+
+with two buttons, Allow and Deny, which open the message's two [approval links](#approvals). The page they open changes nothing until the owner presses a button there.
+
+- **No message text, ever.** A notice names the sender, the receiver and the topic, which are names the hub checked, and says how long the buttons and the message last. It does not carry the text or the reasons the message was held. Telegram learns that a message waits, and nothing it says.
+- **It never holds anything up.** The notice is sent after the receipt, through the object's `waitUntil`, and is given up after 5 seconds. One that fails is not tried again: the message waits either way, and `GET /setup/held` still lists it.
+- **The hub only calls Telegram.** It reads updates only while pairing and has no webhook, so nothing a stranger sends the bot reaches the hub.
+- **The links in a notice are the links.** Whoever reads the owner's chat in the next 15 minutes can answer the message.
+
+Not done yet: a notice is not sent again when its links run out, so after 15 minutes the owner needs `GET /setup/held` for new ones; a hub on Node prints its links instead; and pairing, notices and their failures are not written to the log.
+
 
 ### Doorbells
 
@@ -301,6 +335,7 @@ request -> Worker (forwards, nothing else) -> one Durable Object: createHub(), t
 - **The rule file is kept in the same object**, as the YAML text the owner sent, and read by `parseRuleFile()`. It is not a Worker variable: a variable is limited to 5 KB, and a Worker cannot write its own variables, which the rule map will need to do. A changed rule file is in use from the next request.
 - **Until there is a rule file, nothing is allowed.** `loadRules` throws, and the hub blocks. The same holds if the stored text can no longer be read.
 - **The approval secret is the `APPROVAL_SECRET` secret.** Without it a held message stays held: see [Approvals](#approvals).
+- **Telling the owner on Telegram needs the `TELEGRAM_BOT_TOKEN` secret.** Without it, or with a value not shaped like a bot token, there is no Telegram. See [Telling the owner on Telegram](#telling-the-owner-on-telegram).
 - **Doorbells are the `DOORBELLS` secret**, read when the object starts. A ring outlives the request that caused it through the object's `waitUntil`. See [Doorbells](#doorbells).
 - **The OAuth library stands in front of the hub inside the object** (`worker/oauth.ts`). It answers its own routes and checks every `/mcp` request, then hands the rest to the setup routes and the hub. See [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth).
 
@@ -317,6 +352,10 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `GET /setup/held` | Returns the messages that wait for the owner, each with a link to allow it and a link to deny it: see [Approvals](#where-the-owner-finds-what-is-waiting). |
 | `POST /setup/owner-link` | Returns a one-time link, for 15 minutes, that adds a passkey for the owner: see [The owner's passkey](#the-owners-passkey). |
 | `POST /setup/bots/:id/disconnect` | Ends every OAuth connection of a bot and says how many there were. Its static key is not touched. Workers only: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth). |
+| `POST /setup/telegram/start` | Returns a one-time link, for 15 minutes, that the owner opens in Telegram. Only with `TELEGRAM_BOT_TOKEN`: see [Telling the owner on Telegram](#telling-the-owner-on-telegram). |
+| `POST /setup/telegram/finish` | Finds the chat that sent that link's code and keeps it as the owner's. |
+| `GET /setup/telegram` | Says whether the hub has the owner's chat. |
+| `DELETE /setup/telegram` | Forgets it. |
 
 - **The routes exist only while the hub has a setup token**, the `SETUP_TOKEN` secret, of at least 32 characters. Without one, every path under `/setup` is the same 404 as any unknown path. Removing the secret switches setup off.
 - **A request must carry the token** as `Authorization: Bearer <token>`. It is compared as a hash, in constant time. A request with an `Origin` header is refused.

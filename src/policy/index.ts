@@ -8,6 +8,7 @@ export const POLICY_VERSION = 1;
 export { evaluate, exposedOf } from './evaluate';
 export { peersOf } from './peers';
 export { checkRuleFile, type RuleFileCheck } from './validate';
+export { compareRuleFiles, describeRuleFile, type RuleChanges, type Statement } from './describe';
 export type {
   AnswerShape,
   BotId,

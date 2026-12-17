@@ -1,6 +1,6 @@
 # Architecture
 
-Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its six tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. The dashboard is not built. This page describes the intended shape and says which parts are built.
+Status: early. The policy engine, the store, key sign-in, the MCP endpoint with its tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. A bot can suggest new rules, and only the owner can put them in use. The dashboard is not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -185,6 +185,8 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | `wait_for_reply` | yes | Waits up to 25 seconds for the answer to a message the caller sent, and returns it in an envelope as soon as it is delivered. It changes nothing. |
 | `reply` | no | Answers a message from the caller's inbox, through the pipeline. Returns a receipt. |
 
+A bot that reads no strangers' words also gets `get_rules` and `propose_rules`: see [Rules a bot suggests](#rules-a-bot-suggests).
+
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 
 `wait_for_reply` (`src/hub/waiting.ts`) lets the bot that asked get the answer in the same conversation with its owner. It reads the store every half second until the reply to the caller's message is delivered, or until the time it was given runs out: 20 seconds unless it asks for 1 to 25. It answers with one `status`:
@@ -198,6 +200,23 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | `unknown` | The id is not a message the caller sent: another bot's message, a reply, or no message at all. All of these get the same answer, so the tool says nothing about other bots' messages. |
 
 The wait is bounded by a count of reads as well as by the clock, so a clock that stands still cannot keep a call open.
+
+### Rules a bot suggests
+
+A bot can help the owner with the rules, but only the owner changes them (`src/hub/proposals.ts`, `src/policy/describe.ts`). A bot that reads no strangers' words gets two more tools:
+
+| Tool | Read-only | What it does |
+| --- | --- | --- |
+| `get_rules` | yes | Returns the rule file in use as the owner wrote it, and what it says in the hub's sentences. |
+| `propose_rules` | no | Keeps a whole new rule file as a suggestion for the owner, and answers with what would change. It changes no rule. |
+
+- **Who may suggest.** The caller's credential and the rule file in use must both say `reads_untrusted: false`. A bot that strangers' words can reach does not get the two tools, and is refused if it calls them anyway: it could be steered into suggesting a way in for a stranger. A bot the rule file does not list, or a hub with no rule file, gets nothing.
+- **What would change is said by the hub, not by the bot.** `describeRuleFile` turns a rule file into sentences of the hub's own, one per sender, receiver and topic, such as `duet may send to muse on "send-email": you say yes first.`, plus one per bot's facts, one per kind of data that never leaves a bot, and one for the default. `compareRuleFiles` lists the sentences the suggestion adds and removes, so the same rules written another way change nothing, and one more topic in a list shows as that one topic. It also says whether the suggestion lets more through: it adds something that lets a message through, or removes a block, a `never_leaves`, a bot's facts or the default `block`. Every name in a sentence is one the rule-file check accepted.
+- **The bot's note is the bot's words.** A suggestion may carry a note of up to 2 KiB. It is shown as the bot's, never as the hub's.
+- **One suggestion waits at a time**, for 7 days. A new one replaces it. A suggestion counts against the bot's [rate limits](#rate-limits), as a message does. A file that cannot be read is answered with the problem and its line, so the bot can fix it, and nothing is kept. A file that changes nothing is not kept either.
+- **The owner decides.** On Workers, `GET /setup/rules/proposal` shows the suggestion: the changes worked out against the rule file in use at that moment, the note, and the file. `POST /setup/rules/proposal/<id>/accept` puts it in use, as `PUT /setup/rules` would, and `.../reject` drops it. Only the suggestion that waits can be answered, once.
+
+Not done yet: a page on the owner's phone, behind the passkey, to read and answer a suggestion; telling the owner on Telegram that one waits; and writing suggestions and answers to the log. On Node there is no setup route, so a suggestion cannot be accepted there.
 
 ### Approvals
 
@@ -348,6 +367,9 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `GET /setup/rules` | Returns the rule file in use, as the owner wrote it. |
 | `PUT /setup/rules` | Reads the body with `parseRuleFile()` and, if it has no problem, puts it in use. A file with a problem is refused with the problem and its line, and the file in use stays. |
 | `POST /setup/bots/:id/key` | Makes a new key for a bot the rule file lists and returns it once. The bot's facts come from the rule file. A second call replaces the key. |
+| `GET /setup/rules/proposal` | Returns the rules a bot suggested, with what they would change in the hub's sentences: see [Rules a bot suggests](#rules-a-bot-suggests). |
+| `POST /setup/rules/proposal/:id/accept` | Puts the suggested rule file in use, as `PUT /setup/rules` would. |
+| `POST /setup/rules/proposal/:id/reject` | Drops the suggestion. |
 | `GET /setup/log` | Returns the log and the result of `verifyLog()`. |
 | `GET /setup/held` | Returns the messages that wait for the owner, each with a link to allow it and a link to deny it: see [Approvals](#where-the-owner-finds-what-is-waiting). |
 | `POST /setup/owner-link` | Returns a one-time link, for 15 minutes, that adds a passkey for the owner: see [The owner's passkey](#the-owners-passkey). |

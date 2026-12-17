@@ -5,15 +5,21 @@
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
-import { peersOf, type Peer } from '../policy';
+import { describeRuleFile, peersOf, type Peer } from '../policy';
 import { PRODUCT_NAME } from './brand';
 import { MAX_INBOX_LIMIT, readInbox } from './envelope';
 import type { Caller } from './keys';
 import { NAME_PATTERN } from './names';
 import { submit, type PipelineDeps, type Receipt } from './pipeline';
+import { MAX_NOTE_BYTES, maySuggest, propose } from './proposals';
+import { MAX_RULE_FILE_BYTES } from './rules';
+import { DEFAULT_RATE_LIMITS, take } from './rate';
 import { MAX_WAIT_SECONDS, waitForReply } from './waiting';
 
-export type McpDeps = PipelineDeps;
+export type McpDeps = PipelineDeps & {
+  /** The rule file in use, as the owner wrote it. `get_rules` returns it when there is one. */
+  readRulesText?: () => string | undefined | Promise<string | undefined>;
+};
 
 const HUB_VERSION = '0.0.0';
 
@@ -229,6 +235,91 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
         receiptResult(await submit(deps, caller, { kind: 'reply', in_reply_to: message_id, text })),
       ),
   );
+
+  // The rules helper: a bot that reads no strangers' words may read the rules
+  // and suggest new ones. A suggestion changes nothing until the owner
+  // accepts it. A bot that strangers can reach does not get these tools.
+  if (!caller.facts.reads_untrusted) {
+    server.registerTool(
+      'get_rules',
+      {
+        title: 'Read the rules',
+        description:
+          "Returns the owner's rule file in use, and what it says in plain sentences. Use it before " +
+          'you suggest a change with propose_rules. Changes nothing.',
+        outputSchema: z.object({
+          status: z.enum(['ok', 'no_rules', 'refused']),
+          rule_file: z.string().optional(),
+          statements: z.array(z.string()).optional(),
+        }),
+        annotations: READ_ONLY,
+      },
+      () =>
+        guarded(async () => {
+          if (!(await maySuggest(deps, caller))) return jsonResult({ status: 'refused' });
+          let statements: string[];
+          try {
+            statements = describeRuleFile(await deps.loadRules()).map((s) => s.text);
+          } catch {
+            return jsonResult({ status: 'no_rules' });
+          }
+          const text = await deps.readRulesText?.();
+          return jsonResult({ status: 'ok', ...(text === undefined ? {} : { rule_file: text }), statements });
+        }),
+    );
+
+    server.registerTool(
+      'propose_rules',
+      {
+        title: 'Suggest new rules to the owner',
+        description:
+          'Suggests a whole new rule file to the owner. It changes nothing: the owner reads what would ' +
+          "change, in the hub's own words, and accepts or rejects it. Start from get_rules and send the " +
+          'complete file in YAML. One suggestion waits at a time, for 7 days; a new one replaces it. ' +
+          '"invalid" comes with the problem and its line, so you can fix it and send it again.',
+        inputSchema: z.object({
+          rule_file: z.string().max(MAX_RULE_FILE_BYTES).describe('The complete rule file, in YAML.'),
+          note: z
+            .string()
+            .max(MAX_NOTE_BYTES)
+            .optional()
+            .describe('Why you suggest it, in a sentence or two. Shown to the owner as your words.'),
+        }),
+        outputSchema: z.object({
+          status: z.enum(['waiting_for_owner', 'unchanged', 'invalid', 'refused']),
+          proposal_id: z.string().optional(),
+          added: z.array(z.string()).optional(),
+          removed: z.array(z.string()).optional(),
+          lets_more_through: z.boolean().optional(),
+          problem: z.record(z.string(), z.unknown()).optional(),
+          reason: z.string().optional(),
+        }),
+        annotations: WRITES,
+      },
+      ({ rule_file, note }) =>
+        guarded(async () => {
+          // A suggestion counts against the same limits as a message.
+          const limits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
+          const taken = await take(deps.store, deps.now().getTime(), [
+            { limit: limits.botPerMinute, subject: caller.id },
+            { limit: limits.botPerHour, subject: caller.id },
+          ]);
+          if (!taken.ok) return jsonResult({ status: 'refused', reason: 'rate_limited' });
+          const result = await propose(deps, caller, rule_file, note);
+          if (result.status === 'waiting_for_owner') {
+            return jsonResult({
+              status: result.status,
+              proposal_id: result.proposal_id,
+              added: result.changes.added.map((s) => s.text),
+              removed: result.changes.removed.map((s) => s.text),
+              lets_more_through: result.changes.widens,
+            });
+          }
+          if (result.status === 'invalid') return jsonResult({ status: 'invalid', problem: { ...result.problem } });
+          return jsonResult({ ...result });
+        }),
+    );
+  }
 
   return server;
 }

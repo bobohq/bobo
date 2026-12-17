@@ -34,7 +34,8 @@ const port = Number(process.env['PORT'] ?? '8787');
 
 // The rule file is YAML. A .json file is read by the same loader, because
 // JSON is YAML. A file with a problem stops the start: no rules, no hub.
-const loaded = parseRuleFile(await readFile(rulesPath, 'utf8'));
+const rulesText = await readFile(rulesPath, 'utf8');
+const loaded = parseRuleFile(rulesText);
 if (!loaded.ok) {
   console.error(`${PRODUCT_NAME}: ${rulesPath} is not a rule file that can be used.`);
   console.error(loaded.problem.message);
@@ -54,6 +55,7 @@ const address = `http://127.0.0.1:${String(port)}`;
 const app = createHub({
   store,
   loadRules: () => rules,
+  readRulesText: () => rulesText,
   // 32 random bytes, for this run only.
   approvalSecret: generateKey(),
   // JSON, as in .dev.vars.example. Unset: no doorbells.

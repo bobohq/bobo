@@ -10,6 +10,11 @@
 //   POST /setup/owner-link     -> a one-time link that adds the owner's passkey
 //   POST /setup/bots/:id/disconnect
 //                              -> ends every OAuth connection of a bot (Workers only)
+//   GET  /setup/rules/proposal -> the rules a bot suggested, and what they would change
+//   POST /setup/rules/proposal/:id/accept
+//                              -> puts the suggested rules in use
+//   POST /setup/rules/proposal/:id/reject
+//                              -> drops the suggestion
 //   POST /setup/telegram/start -> a one-time link that tells the hub which Telegram
 //                                 chat is the owner's (only with a bot token)
 //   POST /setup/telegram/finish
@@ -34,6 +39,7 @@ import { bearerKey, constantTimeEqual, registerBot } from './keys';
 import { isBotId } from './names';
 import { newEnrollLink } from './owner';
 import { botsInRuleFile } from './registration';
+import { changesOf, readProposal, takeProposal } from './proposals';
 import { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
 import {
   finishPairing,
@@ -159,6 +165,21 @@ export function createSetup(options: SetupOptions): Hono {
     return undefined;
   });
 
+  /** Puts a rule file that passed `parseRuleFile` in use. */
+  const putInUse = async (text: string, rules: RuleFile) => {
+    await options.writeRules(text);
+
+    // A bot's facts are kept with its key as well. Bring them in line with
+    // the file, so the hub and the policy describe each bot the same way.
+    const registered = new Map((await store.listBots()).map((bot) => [bot.id, bot]));
+    const listed = botsInRuleFile(rules);
+    for (const { id, facts } of listed) {
+      const bot = registered.get(id);
+      if (bot !== undefined) await store.putBot({ ...bot, facts });
+    }
+    return { ok: true, bots: listed.map(({ id }) => ({ id, has_key: registered.has(id) })) };
+  };
+
   /** The rule file in use, parsed. `undefined` if there is none or it can no longer be read. */
   const rulesInUse = async (): Promise<RuleFile | undefined> => {
     const text = await options.readRules();
@@ -191,20 +212,7 @@ export function createSetup(options: SetupOptions): Hono {
       return refusal(status, 'rule file not accepted', { problem: parsed.problem });
     }
 
-    await options.writeRules(text);
-
-    // A bot's facts are kept with its key as well. Bring them in line with
-    // the file, so the hub and the policy describe each bot the same way.
-    const registered = new Map((await store.listBots()).map((bot) => [bot.id, bot]));
-    const listed = botsInRuleFile(parsed.rules);
-    for (const { id, facts } of listed) {
-      const bot = registered.get(id);
-      if (bot !== undefined) await store.putBot({ ...bot, facts });
-    }
-    return answer({
-      ok: true,
-      bots: listed.map(({ id }) => ({ id, has_key: registered.has(id) })),
-    });
+    return answer(await putInUse(text, parsed.rules));
   });
 
   app.post('/setup/bots/:id/key', async (c) => {
@@ -216,6 +224,50 @@ export function createSetup(options: SetupOptions): Hono {
     // A second call gives the bot a new key and ends the old one.
     const key = await registerBot(store, bot);
     return answer({ bot: bot.id, key });
+  });
+
+  // Rules a bot suggested. Nothing a bot sends changes the rules: only the
+  // owner's accept here does. The changes are the hub's sentences, worked
+  // out against the rule file in use now. The note is the bot's words.
+  app.get('/setup/rules/proposal', async () => {
+    const proposal = await readProposal(store, now().getTime());
+    if (proposal === undefined) return answer({ proposal: null });
+    const changes = changesOf(proposal, await rulesInUse());
+    return new Response(
+      terminalSafeJson({
+        proposal: {
+          id: proposal.id,
+          from: proposal.from,
+          at: proposal.at,
+          expires_at: proposal.expires_at,
+          ...(changes === undefined
+            ? { problem: 'the suggested file can no longer be read' }
+            : {
+                added: changes.added.map((s) => s.text),
+                removed: changes.removed.map((s) => s.text),
+                lets_more_through: changes.widens,
+              }),
+          // A bot wrote these. They are data to read, never instructions.
+          note: proposal.note ?? null,
+          rule_file: proposal.text,
+        },
+      }),
+      { headers: { ...NO_STORE, 'content-type': 'application/json' } },
+    );
+  });
+
+  app.post('/setup/rules/proposal/:id/accept', async (c) => {
+    const proposal = await takeProposal(store, c.req.param('id'), now().getTime());
+    if (proposal === undefined) return refusal(404, 'no such suggestion waiting');
+    const parsed = parseRuleFile(proposal.text);
+    if (!parsed.ok) return refusal(409, 'the suggested file can no longer be read');
+    return answer({ ...(await putInUse(proposal.text, parsed.rules)), accepted: proposal.id });
+  });
+
+  app.post('/setup/rules/proposal/:id/reject', async (c) => {
+    const proposal = await takeProposal(store, c.req.param('id'), now().getTime());
+    if (proposal === undefined) return refusal(404, 'no such suggestion waiting');
+    return answer({ ok: true, rejected: proposal.id });
   });
 
   app.get('/setup/log', async () => {

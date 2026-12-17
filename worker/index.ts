@@ -16,6 +16,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 import { createHub, parseDoorbells, parseRuleFile } from '../src/hub';
 import { createSetup } from '../src/hub/setup';
+import { isTelegramToken, telegramNotifier, type TelegramDeps } from '../src/hub/telegram';
 import { durableObjectStore } from '../src/store';
 import { oauthHub, type OAuthHub } from './oauth';
 
@@ -39,6 +40,13 @@ export interface Env {
    * See `src/hub/doorbell.ts`. Unset: no doorbells.
    */
   DOORBELLS?: string;
+  /**
+   * Secret. The token of the owner's own Telegram bot, from @BotFather. Set,
+   * the hub tells the owner's chat when a message waits for an answer, once
+   * the owner has paired it through the setup routes. See
+   * `src/hub/telegram.ts`. Unset, or not shaped like a token: no Telegram.
+   */
+  TELEGRAM_BOT_TOKEN?: string;
 }
 
 /** There is one hub per deployment, so one object, under one fixed name. */
@@ -86,15 +94,20 @@ export class HubObject extends DurableObject<Env> {
     };
 
     const approvalSecret = env.APPROVAL_SECRET;
+    const keepAlive = (work: Promise<unknown>): void => {
+      ctx.waitUntil(work);
+    };
+    const telegram: TelegramDeps | undefined = isTelegramToken(env.TELEGRAM_BOT_TOKEN)
+      ? { token: env.TELEGRAM_BOT_TOKEN, store, now: () => new Date(), waitUntil: keepAlive }
+      : undefined;
     const hub = createHub({
       store,
       loadRules,
       approvalSecret,
       doorbells: parseDoorbells(env.DOORBELLS),
+      ...(telegram === undefined ? {} : { onHeld: telegramNotifier(telegram) }),
       clientAddress,
-      waitUntil: (work) => {
-        ctx.waitUntil(work);
-      },
+      waitUntil: keepAlive,
     });
     const setup: App = createSetup({
       store,
@@ -103,6 +116,7 @@ export class HubObject extends DurableObject<Env> {
       writeRules,
       approvalSecret,
       disconnect: (bot, origin) => this.#oauth.disconnect(bot, origin),
+      ...(telegram === undefined ? {} : { telegram }),
     });
     this.#oauth = oauthHub({
       store,

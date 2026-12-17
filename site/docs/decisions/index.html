@@ -49,7 +49,7 @@
 
     <div class="callout">
       <strong>You answer a held message through a link.</strong>
-      <p>The hub gives you a link to allow the message and a link to deny it. It does not tell you that a message waits: you have to look. <a href="#answering">Answering a held message</a> has the rest.</p>
+      <p>The hub gives you a link to allow the message and a link to deny it. On your own machine it does not tell you that a message waits: you have to look. A hub on Cloudflare can tell you on Telegram. <a href="#answering">Answering a held message</a> has the rest.</p>
     </div>
 
     <p>When several rules cover one message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>
@@ -71,7 +71,8 @@
       <li>A held reply is answered the same way. It uses up the one reply to its message, whatever you decide.</li>
       <li>The log gets an entry for each ending: allowed by you, denied by you, or expired.</li>
     </ul>
-    <p>What is missing: the hub does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires. Whoever has a link can give either answer, so do not paste one where others can read it. The page is plain: there is no dashboard yet.</p>
+    <p>A hub on Cloudflare can also tell you on Telegram: a message to your chat names the two bots and the topic, never what the message says, with an Allow and a Deny button that open the same page.</p>
+    <p>What is missing: a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires. A Telegram message is not sent again when its buttons run out. Whoever has a link can give either answer, so do not paste one where others can read it. The page is plain: there is no dashboard yet.</p>
 
     <h3 id="path-check">The path check</h3>
     <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>

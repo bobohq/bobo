@@ -258,7 +258,7 @@ describe('docs pages: honest about what exists', () => {
     }
     const page = text(written['decisions']);
     expect(page).toContain('You answer a held message through a link.');
-    expect(page).toContain('It does not tell you that a message waits: you have to look.');
+    expect(page).toContain('On your own machine it does not tell you that a message waits: you have to look. A hub on Cloudflare can tell you on Telegram.');
     expect(text(written['rule-file'])).toContain(
       'A message under ask waits for 24 hours for you to allow it or deny it. Your answer decides that one message and changes no rule.',
     );
@@ -271,7 +271,7 @@ describe('docs pages: honest about what exists', () => {
 
   it('the limits page names everything SECURITY.md says is not built, and no longer approvals', () => {
     const security = read('SECURITY.md');
-    expect(security).toContain('Not built yet: telling the owner that a message waits, the dashboard, the attack suite, and OAuth on Node.');
+    expect(security).toContain('Not built yet: telling the owner on Node that a message waits, the dashboard, the attack suite, and OAuth on Node.');
     const page = text(written['limits']);
     const notBuilt = page.slice(page.indexOf('What is not built yet'), page.indexOf('What is built and tested today'));
     for (const missing of ['OAuth', 'Telling you a message waits', 'A dashboard', 'The attack suite', 'Hosted deploy']) {
@@ -279,7 +279,10 @@ describe('docs pages: honest about what exists', () => {
     }
     expect(notBuilt).not.toContain('Approvals.');
     // What is missing around approvals is still named there.
-    expect(notBuilt).toContain('you are not told when a message is held for you: the hub prints its links in its terminal, once.');
+    expect(notBuilt).toContain('A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once.');
+    // What a Telegram message carries is said where it is built, and matches the code.
+    expect(page).toContain('The message names the two bots and the topic, never what the message says.');
+    expect(read('src/hub/telegram.ts')).toContain("`Topic: ${notice.topic}`");
     expect(notBuilt).not.toContain('Rate limits.');
     // And what is built is listed as built, in the words the answering section is tested for.
     const tested = page.slice(page.indexOf('What is built and tested today'));
@@ -638,7 +641,7 @@ describe('docs pages: answering a held message', () => {
     expect(await inbox()).toEqual([]);
     expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
     expect(words).toContain(
-      'the hub does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires.',
+      'a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires.',
     );
     // "Once": the hub tells its terminal when it holds a message and at no other time.
     expect(serve.match(/Open to allow/g)).toHaveLength(1);

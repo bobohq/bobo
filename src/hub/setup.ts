@@ -10,6 +10,12 @@
 //   POST /setup/owner-link     -> a one-time link that adds the owner's passkey
 //   POST /setup/bots/:id/disconnect
 //                              -> ends every OAuth connection of a bot (Workers only)
+//   POST /setup/telegram/start -> a one-time link that tells the hub which Telegram
+//                                 chat is the owner's (only with a bot token)
+//   POST /setup/telegram/finish
+//                              -> finds that chat and keeps it
+//   GET  /setup/telegram       -> whether the hub has the owner's chat
+//   DELETE /setup/telegram     -> forgets it
 //
 // Default deny: the routes exist only while the hub was given a setup token
 // of at least 32 characters. Without one, every path here is the same 404 as
@@ -29,6 +35,13 @@ import { isBotId } from './names';
 import { newEnrollLink } from './owner';
 import { botsInRuleFile } from './registration';
 import { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
+import {
+  finishPairing,
+  forgetOwnerChat,
+  hasOwnerChat,
+  startPairing,
+  type TelegramDeps,
+} from './telegram';
 
 export interface SetupOptions {
   store: Store;
@@ -53,6 +66,11 @@ export interface SetupOptions {
    * disconnect route.
    */
   disconnect?: (bot: BotId, origin: string) => Promise<number>;
+  /**
+   * The owner's Telegram bot. Without one there are no Telegram routes. See
+   * `src/hub/telegram.ts`.
+   */
+  telegram?: TelegramDeps;
 }
 
 /** The most held messages one answer lists. The answer says how many wait in all. */
@@ -90,7 +108,7 @@ export const MIN_SETUP_TOKEN_LENGTH = 32;
 /** Longer than any token an owner would set. Anything longer is refused unhashed. */
 const MAX_TOKEN_LENGTH = 1024;
 
-type Status = 400 | 403 | 404 | 409 | 413 | 500;
+type Status = 400 | 403 | 404 | 409 | 413 | 500 | 502;
 
 /** Nothing here may be kept by a cache: one answer holds a key. */
 const NO_STORE = { 'cache-control': 'no-store' };
@@ -267,6 +285,33 @@ export function createSetup(options: SetupOptions): Hono {
       const id = c.req.param('id');
       if (!isBotId(id)) return refusal(404, 'not found');
       return answer({ bot: id, disconnected: await disconnect(id, new URL(c.req.url).origin) });
+    });
+  }
+
+  // Telling the owner on Telegram. The hub learns the owner's chat from a
+  // one-time code that the owner sends their own bot: see telegram.ts.
+  const { telegram } = options;
+  if (telegram !== undefined) {
+    app.post('/setup/telegram/start', async () => {
+      const started = await startPairing(telegram);
+      if (!started.ok) return refusal(502, started.error);
+      return answer({ url: started.url, expires_at: started.expires_at });
+    });
+
+    app.post('/setup/telegram/finish', async (c) => {
+      const finished = await finishPairing(telegram, new URL(c.req.url).origin);
+      if (finished.ok) return answer({ ok: true });
+      const status = { no_code: 409, not_found: 404, telegram_unreachable: 502 } as const;
+      return refusal(status[finished.error], finished.error);
+    });
+
+    app.get('/setup/telegram', async () =>
+      answer({ paired: await hasOwnerChat(store, now().getTime()) }),
+    );
+
+    app.delete('/setup/telegram', async () => {
+      await forgetOwnerChat(store);
+      return answer({ ok: true });
     });
   }
 

@@ -4,7 +4,7 @@ bobo is a self-hosted server that lets one owner's personal bots exchange messag
 The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
 Every decision goes into a hash-chained log.
 
-- Status: private, pre-release. Bots can sign in with a key, or with OAuth on Workers, and send, read and answer messages under the owner's rules, and every decision is logged. The hub runs on Cloudflare Workers, with its data in a Durable Object's SQLite storage, and on Node, in memory. It has been run on the local Workers runtime only: nothing is deployed yet. The owner allows or denies a held message through a signed link, and signs in with a passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. The dashboard is not built, and nothing tells the owner that a message waits.
+- Status: private, pre-release. Bots can sign in with a key, or with OAuth on Workers, and send, read and answer messages under the owner's rules, and every decision is logged. The hub runs on Cloudflare Workers, with its data in a Durable Object's SQLite storage, and on Node, in memory. It has been run on the local Workers runtime only: nothing is deployed yet. The owner allows or denies a held message through a signed link, and signs in with a passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. The dashboard is not built.
 - License: to be decided (Apache-2.0 proposed).
 
 ## Run the checks

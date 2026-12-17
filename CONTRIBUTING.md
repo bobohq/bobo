@@ -164,6 +164,17 @@ curl -s "$HUB/setup/held" -H "$AUTH"
 
 Open a message's `allow_url` or `deny_url` in a browser and press Allow or Deny. Without `APPROVAL_SECRET`, held messages are listed without links and stay held. A held message expires after 24 hours.
 
+To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send `/newbot`, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Set the token as a secret, deploy, and pair your chat:
+
+```sh
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+curl -s -X POST "$HUB/setup/telegram/start" -H "$AUTH"
+# open the url it gives you in Telegram and press Start, then:
+curl -s -X POST "$HUB/setup/telegram/finish" -H "$AUTH"
+```
+
+The bot says hello in your chat. From then on each held message gets a notice there, with Allow and Deny buttons. It names the bots and the topic, never what the message says. See [Telling the owner on Telegram](ARCHITECTURE.md#telling-the-owner-on-telegram).
+
 A bot that runs only when something starts it can have a [doorbell](ARCHITECTURE.md#doorbells): a webhook the hub calls when a message is delivered to it. Put each bot's webhook URL and key in one JSON secret, on one line:
 
 ```sh

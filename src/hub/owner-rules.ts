@@ -40,6 +40,8 @@ export interface OwnerRulesDeps {
   now: () => Date;
   loadRules: () => unknown;
   evaluate: (rules: unknown, input: Evaluation) => Decision;
+  /** The rule file in use, as written. The page's fingerprint is taken from it when there is one. */
+  readRulesText?: () => string | undefined | Promise<string | undefined>;
   /** Writes the rule file. Without it, a suggestion can only be rejected here. */
   writeRules?: (text: string) => void | Promise<void>;
 }
@@ -75,7 +77,17 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
    * that carries another one was given to a page made before the rules
    * changed, and is refused: accepting it would quietly undo that change.
    */
-  const fingerprint = async (rules: unknown): Promise<string> => sha256Hex(JSON.stringify(rules ?? null));
+  const fingerprint = async (rules: unknown): Promise<string> => {
+    // The file as written, so a change to its comments counts too: accepting
+    // replaces the whole file. The parsed rules where the text is not known.
+    let text: string | undefined;
+    try {
+      text = await deps.readRulesText?.();
+    } catch {
+      text = undefined;
+    }
+    return sha256Hex(text === undefined ? `parsed:${JSON.stringify(rules ?? null)}` : `text:${text}`);
+  };
 
   /** The page for the suggestion that waits, with what was tried, if anything. */
   const show = async (

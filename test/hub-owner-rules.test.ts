@@ -232,6 +232,14 @@ describe('the suggestion page', () => {
     expect(fresh).not.toBe(rules);
     expect((await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept', rules: fresh }, { cookie })).status).toBe(200);
     expect(state.text).toBe(MORE);
+    // A change to the file's comments alone counts too: accepting replaces the whole file.
+    const third = await suggest(RULES.replace('decision: ask', 'decision: block'));
+    const before = await shownRules(cookie);
+    state.text = `# my own note
+${state.text}`;
+    expect((await post(`${RULES_PAGE_PATH}/answer`, { id: third, decision: 'accept', rules: before }, { cookie })).status).toBe(409);
+    expect(state.text.startsWith('# my own note\n')).toBe(true);
+    expect((await post(`${RULES_PAGE_PATH}/answer`, { id: third, decision: 'reject' }, { cookie })).status).toBe(200);
     // Rejecting needs no fingerprint: it changes no rule.
     const other = await suggest(RULES);
     expect((await post(`${RULES_PAGE_PATH}/answer`, { id: other, decision: 'reject' }, { cookie })).status).toBe(200);

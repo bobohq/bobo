@@ -36,6 +36,7 @@ import {
 } from '@simplewebauthn/server';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { except } from 'hono/combine';
 
 import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
@@ -59,6 +60,12 @@ export const SESSION_MS = 60 * 60 * 1000;
 export const SESSION_COOKIE = '__Host-bobo-owner';
 /** Larger than any passkey response. */
 const MAX_BODY_BYTES = 16 * 1024;
+/**
+ * The one owner route that takes a whole rule file, which is larger once
+ * form-encoded. It has its own, larger limit; written out here because
+ * owner-setup imports this module.
+ */
+const RULE_PASTE_PATH = `${OWNER_PATH}/setup/rules`;
 /** Room for a bot's request to connect, which comes back here after sign-in. */
 const MAX_NEXT_LENGTH = 4096;
 /** The passkey's user handle. The hub has one owner, so it is the same for every passkey. */
@@ -249,7 +256,7 @@ export function ownerRoutes(deps: OwnerDeps): Hono {
     return kept === undefined ? undefined : { challenge, claim: JSON.parse(kept) as Challenge };
   };
 
-  app.use(`${OWNER_PATH}/*`, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => failed(c) }));
+  app.use(`${OWNER_PATH}/*`, except(RULE_PASTE_PATH, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => failed(c) })));
 
   app.get(OWNER_PATH, async (c) => {
     const now = deps.now();

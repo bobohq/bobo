@@ -121,7 +121,9 @@ describe('the owner setup page', () => {
     expect(response.headers.get('content-security-policy')).toContain("form-action 'self'");
     const html = await response.text();
     expect(html).toContain(`<pre>${ORIGIN}/mcp</pre>`);
-    expect(html).toMatch(/<h3>duet<\/h3>\n<p>Has a key\.<\/p>[\s\S]*?name="replace" value="yes" required[\s\S]*?Make a new key/);
+    expect(html).toMatch(
+      /<h3>duet<\/h3>\n<p>Has a key\.<\/p>[\s\S]*?name="replace" value="yes" required[\s\S]*?Make a new key/,
+    );
     expect(html).toMatch(/<h3>muse<\/h3>\n<p>No key yet\.[\s\S]*?Make a key<\/button>/);
     expect(html).toContain('compare-quotes');
     // YAML keeps its indentation on a phone: monospace, scrolled sideways, never wrapped.
@@ -145,7 +147,9 @@ describe('the owner setup page', () => {
     expect(await unsaid.text()).toContain('Tick that the old key stops working');
     expect((await identify(store, first))?.id).toBe('muse');
 
-    const second = keyOf(await (await post(`${SETUP_PAGE_PATH}/key`, { bot: 'muse', replace: 'yes' }, { cookie })).text());
+    const second = keyOf(
+      await (await post(`${SETUP_PAGE_PATH}/key`, { bot: 'muse', replace: 'yes' }, { cookie })).text(),
+    );
     expect(second).not.toBe(first);
     expect(await identify(store, first)).toBeUndefined();
     expect((await identify(store, second))?.id).toBe('muse');
@@ -251,5 +255,73 @@ describe('the owner setup page', () => {
     for (const [path, fields] of tries) expect((await post(path, fields, { cookie })).status).toBe(403);
     expect(state.writes).toBe(0);
     expect(await store.listBots()).toEqual([]);
+  });
+
+  it('puts in use a rule file near the largest that is read, pasted from a phone', async () => {
+    const { post, signIn, shown, state } = world();
+    const cookie = await signIn();
+    // Braces, colons, spaces and line ends take three bytes each in a form.
+    const note = '# { from: duet, to: muse, topics: [compare-quotes] } kept for later\n';
+    const big = `${note.repeat(Math.floor((60 * 1024 - RULES.length) / note.length))}${RULES}`;
+    expect(big.length).toBeGreaterThan(59 * 1024);
+    const fields = { text: big, rules: await shown(cookie) };
+    expect(new URLSearchParams(fields).toString().length).toBeGreaterThan(4 * 16 * 1024);
+    const response = await post(`${SETUP_PAGE_PATH}/rules`, fields, { cookie });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('<p>Your rule file is in use.</p>');
+    expect(state.text).toBe(big);
+  });
+
+  it('answers a paste too large to read with the owner’s page and the reason, and nobody else with it', async () => {
+    const { post, signIn, shown, state } = world();
+    const cookie = await signIn();
+    const rules = await shown(cookie);
+    const reason = 'Not put in use: The rule file is larger than 64 KiB, the most that is read.';
+    // Larger than is read, but small enough to come in: the rule file's own check says so.
+    const large = `${'#'.repeat(65 * 1024)}\n${RULES}`;
+    const read = await post(`${SETUP_PAGE_PATH}/rules`, { text: large, rules }, { cookie });
+    expect(read.status).toBe(400);
+    expect(await read.text()).toContain(reason);
+    // Too large even to come in: the same page and reason, not an error in JSON.
+    const huge = `${'{'.repeat(100 * 1024)}\n${RULES}`;
+    const refused = await post(`${SETUP_PAGE_PATH}/rules`, { text: huge, rules }, { cookie });
+    expect(refused.status).toBe(413);
+    expect(refused.headers.get('content-type')).toContain('text/html');
+    const html = await refused.text();
+    expect(html).toContain(reason);
+    expect(html).toContain('<h1>Your hub</h1>');
+    // Anyone else learns nothing of the hub from it.
+    for (const options of [{}, { cookie, origin: 'https://evil.example' }, { cookie, type: 'text/plain' }]) {
+      const other = await post(`${SETUP_PAGE_PATH}/rules`, { text: huge, rules }, options);
+      expect(other.status).toBe(400);
+      const body = await other.text();
+      expect(body).not.toContain('compare-quotes');
+      expect(body).not.toContain('<h1>Your hub</h1>');
+    }
+    expect(state.writes).toBe(0);
+    expect(state.text).toBe(RULES);
+  });
+
+  it('shows beside rules that changed since what the paste would change, and characters that cannot be seen', async () => {
+    const { post, signIn, shown, state } = world();
+    const cookie = await signIn();
+    const seen = await shown(cookie);
+    state.text = `# a note\u200b\n${RULES}`;
+    const response = await post(`${SETUP_PAGE_PATH}/rules`, { text: MORE, rules: seen }, { cookie });
+    expect(response.status).toBe(409);
+    const html = await response.text();
+    expect(html).toContain('<p class="warn">Yours lets more through than the file in use now.</p>');
+    expect(html).toMatch(
+      /<h3>Yours adds<\/h3>\n<ul>\n(<li>[^\n]*<\/li>\n)*<li>duet may send to muse on &quot;compare-quotes&quot;: it goes through\.<\/li>/,
+    );
+    expect(html).toContain(
+      '<h3>Yours removes</h3>\n<ul>\n<li>duet may send to muse on &quot;compare-quotes&quot;: you say yes first.</li>',
+    );
+    expect(html).toContain('<pre># a note[U+200B]\n');
+    expect(html).not.toContain('\u200b');
+    // A paste that says what the file in use says is told so.
+    const same = await post(`${SETUP_PAGE_PATH}/rules`, { text: RULES, rules: seen }, { cookie });
+    expect(await same.text()).toContain('<p>Yours says the same as the file in use now.</p>');
+    expect(state.writes).toBe(0);
   });
 });

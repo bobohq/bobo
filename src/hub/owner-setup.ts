@@ -19,7 +19,8 @@ import { bodyLimit } from 'hono/body-limit';
 
 import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { escapeHtml, PAGE_HEADERS, PAGE_STYLE } from './approval-page';
+import { compareRuleFiles } from '../policy';
+import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, showHidden } from './approval-page';
 import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
 import { isOwner, OWNER_PATH } from './owner';
@@ -47,6 +48,20 @@ const HEADERS: Record<string, string> = {
 
 /** A pasted rule file, escaped in a form, with room for the other fields. */
 const MAX_FORM_BYTES = 4 * MAX_RULE_FILE_BYTES;
+const TOO_LARGE = `The rule file is larger than ${String(MAX_RULE_FILE_BYTES / 1024)} KiB, the most that is read`;
+
+/** What `pasted` would change in the file in use, in sentences; `undefined` if the paste cannot be read. */
+function changedBy(inUse: string | undefined, pasted: string): SetupView['changes'] {
+  const next = parseRuleFile(pasted);
+  if (!next.ok) return undefined;
+  const now = inUse === undefined ? undefined : parseRuleFile(inUse);
+  const changes = compareRuleFiles(now?.ok === true ? now.rules : undefined, next.rules);
+  return {
+    added: changes.added.map((s) => s.text),
+    removed: changes.removed.map((s) => s.text),
+    widens: changes.widens,
+  };
+}
 
 const page = (title: string, body: string): string => `<!doctype html>
 <html lang="en">
@@ -86,6 +101,31 @@ export interface SetupView {
    * file changed since: the owner compares before putting the paste in use.
    */
   inUse?: string;
+  /** Beside `inUse`: what the pasted file would change, in sentences, if it can be read. */
+  changes?: { added: string[]; removed: string[]; widens: boolean };
+}
+
+const list = (items: string[]): string =>
+  `<ul>\n${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n')}\n</ul>\n`;
+
+/** The file in use now, and what the paste would change in it, for an owner who must choose between them. */
+function changedSince(inUse: string, changes: SetupView['changes']): string {
+  const file = showHidden(inUse);
+  let what = '';
+  if (changes !== undefined) {
+    if (changes.added.length === 0 && changes.removed.length === 0) {
+      what = '<p>Yours says the same as the file in use now.</p>\n';
+    } else {
+      if (changes.widens) what += '<p class="warn">Yours lets more through than the file in use now.</p>\n';
+      if (changes.added.length > 0) what += `<h3>Yours adds</h3>\n${list(changes.added)}`;
+      if (changes.removed.length > 0) what += `<h3>Yours removes</h3>\n${list(changes.removed)}`;
+    }
+  }
+  const hidden = file.found ? '<p>Characters that cannot be seen are shown by their code, such as [U+202E].</p>\n' : '';
+  return `${what}<details open>
+<summary>Your rule file now</summary>
+${hidden}<pre>${escapeHtml(file.text)}</pre>
+</details>`;
 }
 
 export function setupPage(view: SetupView): string {
@@ -122,10 +162,7 @@ ${problem}<textarea name="text" class="code" wrap="off" rows="16" maxlength="${S
         view.inUse === undefined
           ? ''
           : `
-<details open>
-<summary>Your rule file now</summary>
-<pre>${escapeHtml(view.inUse)}</pre>
-</details>`
+${changedSince(view.inUse, view.changes)}`
       }`
     : `<p>This hub reads its rule file from its own disk, so it is changed there, not here.</p>
 <pre>${escapeHtml(view.text)}</pre>`;
@@ -167,7 +204,7 @@ export function setupFailedPage(): string {
 export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
   const { store } = deps;
   const app = new Hono();
-  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 = 200) => c.body(body, status, HEADERS);
+  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 | 413 = 200) => c.body(body, status, HEADERS);
   const failed = (c: Context, status: 400 | 403 = 403) => html(c, setupFailedPage(), status);
 
   const textInUse = async (): Promise<string | undefined> => (await deps.readRulesText?.()) ?? undefined;
@@ -188,9 +225,10 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
   const show = async (
     c: Context,
     more: { notice?: SetupView['notice']; problem?: RuleFileProblem; pasted?: string; showInUse?: boolean } = {},
-    status: 200 | 400 | 409 = 200,
+    status: 200 | 400 | 409 | 413 = 200,
   ) => {
     const text = await textInUse();
+    const changes = more.showInUse === true && more.pasted !== undefined ? changedBy(text, more.pasted) : undefined;
     return html(
       c,
       setupPage({
@@ -202,21 +240,31 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         ...(more.notice === undefined ? {} : { notice: more.notice }),
         ...(more.problem === undefined ? {} : { problem: more.problem }),
         ...(more.showInUse === true ? { inUse: text ?? '' } : {}),
+        ...(changes === undefined ? {} : { changes }),
       }),
       status,
     );
   };
 
-  /** The form, if the request is the owner's, from a page of this hub; otherwise `undefined`. */
-  const form = async (c: Context): Promise<URLSearchParams | undefined> => {
-    if (c.req.header('origin') !== new URL(c.req.url).origin) return undefined;
+  /** Whether the request is the owner's, sent as a form from a page of this hub. */
+  const fromOwner = async (c: Context): Promise<boolean> => {
+    if (c.req.header('origin') !== new URL(c.req.url).origin) return false;
     const type = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
-    if (type !== 'application/x-www-form-urlencoded') return undefined;
-    if (!(await isOwner(store, c.req.raw, deps.now()))) return undefined;
-    return new URLSearchParams(await c.req.text());
+    if (type !== 'application/x-www-form-urlencoded') return false;
+    return isOwner(store, c.req.raw, deps.now());
   };
 
+  /** The form, if the request is the owner's, from a page of this hub; otherwise `undefined`. */
+  const form = async (c: Context): Promise<URLSearchParams | undefined> =>
+    (await fromOwner(c)) ? new URLSearchParams(await c.req.text()) : undefined;
+
   const limit = bodyLimit({ maxSize: MAX_FORM_BYTES, onError: (c) => failed(c, 400) });
+  // A paste too large to read gets the owner's page back with the reason; anyone else, nothing more.
+  const pasteLimit = bodyLimit({
+    maxSize: MAX_FORM_BYTES,
+    onError: async (c) =>
+      (await fromOwner(c)) ? show(c, { problem: { kind: 'too_large', message: TOO_LARGE } }, 413) : failed(c, 400),
+  });
 
   app.get(SETUP_PAGE_PATH, async (c) => {
     if (!(await isOwner(store, c.req.raw, deps.now()))) {
@@ -225,7 +273,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     return show(c);
   });
 
-  app.post(`${SETUP_PAGE_PATH}/rules`, limit, async (c) => {
+  app.post(`${SETUP_PAGE_PATH}/rules`, pasteLimit, async (c) => {
     const fields = await form(c);
     if (fields === undefined) return failed(c);
     const { writeRules } = deps;

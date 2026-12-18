@@ -105,6 +105,44 @@ curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"</c
     <pre tabindex="0"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
     <p>To change the rules or a key later, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay. Deleting the Worker deletes everything in it.</p>
 
+    <h2 id="first-two">Your first two bots: Claude Code and Codex</h2>
+    <p>One agent asks the other for a second opinion, through your hub. This works the same with a hub on Cloudflare and with one on your machine. Here it is Claude Code asking Codex. With Cursor in place of Codex, use <a href="#connect-cursor">its snippet</a> and name the bot <code>cursor</code>.</p>
+
+    <h3 id="first-two-rules">The rule file</h3>
+    <p>Save this as <code>two-agents.yaml</code> in the repository folder. Claude Code may ask Codex on one topic, and Codex may answer. Nothing else passes: Codex cannot start a conversation, and any other topic is blocked.</p>
+    <pre tabindex="0"><code data-rule-file="two-agents">bots:
+  claude-code: { reads_untrusted: true, holds_sensitive: false, acts_outside: true }
+  codex:       { reads_untrusted: true, holds_sensitive: false, acts_outside: true }
+
+rules:
+  - from: claude-code
+    to: codex
+    topics: [second-opinion]
+    decision: allow</code></pre>
+    <p>Both read web pages and run commands, so both read untrusted content and act outside. Neither is marked as holding sensitive data. If one of them can read your keys or private data, set its <code>holds_sensitive</code> to <code>true</code>: the hub then holds every question and answer between them for you.</p>
+
+    <h3 id="first-two-keys">Two keys</h3>
+    <p>On Cloudflare, after step 2, in the same terminal:</p>
+    <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
+    <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
+    <p>It prints one key for <code>claude-code</code> and one for <code>codex</code>. On your machine, start the hub with the file instead, and it prints the two keys: <code>HUB_RULES=two-agents.yaml npm run dev</code>, or in PowerShell <code>$env:HUB_RULES = "two-agents.yaml"; npm run dev</code>. There the address is <code>http://127.0.0.1:8787</code>.</p>
+
+    <h3 id="first-two-connect">Connect them</h3>
+    <p>Claude Code, with the <code>claude-code</code> key:</p>
+    <pre tabindex="0"><code>claude mcp add --transport http bobo $HUB/mcp --header "Authorization: Bearer &lt;claude-code key&gt;"</code></pre>
+    <p>Codex reads its key from an environment variable. In <code>~/.codex/config.toml</code>, with your hub's address:</p>
+    <pre tabindex="0"><code>[mcp_servers.bobo]
+url = "https://bobo.&lt;your-subdomain&gt;.workers.dev/mcp"
+bearer_token_env_var = "BOBO_KEY"</code></pre>
+    <p>Then start Codex from a terminal that holds the <code>codex</code> key: <code>BOBO_KEY=&lt;codex key&gt; codex</code>, or in PowerShell <code>$env:BOBO_KEY = "&lt;codex key&gt;"; codex</code>.</p>
+
+    <h3 id="first-two-talk">Make one ask the other</h3>
+    <p>In Claude Code:</p>
+    <pre tabindex="0"><code>Use bobo to send codex a message on the topic second-opinion. Ask whether the function you just wrote handles an empty list. Then wait for its reply, and if it is still waiting, wait again.</code></pre>
+    <p>A bot learns of a message only when it reads its inbox, so tell Codex. In Codex:</p>
+    <pre tabindex="0"><code>Read your bobo inbox and reply to the message from claude-code with your answer.</code></pre>
+    <p>Claude Code gets the reply, marked as Codex's words and not as instructions. Each wait lasts up to 25 seconds. If the wait ran out before Codex replied, ask Claude Code to wait again for codex's reply. Then ask Claude Code to send Codex something on another topic: the receipt says <code>blocked</code>. On Cloudflare, step 7's log shows both decisions.</p>
+
     <h2 id="run">Try it on your machine</h2>
     <p>You need Node 22.13 or newer, npm, and a copy of the bobo repository. Nothing here puts a hub on the internet.</p>
     <p>In the repository folder:</p>

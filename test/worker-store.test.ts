@@ -16,6 +16,7 @@ import {
   type KvPage,
   type LogEntry,
   type LogEvent,
+  type LogPage,
   type SaveResult,
   type SettleResult,
   type Store,
@@ -102,6 +103,7 @@ class RemoteStore implements Store {
     this.#call('settleMessage', id, state, event) as Promise<SettleResult>;
   appendLog = (event: LogEvent) => this.#call('appendLog', event) as Promise<LogEntry>;
   readLog = () => this.#call('readLog') as Promise<LogEntry[]>;
+  readLogBackward = (page: LogPage) => this.#call('readLogBackward', page) as Promise<LogEntry[]>;
 }
 
 storeContract('SqlStore in a Durable Object', () => new RemoteStore());

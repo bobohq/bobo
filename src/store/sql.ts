@@ -24,6 +24,7 @@ import type {
   KvPage,
   LogEntry,
   LogEvent,
+  LogPage,
   LogReason,
   SaveResult,
   SettleResult,
@@ -516,6 +517,26 @@ export class SqlStore implements Store {
     return this.#answer(() =>
       this.#db.query('SELECT seq, prev, hash, event_json FROM log ORDER BY seq').map(entryIn),
     );
+  }
+
+  readLogBackward(page: LogPage): Promise<LogEntry[]> {
+    return this.#answer(() => {
+      // As in listInbox: a limit that is not a number shows nothing.
+      const limit = Number.isNaN(page.limit)
+        ? 0
+        : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
+      if (page.before !== undefined && Number.isNaN(page.before)) return [];
+      const before =
+        page.before === undefined
+          ? Number.MAX_SAFE_INTEGER
+          : Math.min(Math.max(0, Math.ceil(page.before)), Number.MAX_SAFE_INTEGER);
+      return this.#db
+        .query('SELECT seq, prev, hash, event_json FROM log WHERE seq < ? ORDER BY seq DESC LIMIT ?', [
+          before,
+          limit,
+        ])
+        .map(entryIn);
+    });
   }
 
   #kvValue(row: SqlRow | undefined): string | undefined {

@@ -22,7 +22,7 @@
 import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
 import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
 import { expireHeld } from './approvals';
-import { DAY_MS, oneAtATime, passedWithoutApproval } from './cap';
+import { countPassed, DAY_MS, oneAtATime } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
 import { isBotId, isTopic } from './names';
@@ -286,12 +286,7 @@ export async function submit(
     // message at a time, so that two cannot take the same last place.
     if (kind === 'message' && decision.reasons.some((reason) => reason.code === 'daily_cap')) {
       return await oneAtATime(deps.store, async () => {
-        const passed = passedWithoutApproval(
-          await deps.store.readLog(),
-          caller.id,
-          to,
-          Date.parse(at) - DAY_MS,
-        );
+        const passed = await countPassed(deps.store, caller.id, to, Date.parse(at) - DAY_MS);
         return finish(await decide(deps, { ...input, passed_without_approval: passed }));
       });
     }

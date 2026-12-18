@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { approvalLinks, linkPair, listWaiting, takeAnswer } from '../src/hub/approvals';
-import { passedWithoutApproval } from '../src/hub/cap';
+import { CLOCK_SLACK_MS, countPassed, passedWithoutApproval } from '../src/hub/cap';
 import { submit, type Caller, type PipelineDeps, type Submission } from '../src/hub/index';
 import { evaluate, type RuleFile } from '../src/policy/index';
-import { MemoryStore, verifyLog, type LogEntry } from '../src/store/index';
+import { MemoryStore, verifyLog, type DecisionEvent, type LogEntry } from '../src/store/index';
 import { pipelineOnly } from './helpers/log';
 
 const BOTS = {
@@ -180,9 +180,88 @@ describe('hub without_approval: the daily cap', () => {
   it('holds everything when the log cannot be read', async () => {
     const { store, deps } = await setup();
     store.readLog = () => Promise.reject(new Error('disk gone'));
+    store.readLogBackward = () => Promise.reject(new Error('disk gone'));
     const receipt = await submit(deps, caller('everyday'), question());
     expect(receipt).toEqual({ status: 'blocked', reasons: ['error'] });
     expect(await store.listInbox('money', { limit: 10 })).toEqual([]);
+  });
+});
+
+describe('hub without_approval: how much of the log is read', () => {
+  /** A question from everyday to money that passed without approval at `at`. */
+  const passedAt = (at: number): DecisionEvent => ({
+    type: 'decision',
+    at: new Date(at).toISOString(),
+    kind: 'message',
+    from: 'everyday',
+    to: 'money',
+    topic: 'budget-check',
+    outcome: 'allow',
+    reasons: [
+      { code: 'rule', rule: 0 },
+      { code: 'without_approval', rule: 0 },
+    ],
+  });
+
+  it('reads back from the newest entry and stops a day and an hour back, however long the log', async () => {
+    const { store, deps } = await setup();
+    // A month of earlier questions, all long out of the window.
+    for (let n = 0; n < 2000; n += 1) await store.appendLog(passedAt(START - 30 * 24 * HOUR + n * 60_000));
+    let read = 0;
+    const readLogBackward = store.readLogBackward.bind(store);
+    store.readLogBackward = async (page) => {
+      const entries = await readLogBackward(page);
+      read += entries.length;
+      return entries;
+    };
+    store.readLog = () => Promise.reject(new Error('the whole log is not read'));
+
+    const statuses: string[] = [];
+    for (let asked = 0; asked < 4; asked += 1) {
+      statuses.push((await submit(deps, caller('everyday'), question())).status);
+    }
+    expect(statuses).toEqual(['delivered', 'delivered', 'delivered', 'held']);
+    // Each count read one page: the new entries and the first old one.
+    expect(read).toBeLessThanOrEqual(4 * 200);
+  });
+
+  it('counts a pass that sits behind a newer entry, within the hour of slack', async () => {
+    const store = new MemoryStore();
+    const since = START - 24 * HOUR;
+    // Written out of time order, as two requests that overlap can be.
+    await store.appendLog(passedAt(START));
+    await store.appendLog(passedAt(since - CLOCK_SLACK_MS / 2));
+    await store.appendLog(passedAt(since + 1));
+    await store.appendLog(passedAt(START + HOUR));
+    expect(await countPassed(store, 'everyday', 'money', since)).toBe(3);
+    expect(await countPassed(store, 'everyday', 'notes', since)).toBe(0);
+  });
+
+  it('counts the same as reading the whole log, page after page', async () => {
+    const store = new MemoryStore();
+    const since = START - 24 * HOUR;
+    // 450 entries over the last 30 hours: more than two pages, some of them out of the window.
+    for (let n = 0; n < 450; n += 1) await store.appendLog(passedAt(START - 30 * HOUR + n * 4 * 60_000));
+    const whole = passedWithoutApproval(await store.readLog(), 'everyday', 'money', since);
+    expect(whole).toBeGreaterThan(300);
+    expect(await countPassed(store, 'everyday', 'money', since)).toBe(whole);
+  });
+
+  it('does not stop at an entry whose time cannot be read, and counts it', async () => {
+    const store = new MemoryStore();
+    const since = START - 24 * HOUR;
+    await store.appendLog(passedAt(START));
+    await store.appendLog({ ...passedAt(START), at: 'not a time' });
+    await store.appendLog(passedAt(START));
+    expect(await countPassed(store, 'everyday', 'money', since)).toBe(3);
+  });
+
+  it('fails, rather than loops, when the store does not move back', async () => {
+    const store = new MemoryStore();
+    for (let n = 0; n < 3; n += 1) await store.appendLog(passedAt(START));
+    const stuck = await store.readLogBackward({ limit: 1 });
+    store.readLogBackward = () => Promise.resolve(stuck);
+    await expect(countPassed(store, 'everyday', 'money', START - 24 * HOUR)).rejects.toThrow();
   });
 });
 

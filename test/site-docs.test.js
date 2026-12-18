@@ -1055,7 +1055,8 @@ describe('docs pages: without_approval', () => {
 
   it('says what is true of the count and the log today', () => {
     // The hub counts from its log. A hub on Node keeps its log in memory; one on Cloudflare keeps it.
-    expect(read('src/hub/pipeline.ts')).toContain('await deps.store.readLog()');
+    expect(read('src/hub/pipeline.ts')).toContain('await countPassed(deps.store,');
+    expect(read('src/hub/cap.ts')).toContain('await store.readLogBackward(');
     const limits = text(written['limits']);
     expect(limits).toContain('A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log.');
     expect(limits).toContain('There is no screen for the rule map, for the messages that wait for you or for reading the log.');

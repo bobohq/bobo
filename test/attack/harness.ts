@@ -24,6 +24,7 @@ import {
   type HubOptions,
 } from '../../src/hub/index';
 import { createSetup } from '../../src/hub/setup';
+import { telegramNotifier, type TelegramDeps } from '../../src/hub/telegram';
 import { MemoryStore } from '../../src/store/index';
 import { call, HUB_URL } from '../helpers/hub';
 
@@ -32,6 +33,20 @@ export const APPROVAL_SECRET = 'attack-suite-approval-secret-0123456789abcdef';
 export const SETUP_TOKEN = 'attack-suite-setup-token-0123456789abcdef-0123';
 export const START = Date.parse('2027-01-04T09:00:00.000Z');
 export const MINUTE = 60 * 1000;
+/** A bot token shaped as Telegram issues one. The fake below is the only Telegram it reaches. */
+export const TELEGRAM_TOKEN = '123456789:attack-suite-fake-telegram-token-0123';
+/** The owner's private chat with their Telegram bot. */
+export const OWNER_CHAT = 4242;
+
+/** One call the hub made to the Telegram Bot API. */
+export interface TelegramCall {
+  url: string;
+  method: string;
+  /** The request body, as JSON. */
+  body: Record<string, unknown>;
+  /** The whole request as sent, to search for anything that should not be there. */
+  raw: string;
+}
 
 /**
  * The owner's rule file for every scenario.
@@ -101,6 +116,8 @@ export interface AttackHub {
   held: HeldNotice[];
   /** Every ring the hub tried to send. */
   rings: { url: string; init: RequestInit | undefined }[];
+  /** Every call to the fake Telegram, when the hub has one. */
+  telegram: TelegramCall[];
   /** The rule file in use, as text. */
   rules(): string | undefined;
   /** Puts text in place of the stored rule file, as if storage itself had been changed. */
@@ -114,7 +131,12 @@ export interface AttackHub {
   open(path: string, init?: RequestInit): Promise<Response>;
   /** A request to the setup routes with the owner's setup token. */
   setup(path: string, init?: RequestInit): Promise<Response>;
-  /** Waits for rings the hub started in the background. */
+  /**
+   * Pairs the owner's chat through the setup routes, as the owner does:
+   * start, send the code from the private chat, finish.
+   */
+  pairTelegram(): Promise<void>;
+  /** Waits for rings and notices the hub started in the background. */
   settle(): Promise<void>;
   /** Everything a request could have changed, as one string, to compare before and after. */
   snapshot(): Promise<string>;
@@ -123,6 +145,10 @@ export interface AttackHub {
 export interface AttackOptions {
   /** The rule file to start with. `RULES` if absent. */
   rules?: string;
+  /** The setup token. `SETUP_TOKEN` if absent; `undefined` for a hub given none. */
+  setupToken?: string | undefined;
+  /** Tell the owner on Telegram, through a fake of the Bot API. */
+  telegram?: boolean;
   /** Doorbells, as the `DOORBELLS` setting holds them: JSON text. */
   doorbells?: string;
   /**
@@ -158,6 +184,35 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
   const rings: AttackHub['rings'] = [];
   const background: Promise<unknown>[] = [];
 
+  // A fake of the three Bot API methods the hub calls. What the owner's chat
+  // says is queued in `updates`.
+  const telegramCalls: TelegramCall[] = [];
+  const updates: Record<string, unknown>[] = [];
+  const telegram: TelegramDeps | undefined =
+    options.telegram === true
+      ? {
+          token: TELEGRAM_TOKEN,
+          store,
+          now,
+          waitUntil: (work) => {
+            background.push(work);
+          },
+          fetch: (input, init) => {
+            const url = input instanceof Request ? input.url : String(input);
+            const raw = typeof init?.body === 'string' ? init.body : '';
+            const method = url.split('/').at(-1) ?? '';
+            telegramCalls.push({ url, method, body: JSON.parse(raw === '' ? '{}' : raw) as Record<string, unknown>, raw });
+            const answer = (body: unknown, status = 200) => Promise.resolve(Response.json(body, { status }));
+            if (!url.startsWith(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/`)) return answer({ ok: false }, 404);
+            if (method === 'getMe') return answer({ ok: true, result: { username: 'owners_bobo_bot' } });
+            if (method === 'getUpdates') return answer({ ok: true, result: updates.splice(0) });
+            return answer({ ok: true, result: {} });
+          },
+        }
+      : undefined;
+  const notifyTelegram = telegram === undefined ? undefined : telegramNotifier(telegram);
+  const setupToken = 'setupToken' in options ? options.setupToken : SETUP_TOKEN;
+
   const hub = createHub({
     store,
     loadRules,
@@ -165,6 +220,7 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
     now,
     onHeld: (notice) => {
       held.push(notice);
+      notifyTelegram?.(notice);
     },
     doorbells: parseDoorbells(options.doorbells),
     doorbellFetch: (input, init) => {
@@ -179,13 +235,14 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
   });
   const setupApp = createSetup({
     store,
-    token: SETUP_TOKEN,
+    token: setupToken,
     readRules: () => text,
     writeRules: (next) => {
       text = next;
     },
     approvalSecret: APPROVAL_SECRET,
     now,
+    ...(telegram === undefined ? {} : { telegram }),
   });
 
   const fetch = async (request: Request): Promise<Response> => {
@@ -221,6 +278,7 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
     keys,
     held,
     rings,
+    telegram: telegramCalls,
     rules: () => text,
     tamperRules: (next) => {
       text = next;
@@ -237,6 +295,23 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
       const headers = new Headers(init.headers);
       headers.set('authorization', `Bearer ${SETUP_TOKEN}`);
       return fetch(new Request(`${ORIGIN}${path}`, { ...init, headers }));
+    },
+    pairTelegram: async () => {
+      const setup = (path: string) =>
+        fetch(
+          new Request(`${ORIGIN}${path}`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${setupToken ?? ''}` },
+          }),
+        );
+      const started = (await (await setup('/setup/telegram/start')).json()) as { url: string };
+      const code = new URL(started.url).searchParams.get('start') ?? '';
+      updates.push({
+        update_id: 1,
+        message: { chat: { id: OWNER_CHAT, type: 'private' }, from: { is_bot: false }, text: `/start ${code}` },
+      });
+      const finished = await setup('/setup/telegram/finish');
+      if (finished.status !== 200) throw new Error('pairing failed');
     },
     settle: async () => {
       await Promise.allSettled(background);

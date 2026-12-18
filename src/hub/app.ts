@@ -36,6 +36,7 @@ import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
 import { ownerRulesRoutes } from './owner-rules';
 import { ownerSetupRoutes } from './owner-setup';
+import { ownerLogRoutes } from './owner-log';
 import { maySuggest, type ProposalNotice } from './proposals';
 import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
@@ -281,6 +282,9 @@ export function createHub(options: HubOptions): Hub {
       ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
     }),
   );
+
+  // What happened, for the owner's phone. See owner-log.ts.
+  app.route('/', ownerLogRoutes({ store: options.store, now }));
 
   app.notFound(() => refusal(404, 'not found'));
   // An unexpected error says nothing about itself to the caller.

@@ -124,6 +124,8 @@ describe('the owner setup page', () => {
     expect(html).toMatch(/<h3>duet<\/h3>\n<p>Has a key\.<\/p>[\s\S]*?name="replace" value="yes" required[\s\S]*?Make a new key/);
     expect(html).toMatch(/<h3>muse<\/h3>\n<p>No key yet\.[\s\S]*?Make a key<\/button>/);
     expect(html).toContain('compare-quotes');
+    // YAML keeps its indentation on a phone: monospace, scrolled sideways, never wrapped.
+    expect(html).toContain('<textarea name="text" class="code" wrap="off"');
     expect(html).not.toContain('<script');
     // The signed-in page leads here.
     expect(await (await fetch(OWNER_PATH, { headers: { cookie } })).text()).toContain(`href="${SETUP_PAGE_PATH}"`);

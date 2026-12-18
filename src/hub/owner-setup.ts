@@ -115,7 +115,7 @@ ${
         }.</p>\n`;
   const rules = view.canWrite
     ? `<form method="post" action="${SETUP_PAGE_PATH}/rules">
-${problem}<textarea name="text" rows="16" maxlength="${String(MAX_RULE_FILE_BYTES)}" autocapitalize="off" spellcheck="false" aria-label="Rule file">${escapeHtml(view.text)}</textarea>
+${problem}<textarea name="text" class="code" wrap="off" rows="16" maxlength="${String(MAX_RULE_FILE_BYTES)}" autocapitalize="off" spellcheck="false" aria-label="Rule file">${escapeHtml(view.text)}</textarea>
 <input type="hidden" name="rules" value="${escapeHtml(view.fingerprint)}">
 <button type="submit" class="allow">Put in use</button>
 </form>${
@@ -137,7 +137,7 @@ ${view.notice === undefined ? '' : `<p${view.notice.warn ? ' class="warn"' : ''}
 <p>Add it to a bot as a custom connector and sign in with your passkey, or give the bot a key from below.</p>
 <h2>Your bots</h2>
 ${bots}
-<p><a href="${RULES_PAGE_PATH}">Rules a bot suggested</a></p>
+<p><a href="${OWNER_PATH}/log">What happened</a> · <a href="${RULES_PAGE_PATH}">Rules a bot suggested</a></p>
 <h2>Your rule file</h2>
 ${rules}`,
   );

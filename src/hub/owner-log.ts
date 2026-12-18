@@ -1,0 +1,158 @@
+// The owner's log page, behind the passkey: what the hub decided, newest
+// first, a page at a time, for an owner with only a phone. It only reads.
+//
+//   GET /owner/log               -> the newest page
+//   GET /owner/log?before=<seq>  -> the page before that entry
+//
+// Each page is read with `readLogBackward` and checked with `verifyLogPage`,
+// so a page costs the same on a hub used for years as on a new one. Names,
+// topics and app names come from bots and apps, so all of it is escaped, and
+// characters that hide or turn text around are written out.
+
+import { Hono, type Context } from 'hono';
+
+import type { LogEntry, Store } from '../store';
+import { verifyLogPage } from '../store';
+import { PRODUCT_NAME } from './brand';
+import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, reasonInWords, showHidden } from './approval-page';
+import { isOwner, OWNER_PATH } from './owner';
+
+export const LOG_PAGE_PATH = `${OWNER_PATH}/log`;
+
+/** Entries on one page: enough to scroll on a phone, few enough to check in a request's CPU time. */
+export const OWNER_LOG_PAGE = 25;
+
+export interface OwnerLogDeps {
+  store: Store;
+  now: () => Date;
+}
+
+const HEADERS: Record<string, string> = { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8' };
+
+const page = (title: string, body: string): string => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>${escapeHtml(title)}</title>
+<style>${PAGE_STYLE}</style>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+
+/** Text from a bot or an app, made safe to show: escaped, with hidden characters written out. */
+const shown = (text: string): string => escapeHtml(showHidden(text).text);
+
+/** `2026-12-01T10:00:00.000Z` as `2026-12-01 10:00 UTC`. */
+const when = (at: string): string =>
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at) ? `${at.slice(0, 10)} ${at.slice(11, 16)} UTC` : shown(at);
+
+const OUTCOME: Record<string, string> = {
+  allow: 'it went through',
+  ask: 'it waited for you',
+  block: 'it was blocked',
+};
+
+/** One entry, in the hub's words. */
+export function entryInWords(entry: LogEntry): string {
+  const { event } = entry;
+  const head = `<p><b>${when(event.at)}</b>`;
+  switch (event.type) {
+    case 'decision': {
+      const what = event.kind === 'reply' ? 'A reply' : 'A message';
+      const to = event.to === null ? 'no bot it could name' : shown(event.to);
+      const topic = event.topic === null ? '' : ` on &quot;${shown(event.topic)}&quot;`;
+      const reasons = event.reasons.map((reason) => `<li>${escapeHtml(reasonInWords(reason))}</li>`).join('');
+      return `${head}<br>${what} from ${shown(event.from)} to ${to}${topic}: ${OUTCOME[event.outcome] ?? 'it was blocked'}.</p>${
+        reasons === '' ? '' : `\n<ul>${reasons}</ul>`
+      }`;
+    }
+    case 'approval': {
+      const answer = event.reasons.some((reason) => reason.code === 'expired')
+        ? 'nobody answered in time, so it was not delivered'
+        : event.outcome === 'allow'
+          ? 'you allowed it'
+          : 'you denied it';
+      return `${head}<br>The ${event.kind === 'reply' ? 'reply' : 'message'} from ${shown(event.from)} to ${shown(event.to)} on &quot;${shown(event.topic)}&quot;: ${answer}.</p>`;
+    }
+    case 'connection':
+      return `${head}<br>An app connected as ${shown(event.bot)}: &quot;${shown(event.client)}&quot;${
+        event.client_domain === null ? ', a name the app gave itself' : `, from ${shown(event.client_domain)}`
+      }. You were sent back to ${shown(event.redirect_host)}.</p>`;
+    default:
+      return `${head}<br>Something this page cannot show yet.</p>`;
+  }
+}
+
+export function logPage(view: {
+  entries: LogEntry[];
+  check: Awaited<ReturnType<typeof verifyLogPage>>;
+  nextBefore?: number;
+  first: boolean;
+}): string {
+  const check = view.check.ok
+    ? '<p>No entry on this page was changed.</p>'
+    : `<p class="warn">This page of the log was changed or is missing entries, at entry ${String(view.check.seq)}. Keep a copy, and do not trust what it says.</p>`;
+  const list =
+    view.entries.length === 0
+      ? `<p>${view.first ? 'Nothing has happened yet.' : 'There is nothing before this.'}</p>`
+      : `<ol reversed>\n${[...view.entries]
+          .reverse()
+          .map((entry) => `<li value="${String(entry.seq)}">${entryInWords(entry)}</li>`)
+          .join('\n')}\n</ol>`;
+  return page(
+    `${PRODUCT_NAME}: what happened`,
+    `<h1>What happened</h1>
+<p>Newest first. Names, topics and app names are as bots and apps gave them.</p>
+${check}
+${list}
+${view.nextBefore === undefined ? '' : `<p><a href="${LOG_PAGE_PATH}?before=${String(view.nextBefore)}">Older</a></p>\n`}<p><a href="${OWNER_PATH}/setup">Your hub</a></p>`,
+  );
+}
+
+export function ownerLogRoutes(deps: OwnerLogDeps): Hono {
+  const app = new Hono();
+  const html = (c: Context, body: string, status: 200 | 400 = 200) => c.body(body, status, HEADERS);
+
+  app.get(LOG_PAGE_PATH, async (c) => {
+    if (!(await isOwner(deps.store, c.req.raw, deps.now()))) {
+      return c.redirect(`${OWNER_PATH}/sign-in?next=${encodeURIComponent(LOG_PAGE_PATH)}`, 303);
+    }
+    const given = c.req.query('before');
+    const before = given === undefined ? undefined : /^[1-9][0-9]{0,15}$/.test(given) ? Number(given) : NaN;
+    if (before !== undefined && !(before <= Number.MAX_SAFE_INTEGER)) {
+      return html(
+        c,
+        page(
+          `${PRODUCT_NAME}: what happened`,
+          `<h1>What happened</h1>\n<p><a href="${LOG_PAGE_PATH}">Back to the newest</a></p>`,
+        ),
+        400,
+      );
+    }
+    const newestFirst = await deps.store.readLogBackward({
+      limit: OWNER_LOG_PAGE,
+      ...(before === undefined ? {} : { before }),
+    });
+    const entries = [...newestFirst].reverse();
+    const oldest = entries[0]?.seq;
+    return html(
+      c,
+      logPage({
+        entries,
+        check: await verifyLogPage(entries),
+        ...(oldest !== undefined && oldest > 1 ? { nextBefore: oldest } : {}),
+        first: before === undefined,
+      }),
+    );
+  });
+
+  return app;
+}

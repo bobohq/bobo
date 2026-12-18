@@ -37,6 +37,8 @@ input[type=radio],input[type=checkbox]{flex:none;width:1.25rem;height:1.25rem;ma
 .warn{font-weight:600}
 input[type=text],input[type=password],textarea,select{display:block;width:100%;box-sizing:border-box;min-height:3rem;margin:.25rem 0 1rem;padding:.5rem;font:inherit}
 details{margin:1.5rem 0}
+textarea.code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875rem}
+textarea.code{white-space:pre;overflow-x:auto;overflow-wrap:normal}
 `;
 
 /**
@@ -44,7 +46,7 @@ details{margin:1.5rem 0}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = 'xHgzf/Yy+bC4+S8Ws93reDHg3SjcOabhfTE3Xz6GK7c=';
+export const PAGE_STYLE_HASH = 'MLJGDfQLjjIC8odVbzM+9nSgAEQlaQI0NP4JsYbsZZA=';
 
 /**
  * Sent with every answer of the approval routes. No script, image or frame

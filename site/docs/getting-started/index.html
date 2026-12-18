@@ -31,7 +31,7 @@
     </ul>
 
     <h2 id="cloudflare">Put your hub on Cloudflare</h2>
-    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and a copy of the bobo repository. In the repository folder, run <code>npm ci</code> once. After setup, your phone does the rest: your passkey is on it, and you answer held messages there.</p>
+    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and a copy of the bobo repository. In the repository folder, run <code>npm ci</code> once. After setup, your phone does the rest: your passkey is on it, and you answer held messages there. Sending your rule file and making your bots' keys (steps 3 and 4) still need a terminal for now: no page does them yet.</p>
     <p>Each step shows the commands for macOS and Linux, then for Windows PowerShell. Keep the same terminal open from step 2 to the end: it holds your hub's address and your setup token. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
 
     <h3 id="cloudflare-deploy">1. Sign in and deploy</h3>
@@ -71,7 +71,12 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p>A bot that signs in with OAuth needs no key: see step 6.</p>
 
     <h3 id="cloudflare-passkey">5. Add your passkey</h3>
-    <p>This answers with a link that adds your passkey. It works once, for 15 minutes.</p>
+    <p>On your phone, open your hub's first-run page, paste the setup token once, and add your passkey. Your phone asks for your face, your fingerprint or your screen lock.</p>
+    <pre tabindex="0"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
+    <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in. To paste the token there, your phone needs it: show it once in the terminal and save it in your password manager.</p>
+    <pre tabindex="0"><code>echo "$T"</code></pre>
+    <pre tabindex="0"><code>$T</code></pre>
+    <p>Or ask the hub from the terminal for a link that adds your passkey. It works once, for 15 minutes, and it is also how you add a new phone later.</p>
     <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
     <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
     <p>Open the link on the phone you will answer from, and confirm with your face, your fingerprint or your screen lock. Or open it on the computer: if the browser offers to save the passkey on a phone, choose that and scan the code it shows with your phone. The passkey belongs to the hub's address: if you move the hub to another address, add a passkey again there.</p>
@@ -103,7 +108,7 @@ curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"</c
     <h3 id="cloudflare-off">9. Switch setup off</h3>
     <p>When you are done, delete the setup token. Every setup route is then gone, and your bots, their keys and their connections keep working. Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.</p>
     <pre tabindex="0"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
-    <p>To change the rules or a key later, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay. Deleting the Worker deletes everything in it.</p>
+    <p>Once your phone has its passkey, nothing you do day to day needs the setup token. The token can do everything under <code>/setup</code>, so do not leave it set. To change the rules or a key later, or to add a new phone through step 5's link, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay. Deleting the Worker deletes everything in it.</p>
 
     <h2 id="first-two">Your first two bots: Claude Code and Codex</h2>
     <p>One agent asks the other for a second opinion, through your hub. This works the same with a hub on Cloudflare and with one on your machine. Here it is Claude Code asking Codex. With Cursor in place of Codex, use <a href="#connect-cursor">its snippet</a> and name the bot <code>cursor</code>.</p>

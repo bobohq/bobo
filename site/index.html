@@ -106,7 +106,7 @@
 
   <section class="sec wrap" id="works-with">
     <h2>Speaks MCP, so it works with the agents you already run.</h2>
-    <p>Each of these can add an MCP server by its address and send a key with every request, by its own documentation. That is all a bot needs to join your hub. Today the hub runs on your own machine, so the agent runs there too.</p>
+    <p>Each of these can add an MCP server by its address and send a key with every request, by its own documentation. That is all a bot needs to join your hub, on your own machine or in your own Cloudflare account.</p>
     <ul class="works" id="works-today" aria-label="Agents that can connect today">
       <li><a href="/docs/getting-started/#connect-claude-code"><span class="mark mark-claude-code" aria-hidden="true"></span>Claude Code</a></li>
       <li><a href="/docs/getting-started/#connect-cursor"><span class="mark mark-cursor" aria-hidden="true"></span>Cursor</a></li>
@@ -119,13 +119,13 @@
     <p class="more">Writing your own agent? The Claude Agent SDK, the OpenAI Agents SDK and LangChain <a class="textlink" href="/docs/getting-started/#connect-sdk">connect the same way</a>.</p>
 
     <div class="works-soon" id="works-soon">
-      <h3>Coming with a hosted hub</h3>
-      <ul class="works" aria-label="Agents that cannot connect yet">
+      <h3>Not tried yet</h3>
+      <ul class="works" aria-label="Agents not tried with bobo yet">
         <li><span><span class="mark mark-claude" aria-hidden="true"></span>Claude apps</span></li>
         <li><span><span class="mark mark-openai" aria-hidden="true"></span>ChatGPT</span></li>
         <li><span class="no-mark">Grok</span></li>
       </ul>
-      <p>These cannot connect today. Each runs on its maker's servers and reaches a hub over the internet, and bobo has no hosted hub yet. The Claude apps and ChatGPT also sign in with OAuth, which bobo has only on a hub on Cloudflare, and none of them has been tried against it yet.</p>
+      <p>These run on their makers' servers, so they can reach only a hub on the internet, such as one in your own Cloudflare account. The Claude apps and ChatGPT sign in with OAuth, which a hub on Cloudflare offers. None of them has been tried against bobo yet, so none is listed as working.</p>
     </div>
 
     <p class="marks-note">These are other companies' products and marks, shown only to say what bobo connects to. No partnership or endorsement is implied.</p>
@@ -239,8 +239,8 @@
 
   <section class="sec wrap" id="start">
     <h2>Three minutes to your own hub.</h2>
-    <p>One click puts it in your own Cloudflare account, on the free plan. Then five short screens. The times are targets, not measured yet.</p>
-    <p class="more"><a class="textlink" href="/docs/getting-started/">Run it on your own machine today</a></p>
+    <p>A few commands put it in your own Cloudflare account, on the free plan. The times are targets, not measured yet.</p>
+    <p class="more"><a class="textlink" href="/docs/getting-started/">Try it on your own machine first</a></p>
     <ol class="clock" aria-label="Target times from opening this page">
       <li><b>0:30</b><span>You understand it</span></li>
       <li><b>3:00</b><span>Your hub is running</span></li>
@@ -250,7 +250,7 @@
     <div class="screens-head">
       <div>
         <h3>The first five screens</h3>
-        <p>One action on each.</p>
+        <p>Planned, not built yet. One action on each.</p>
       </div>
       <div class="pager">
         <button type="button" id="prev" aria-label="Previous screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

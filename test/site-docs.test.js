@@ -276,6 +276,12 @@ describe('docs pages: honest about what exists', () => {
     const sh = all(cloudflare, /curl -s ([^\n]+)/g);
     const powershell = all(cloudflare, /curl\.exe -s ([^\n]+)/g);
     expect(powershell.map((line) => line.replace('"@my-rules.yaml"', '@my-rules.yaml'))).toEqual(sh);
+    // The setup helper the page offers is the one package.json runs, with the variables it reads.
+    expect(JSON.parse(read('package.json')).scripts.setup).toBe('tsx node/setup.ts');
+    expect(cloudflare).toContain('BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup');
+    expect(cloudflare).toContain('$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup');
+    expect(read('node/setup.ts')).toContain("token: process.env['BOBO_SETUP_TOKEN'],");
+    expect(read('node/setup.ts')).toContain("process.env['BOBO_HUB']");
     // OAuth is offered on Cloudflare, and no hosted app is claimed to connect.
     expect(read('worker/index.ts')).toContain("import { oauthHub, type OAuthHub } from './oauth';");
     expect(cloudflare).toContain('No hosted app has been tried this way yet');
@@ -320,6 +326,13 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('The message names the two bots and the topic, never what the message says.');
     expect(read('src/hub/telegram.ts')).toContain("`Topic: ${notice.topic}`");
     expect(notBuilt).not.toContain('Rate limits.');
+    // A hub on Cloudflare is built and keeps its data: only the Node hub forgets on a restart.
+    expect(notBuilt).not.toMatch(/bobo runs on Node on your own machine and answers|No hub is hosted anywhere/);
+    expect(notBuilt).toContain('Storage that survives a restart, on your own machine.');
+    expect(notBuilt).toContain('A hub on Cloudflare keeps them in its own storage, and a restart or a new deploy keeps them.');
+    expect(read('wrangler.jsonc')).toContain('"new_sqlite_classes": ["HubObject"]');
+    expect(read('worker/index.ts')).toContain('const store = durableObjectStore(ctx.storage);');
+    expect(read('node/serve.ts')).toContain('const store = new MemoryStore();');
     // The attack suite is built, and the page says so where it is listed as tested.
     expect(notBuilt).not.toContain('attack suite');
     expect(page.slice(page.indexOf('What is built and tested today'))).toContain(
@@ -927,10 +940,10 @@ describe('docs pages: without_approval', () => {
   });
 
   it('says what is true of the count and the log today', () => {
-    // The hub counts from its log, and the hub that runs today keeps its log in memory.
+    // The hub counts from its log. A hub on Node keeps its log in memory; one on Cloudflare keeps it.
     expect(read('src/hub/pipeline.ts')).toContain('await deps.store.readLog()');
     const limits = text(written['limits']);
-    expect(limits).toContain('A running hub keeps everything in memory. Stopping it loses every key, every message and the log.');
+    expect(limits).toContain('A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log.');
     expect(limits).toContain('There is no screen for the rule map, for the messages that wait for you or for reading the log.');
     expect(limits).toContain(
       'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',

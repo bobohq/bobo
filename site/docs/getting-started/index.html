@@ -283,6 +283,31 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>When a message is held, the hub prints two links in its terminal, one to allow it and one to deny it. On Cloudflare you get them as <a href="#cloudflare-held">step 8</a> shows. <a href="/docs/decisions/#answering">Answering a held message</a> explains them.</p>
     <p>With the example rule file, <code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer yes or no. Anything else is blocked.</p>
 
+    <h2 id="troubleshooting">Troubleshooting</h2>
+
+    <h3 id="trouble-key">A bot gets 401</h3>
+    <p>The hub does not know the key the bot sent. A bot's key works until it gets a new one: asking for a key again ends the old one, and on your machine every start of the hub makes new keys. Give the bot its current key, and check it with <a href="#check">whoami</a>. A bot that signed in with OAuth and was disconnected must connect again.</p>
+
+    <h3 id="trouble-setup-off">Every setup route answers 404</h3>
+    <p>Setup is off. The setup routes exist only while the hub has a setup token of 32 characters or more, so every path under <code>/setup</code> answers <code>{"error":"not found"}</code> when the token was never set, was deleted in <a href="#cloudflare-off">step 9</a>, or is shorter than that. Set a new one as <a href="#cloudflare-secrets">step 2</a> shows. If the answer is <code>{"error":"unauthorized"}</code> instead, setup is on but the token you sent is not the hub's, for example because <code>T</code> was made in another terminal. Set a new one the same way.</p>
+
+    <h3 id="trouble-subdomain">wrangler asks about a workers.dev subdomain</h3>
+    <p>On a new Cloudflare account, the first <code>npx wrangler deploy</code> says that you need to register a workers.dev subdomain, and asks whether to register one now. Answer yes and choose a name. It is part of your hub's address from then on: <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>.</p>
+
+    <h3 id="trouble-powershell">PowerShell says running scripts is disabled</h3>
+    <p>It answers <code>npx.ps1 cannot be loaded because running scripts is disabled on this system</code>. Type <code>npx.cmd</code> where a step says <code>npx</code>, and <code>npm.cmd</code> where it says <code>npm</code>. They run the same programs.</p>
+
+    <h3 id="trouble-waiting">wait_for_reply says "waiting"</h3>
+    <p>No answer came while it waited: 20 seconds unless the bot asks for more, and 25 at most. The other bot has not answered yet. It learns of a message only when it reads its inbox, so tell it to read its bobo inbox and reply, then call <code>wait_for_reply</code> again with the same message. <code>"held"</code> means the message or its answer waits for you, and <code>"refused"</code> means you denied it or its time ran out.</p>
+
+    <h3 id="trouble-rule-file">The hub refuses your rule file</h3>
+    <p>It says where the problem is. Sending a file whose second line is <code>  calendar: { reads_untrusted: maybe, holds_sensitive: false, acts_outside: true }</code> answers <code>"error": "rule file not accepted"</code>, with this problem:</p>
+    <pre tabindex="0"><code data-rule-problem>Line 2, column 15: "bots.calendar.reads_untrusted" is missing or not valid. See docs/policy/rule-file.md.</code></pre>
+    <p>Fix that line and send the file again. Until then the hub keeps the rules it had. On your machine, a file with a problem stops the hub from starting, and it prints the same problem. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
+
+    <h3 id="trouble-passkey">The passkey link says "This link does not work"</h3>
+    <p>A passkey link works once, for 15 minutes. Ask for a new one as <a href="#cloudflare-passkey">step 5</a> shows, or run <code>npm run setup -- --keys none --passkey</code> and press Enter to keep your rules. On your machine, the link is printed when the hub starts, so starting it again prints a new one, and new keys.</p>
+
     <p class="next"><a href="/docs/rule-file/">Next: the rule file</a></p>
   </main>
 </div>

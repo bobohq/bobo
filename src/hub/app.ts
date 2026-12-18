@@ -31,6 +31,7 @@ import {
 } from './approvals';
 import { PRODUCT_NAME } from './brand';
 import type { Evaluate } from './decide';
+import { doorbellKeeper } from './doorbell-keep';
 import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
@@ -154,11 +155,15 @@ export function createHub(options: HubOptions): Hub {
   const linkMs = options.linkMs ?? DEFAULT_LINK_MS;
   const { onHeld } = options;
   const rateLimits = options.rateLimits ?? DEFAULT_RATE_LIMITS;
+  const fromComputer = options.doorbells ?? new Map<BotId, Doorbell>();
+  // Doorbells the owner sets on the setup page are sealed under the approval secret. See doorbell-keep.ts.
+  const keeper = doorbellKeeper(options.store, options.approvalSecret);
   const ring =
-    options.doorbells === undefined || options.doorbells.size === 0
+    fromComputer.size === 0 && keeper === undefined
       ? undefined
       : doorbellRinger({
-          doorbells: options.doorbells,
+          doorbells: fromComputer,
+          ...(keeper === undefined ? {} : { kept: (bot: BotId) => keeper.ring(bot) }),
           now,
           ...(options.doorbellFetch === undefined ? {} : { fetch: options.doorbellFetch }),
           ...(options.waitUntil === undefined ? {} : { waitUntil: options.waitUntil }),
@@ -284,6 +289,7 @@ export function createHub(options: HubOptions): Hub {
       ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
       ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
       ...(options.telegram === undefined ? {} : { telegram: options.telegram }),
+      doorbells: { fromComputer: new Set(fromComputer.keys()), ...(keeper === undefined ? {} : { keeper }) },
     }),
   );
 

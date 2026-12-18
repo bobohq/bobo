@@ -94,6 +94,8 @@ export function entryInWords(entry: LogEntry): string {
       return `${head}<br>An app connected as ${shown(event.bot)}: &quot;${shown(event.client)}&quot;${
         event.client_domain === null ? ', a name the app gave itself' : `, from ${shown(event.client_domain)}`
       }. You were sent back to ${shown(event.redirect_host)}.</p>`;
+    case 'doorbell':
+      return `${head}<br>You ${event.change === 'removed' ? 'removed' : event.change === 'replaced' ? 'replaced' : 'set'} the doorbell of ${shown(event.bot)}.</p>`;
     default:
       return `${head}<br>Something this page cannot show yet.</p>`;
   }

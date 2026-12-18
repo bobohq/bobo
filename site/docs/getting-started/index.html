@@ -134,7 +134,7 @@ rules:
     <p>On Cloudflare, after step 2, in the same terminal:</p>
     <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
     <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
-    <p>It prints one key for <code>claude-code</code> and one for <code>codex</code>. On your machine, start the hub with the file instead, and it prints the two keys: <code>HUB_RULES=two-agents.yaml npm run dev</code>, or in PowerShell <code>$env:HUB_RULES = "two-agents.yaml"; npm run dev</code>. There the address is <code>http://127.0.0.1:8787</code>.</p>
+    <p>It prints one key for <code>claude-code</code> and one for <code>codex</code>, and the lines that connect each, with your hub's address and the right key in them. On your machine, start the hub with the file instead, and it prints the two keys: <code>HUB_RULES=two-agents.yaml npm run dev</code>, or in PowerShell <code>$env:HUB_RULES = "two-agents.yaml"; npm run dev</code>. There the address is <code>http://127.0.0.1:8787</code>.</p>
 
     <h3 id="first-two-connect">Connect them</h3>
     <p>Claude Code, with the <code>claude-code</code> key:</p>

@@ -236,10 +236,22 @@ export async function runSetup(io: SetupIO, choices: SetupChoices = {}): Promise
     for (const each of made) say(`  ${each.id.padEnd(width)}  ${each.key}`);
     say('');
     say(`Each bot connects to ${hub}/mcp with the header Authorization: Bearer <its key>.`);
-    const first = made[0];
-    if (first !== undefined) {
-      say(`In Claude Code, for ${first.id}:`);
-      say(`  claude mcp add --transport http bobo ${hub}/mcp --header "Authorization: Bearer ${first.key}"`);
+    // Ready to paste: Claude Code for the bot named claude-code (or the first
+    // bot), and Codex for a bot named codex, as getting started connects them.
+    const forClaude = made.find((each) => each.id === 'claude-code') ?? made[0];
+    if (forClaude !== undefined) {
+      say(`In Claude Code, for ${forClaude.id}:`);
+      say(`  claude mcp add --transport http bobo ${hub}/mcp --header "Authorization: Bearer ${forClaude.key}"`);
+    }
+    const forCodex = made.find((each) => each.id === 'codex');
+    if (forCodex !== undefined) {
+      say('In Codex, for codex: add these lines to ~/.codex/config.toml,');
+      say('  [mcp_servers.bobo]');
+      say(`  url = "${hub}/mcp"`);
+      say('  bearer_token_env_var = "BOBO_KEY"');
+      say('then start Codex with its key in BOBO_KEY:');
+      say(`  BOBO_KEY=${forCodex.key} codex`);
+      say(`  or in PowerShell: $env:BOBO_KEY = "${forCodex.key}"; codex`);
     }
     say('');
   }

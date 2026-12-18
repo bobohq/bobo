@@ -123,6 +123,32 @@ describe('npm run setup', () => {
     expect(shown(p.said)).not.toContain(TOKEN);
   });
 
+  it('prints the lines for Claude Code and for Codex, with the two-agents file from getting started', async () => {
+    const html = read('site/docs/getting-started/index.html');
+    const twoAgents = html
+      .match(/<code data-rule-file="two-agents">([\s\S]*?)<\/code>/)[1]
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&');
+    const h = hub();
+    const p = person(h.fetch, { files: { 'two-agents.yaml': twoAgents } });
+    const code = await runSetup(p.io, { hub: HUB, token: TOKEN, rules: 'two-agents.yaml', keys: 'all', passkey: false });
+    expect(code).toBe(0);
+    const said = shown(p.said);
+    const cc = said.match(/^ {2}claude-code +(bobo_[0-9a-f]+)$/m)[1];
+    const cx = said.match(/^ {2}codex +(bobo_[0-9a-f]+)$/m)[1];
+    // Claude Code gets the claude-code key, Codex the codex key, each on this hub's address.
+    expect(said).toContain(`claude mcp add --transport http bobo ${HUB}/mcp --header "Authorization: Bearer ${cc}"`);
+    expect(said).toContain(`  url = "${HUB}/mcp"`);
+    expect(said).toContain('  bearer_token_env_var = "BOBO_KEY"');
+    expect(said).toContain(`  BOBO_KEY=${cx} codex`);
+    expect(said).toContain(`$env:BOBO_KEY = "${cx}"; codex`);
+    expect(said).not.toContain(`Bearer ${cx}`);
+    expect(said).not.toContain(TOKEN);
+    // The same lines as the page's Codex snippet.
+    expect(html).toContain('[mcp_servers.bobo]\nurl = "https://bobo.&lt;your-subdomain&gt;.workers.dev/mcp"\nbearer_token_env_var = "BOBO_KEY"');
+    expect(html).toContain("It prints one key for <code>claude-code</code> and one for <code>codex</code>, and the lines that connect each");
+  });
   it('keeps the rule file in use when asked to, and makes no new key for a bot that has one unless asked', async () => {
     const h = hub();
     await runSetup(person(h.fetch).io, { hub: HUB, token: TOKEN, rules: 'node/rules.example.yaml', keys: 'all', passkey: false });

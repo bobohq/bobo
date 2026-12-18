@@ -53,7 +53,16 @@ npm run dev:worker
 
 `.dev.vars` is git-ignored. It holds `SETUP_TOKEN`, which opens the [setup routes](ARCHITECTURE.md#setup-routes), and `APPROVAL_SECRET`, which signs the links that allow or deny a held message. Make each value with `openssl rand -hex 32`, and do not use one value for both. A value shorter than 32 characters, such as the placeholder, leaves the setup routes off, or leaves held messages with no links. The hub listens on `http://127.0.0.1:8787` and keeps its data in `.wrangler/`, which is git-ignored too; delete that folder to start empty.
 
-A new hub has no rule file and no bots, and allows nothing. Set it up in a second terminal:
+A new hub has no rule file and no bots, and allows nothing. Set it up in a second terminal, either with the setup helper, which asks for the rule file and makes the keys and the passkey link:
+
+```sh
+. ./.dev.vars
+BOBO_HUB=http://127.0.0.1:8787 BOBO_SETUP_TOKEN=$SETUP_TOKEN npm run setup
+```
+
+`npm run setup` (`node/setup.ts`) uses the setup routes and nothing else. It reads the token from `BOBO_SETUP_TOKEN` or from a prompt that does not show it. It never prints the token and never writes it to a file. It sends the token only to an https address, or over plain http to this machine. Its options are `--hub`, `--rules`, `--keys all|none|<bot>,<bot>` and `--passkey` or `--no-passkey`, and it asks for anything left out. `test/node-setup.test.js` runs it against the real routes.
+
+Or with curl:
 
 ```sh
 HUB=http://127.0.0.1:8787

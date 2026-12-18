@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "tsx node/serve.ts",
     "dev:worker": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "setup": "tsx node/setup.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p node && tsc --noEmit -p worker && tsc --noEmit -p test/workers && tsc --noEmit -p site",
     "test": "vitest run",

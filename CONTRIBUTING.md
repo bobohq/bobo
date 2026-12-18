@@ -80,9 +80,9 @@ Then point each bot at `$HUB/mcp` with the header `Authorization: Bearer <key>`,
 
 ## Deploy to your own Cloudflare account
 
-These steps have not been run against Cloudflare yet. They were run against the local Workers runtime, which uses the same `wrangler.jsonc`. The free plan is enough: the Durable Object is SQLite-backed.
+These steps have put a real hub on Cloudflare: the deploy, the secrets, the rule file and the passkey were run on a real account. No one new to bobo has walked them yet, and no hosted app has connected by OAuth yet (step 7). The free plan is enough: the Durable Object is SQLite-backed.
 
-You need a Cloudflare account, this repository checked out, and `npm ci` done. Use a shell that has `curl` (on Windows: Git Bash).
+You need a Cloudflare account, this repository checked out, and `npm ci` done. Use a shell that has `curl` (on Windows: Git Bash). The getting-started page on the site, `/docs/getting-started/#cloudflare`, has the same steps for owners, with each command in Windows PowerShell too.
 
 1. **Sign in.** This opens a browser and asks you to allow wrangler.
 

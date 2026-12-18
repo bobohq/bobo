@@ -279,7 +279,7 @@ describe('docs pages: honest about what exists', () => {
     // OAuth is offered on Cloudflare, and no hosted app is claimed to connect.
     expect(read('worker/index.ts')).toContain("import { oauthHub, type OAuthHub } from './oauth';");
     expect(cloudflare).toContain('No hosted app has been tried this way yet');
-    expect(page).toContain('none of these apps has been tried against it yet');
+    expect(page).toContain('None of them has been tried against bobo yet');
   });
 
   it('getting started lists the tools the hub registers, all of them', () => {

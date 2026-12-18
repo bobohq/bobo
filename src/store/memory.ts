@@ -10,6 +10,7 @@ import type {
   KvPage,
   LogEntry,
   LogEvent,
+  LogPage,
   SaveResult,
   SettleResult,
   Store,
@@ -125,6 +126,19 @@ export class MemoryStore implements Store {
 
   readLog(): Promise<LogEntry[]> {
     return Promise.resolve(structuredClone(this.#log));
+  }
+
+  readLogBackward(page: LogPage): Promise<LogEntry[]> {
+    const limit = Number.isNaN(page.limit) ? 0 : Math.max(0, Math.floor(page.limit));
+    // Entry n is at index n - 1, so the entries below `before` end at index before - 1.
+    const end =
+      page.before === undefined
+        ? this.#log.length
+        : Number.isNaN(page.before)
+          ? 0
+          : Math.min(Math.max(0, Math.ceil(page.before) - 1), this.#log.length);
+    const start = Math.max(0, end - Math.min(limit, end));
+    return Promise.resolve(structuredClone(this.#log.slice(start, end).reverse()));
   }
 
   /** The record under `key` if it has not expired. An expired one is removed. */

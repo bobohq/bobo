@@ -19,6 +19,7 @@ export type {
   KvPage,
   LogEntry,
   LogEvent,
+  LogPage,
   LogReason,
   SaveResult,
   SettleResult,

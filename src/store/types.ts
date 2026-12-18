@@ -153,6 +153,14 @@ export interface KvEntry {
   value: string;
 }
 
+/** A page of the log read from its end. */
+export interface LogPage {
+  /** Only entries whose `seq` is below this one. Absent: from the newest entry. */
+  before?: number;
+  /** At most this many entries. */
+  limit: number;
+}
+
 export interface KvPage {
   /** At most this many records. */
   limit: number;
@@ -216,4 +224,10 @@ export interface Store {
   appendLog(event: LogEvent): Promise<LogEntry>;
   /** The whole log, oldest first. Check it with `verifyLog`. */
   readLog(): Promise<LogEntry[]>;
+  /**
+   * Part of the log, newest first, so that a reader who needs only the last
+   * day does not read every entry ever written. Page on with the lowest `seq`
+   * it returned as the next `before`. Empty once the first entry is passed.
+   */
+  readLogBackward(page: LogPage): Promise<LogEntry[]>;
 }

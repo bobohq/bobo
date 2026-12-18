@@ -12,8 +12,20 @@ import type { LogEntry, Store } from '../store';
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * How many messages from `from` to `to` passed without approval after `since`.
- * The whole log is read: an entry is never trusted to be in time order.
+ * How far before the window `countPassed` still reads. Only the hub writes
+ * the log, one entry after another, and an entry carries the hub's clock from
+ * when its submission began. So an entry can come after a newer one only by
+ * the time one request takes, a few seconds at most. An hour leaves room for
+ * that, and for a clock that is put right by a little.
+ */
+export const CLOCK_SLACK_MS = 60 * 60 * 1000;
+
+/** How many log entries `countPassed` reads at a time. */
+const PAGE = 200;
+
+/**
+ * How many messages from `from` to `to` passed without approval after `since`,
+ * among `entries`. The entries may be in any order.
  */
 export function passedWithoutApproval(
   entries: readonly LogEntry[],
@@ -34,6 +46,37 @@ export function passedWithoutApproval(
     if (Number.isNaN(at) || at > since) passed += 1;
   }
   return passed;
+}
+
+/**
+ * The same count, read from the store's log, newest entry first. It stops at
+ * the first entry whose time is `CLOCK_SLACK_MS` or more before `since`: no
+ * entry before that one can be in the window. So the work grows with the
+ * last day's messages, not with every message the hub has ever logged. An
+ * entry whose time cannot be read does not stop it.
+ */
+export async function countPassed(
+  store: Store,
+  from: BotId,
+  to: BotId,
+  since: number,
+): Promise<number> {
+  const stop = since - CLOCK_SLACK_MS;
+  let passed = 0;
+  let before: number | undefined;
+  for (;;) {
+    const page = await store.readLogBackward(before === undefined ? { limit: PAGE } : { before, limit: PAGE });
+    for (const entry of page) {
+      const at = Date.parse(entry.event.at);
+      if (!Number.isNaN(at) && at <= stop) return passed;
+      passed += passedWithoutApproval([entry], from, to, since);
+    }
+    const lowest = page.at(-1)?.seq;
+    if (lowest === undefined || lowest <= 1) return passed;
+    // A store that does not move back would keep this going for ever.
+    if (before !== undefined && lowest >= before) throw new Error('countPassed: the log did not move back');
+    before = lowest;
+  }
 }
 
 const turns = new WeakMap<Store, Promise<unknown>>();

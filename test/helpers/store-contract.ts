@@ -10,6 +10,8 @@ import {
   type ApprovalEvent,
   type BotRecord,
   type DecisionEvent,
+  type LogEntry,
+  type LogPage,
   type Store,
   type StoredMessage,
 } from '../../src/store/index';
@@ -613,6 +615,35 @@ export function storeContract(name: string, open: () => Store): void {
       expect(log.map((entry) => entry.seq)).toEqual(Array.from({ length: 40 }, (_, n) => n + 1));
       expect(await verifyLog(log)).toMatchObject({ ok: true, entries: 40 });
       expect(await store.listInbox('finance', { limit: 100 })).toHaveLength(20);
+    });
+
+    it('reads the log back from its end, a page at a time', async () => {
+      const store = open();
+      expect(await store.readLogBackward({ limit: 10 })).toEqual([]);
+      for (let n = 1; n <= 5; n += 1) await store.appendLog(blocked(n));
+      const all = await store.readLog();
+      const seqs = (entries: LogEntry[]) => entries.map((entry) => entry.seq);
+      expect(await store.readLogBackward({ limit: 10 })).toEqual([...all].reverse());
+      expect(seqs(await store.readLogBackward({ limit: 2 }))).toEqual([5, 4]);
+      expect(seqs(await store.readLogBackward({ before: 4, limit: 2 }))).toEqual([3, 2]);
+      expect(seqs(await store.readLogBackward({ before: 2, limit: 2 }))).toEqual([1]);
+      expect(seqs(await store.readLogBackward({ before: 1, limit: 2 }))).toEqual([]);
+      expect(seqs(await store.readLogBackward({ before: 99, limit: 1 }))).toEqual([5]);
+    });
+
+    it('reads the page limit and the cursor as whole numbers, and shows nothing for one that is not a number', async () => {
+      const store = open();
+      for (let n = 1; n <= 3; n += 1) await store.appendLog(blocked(n));
+      const seqs = async (page: LogPage) => (await store.readLogBackward(page)).map((entry) => entry.seq);
+      expect(await seqs({ limit: 0 })).toEqual([]);
+      expect(await seqs({ limit: -3 })).toEqual([]);
+      expect(await seqs({ limit: 1.9 })).toEqual([3]);
+      expect(await seqs({ limit: Number.NaN })).toEqual([]);
+      expect(await seqs({ limit: Infinity })).toEqual([3, 2, 1]);
+      expect(await seqs({ before: 2.5, limit: 10 })).toEqual([2, 1]);
+      expect(await seqs({ before: Number.NaN, limit: 10 })).toEqual([]);
+      expect(await seqs({ before: -1, limit: 10 })).toEqual([]);
+      expect(await seqs({ before: Infinity, limit: 10 })).toEqual([3, 2, 1]);
     });
 
     it('keeps an event as it was given, reasons and all', async () => {

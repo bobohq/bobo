@@ -34,6 +34,7 @@ import type { Evaluate } from './decide';
 import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
+import { maySuggest } from './proposals';
 import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate';
@@ -122,6 +123,8 @@ const refusal = (status: 401 | 403 | 404 | 500, error: string, headers?: Headers
 
 /** Carries the identified caller from the route to the server factory, through the SDK. */
 const CALLER = 'caller';
+/** Whether the caller gets the rules helper's tools: see `maySuggest`. */
+const RULES_HELPER = 'rules_helper';
 
 /**
  * The hub's routes, and `serveMcp`: the MCP endpoint for a caller that
@@ -192,19 +195,21 @@ export function createHub(options: HubOptions): Hub {
     (context) => {
       const caller = context.authInfo?.extra?.[CALLER] as Caller | undefined;
       if (caller === undefined) throw new Error('mcp: request was not identified');
-      return buildMcpServer(deps, caller);
+      return buildMcpServer(deps, caller, { rulesHelper: context.authInfo?.extra?.[RULES_HELPER] === true });
     },
     { maxRequestBodySize: options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES },
   );
 
   /** The MCP endpoint, for a caller already identified. No credential goes past here. */
-  const serveMcp = (request: Request, caller: Caller): Promise<Response> => {
+  const serveMcp = async (request: Request, caller: Caller): Promise<Response> => {
     const origin = request.headers.get('origin');
-    if (origin !== null && !allowedOrigins.has(origin)) {
-      return Promise.resolve(refusal(403, 'forbidden'));
-    }
+    if (origin !== null && !allowedOrigins.has(origin)) return refusal(403, 'forbidden');
+    // The rules helper's tools are offered only to a bot that strangers'
+    // words cannot reach, under the rules in use now. The tools check again
+    // when they are called. An error here offers nothing.
+    const rulesHelper = await maySuggest(deps, caller).catch(() => false);
     return mcp.fetch(request, {
-      authInfo: { token: '', clientId: caller.id, scopes: [], extra: { [CALLER]: caller } },
+      authInfo: { token: '', clientId: caller.id, scopes: [], extra: { [CALLER]: caller, [RULES_HELPER]: rulesHelper } },
     });
   };
 

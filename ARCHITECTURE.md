@@ -187,7 +187,7 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | `wait_for_reply` | yes | Waits up to 25 seconds for the answer to a message the caller sent, and returns it in an envelope as soon as it is delivered. It changes nothing. |
 | `reply` | no | Answers a message from the caller's inbox, through the pipeline. Returns a receipt. |
 
-A bot that reads no strangers' words also gets `get_rules` and `propose_rules`: see [Rules a bot suggests](#rules-a-bot-suggests).
+A bot that strangers' words cannot reach also gets `get_rules` and `propose_rules`: see [Rules a bot suggests](#rules-a-bot-suggests).
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 
@@ -212,7 +212,7 @@ A bot can help the owner with the rules, but only the owner changes them (`src/h
 | `get_rules` | yes | Returns the rule file in use as the owner wrote it, and what it says in the hub's sentences. |
 | `propose_rules` | no | Keeps a whole new rule file as a suggestion for the owner, and answers with what would change. It changes no rule. |
 
-- **Who may suggest.** The caller's credential and the rule file in use must both say `reads_untrusted: false`. A bot that strangers' words can reach does not get the two tools, and is refused if it calls them anyway: it could be steered into suggesting a way in for a stranger. A bot the rule file does not list, or a hub with no rule file, gets nothing.
+- **Who may suggest.** The caller's credential and the rule file in use must both say `reads_untrusted: false`, and no stranger's words may reach the caller through other bots without the owner: the same test the path check uses (`exposedOf`). It is worked out for each request, against the rules in use then, and again when a tool is called. A bot that strangers' words can reach does not get the two tools, and is refused if it calls them anyway: it could be steered into suggesting a way in for a stranger. A bot the rule file does not list, or a hub with no rule file, gets nothing.
 - **What would change is said by the hub, not by the bot.** `describeRuleFile` turns a rule file into sentences of the hub's own, one per sender, receiver and topic, such as `duet may send to muse on "send-email": you say yes first.`, plus one per bot's facts, one per kind of data that never leaves a bot, and one for the default. `compareRuleFiles` lists the sentences the suggestion adds and removes, so the same rules written another way change nothing, and one more topic in a list shows as that one topic. It also says whether the suggestion lets more through: it adds something that lets a message through, or removes a block, a `never_leaves`, a bot's facts or the default `block`. Every name in a sentence is one the rule-file check accepted.
 - **The bot's note is the bot's words.** A suggestion may carry a note of up to 2 KiB. It is shown as the bot's, never as the hub's.
 - **One suggestion waits at a time**, for 7 days. A new one replaces it. A suggestion counts against the bot's [rate limits](#rate-limits), as a message does. A file that cannot be read is answered with the problem and its line, so the bot can fix it, and nothing is kept. A file that changes nothing is not kept either.

@@ -35,6 +35,7 @@ import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
 import { ownerRulesRoutes } from './owner-rules';
+import { ownerSetupRoutes } from './owner-setup';
 import { maySuggest, type ProposalNotice } from './proposals';
 import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
@@ -265,6 +266,17 @@ export function createHub(options: HubOptions): Hub {
       now,
       loadRules: options.loadRules,
       evaluate: deps.evaluate,
+      ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
+      ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
+    }),
+  );
+
+  // The owner's setup page: keys and the rule file, from a phone. See owner-setup.ts.
+  app.route(
+    '/',
+    ownerSetupRoutes({
+      store: options.store,
+      now,
       ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
       ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
     }),

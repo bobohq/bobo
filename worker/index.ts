@@ -109,7 +109,7 @@ export class HubObject extends DurableObject<Env> {
       writeRules,
       ...(telegram === undefined
         ? {}
-        : { onHeld: telegramNotifier(telegram), onProposal: telegramProposalNotifier(telegram) }),
+        : { onHeld: telegramNotifier(telegram), onProposal: telegramProposalNotifier(telegram), telegram }),
       clientAddress,
       waitUntil: keepAlive,
     });

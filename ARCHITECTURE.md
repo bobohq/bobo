@@ -112,6 +112,9 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `GET /owner/setup` | The owner's setup page, for a phone: the address the bots connect to, each bot the rule file lists with whether it has a key, and the rule file. |
 | `POST /owner/setup/key` | A new key for a bot the rule file lists, shown once. |
 | `POST /owner/setup/rules` | Puts a pasted rule file in use. |
+| `POST /owner/setup/telegram/start` | Shows a link that pairs the owner's Telegram chat. Only with `TELEGRAM_BOT_TOKEN`. |
+| `POST /owner/setup/telegram/finish` | Keeps the chat that pressed Start with that link as the owner's. |
+| `POST /owner/setup/telegram/stop` | Forgets the owner's chat, once the owner ticks that notices stop. |
 | `GET /owner/log` | What happened, newest first, 25 entries a page (`?before=` for older ones), each in the hub's words. It only reads, a page at a time, with `readLogBackward` and `verifyLogPage`, and says only what a page proves. A page from the first entry fits the chain from the start. A later page fits together within itself. An older page is read with one entry more, the first entry of the newer page the owner came from, and leads on to it only if that entry's `prev` is the page's last hash. No page can show that the newest entries were cut away, and the newest page says so. Names, topics and app names come from bots and apps: they are escaped, with hidden characters written out. |
 
 - **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link` with the setup token, or gets one from the first-run page (see [Setup routes](#setup-routes)). On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.
@@ -301,6 +304,7 @@ On Workers the hub can tell the owner that a message waits, in a Telegram chat w
 - **The code works once, for 15 minutes.** Only its SHA-256 hash is kept. A new start ends the old code. Of two finishes that find it together, one keeps the chat.
 - **Only a private chat with a person counts.** The code sent from a group, by a bot, or with anything around it is not taken.
 - **`GET /setup/telegram`** says whether the hub has the owner's chat, and **`DELETE /setup/telegram`** forgets it. Without `TELEGRAM_BOT_TOKEN` none of the four routes exist.
+- **The same, from a phone.** The owner's setup page, `/owner/setup`, pairs with the same `startPairing` and `finishPairing`, behind the passkey: **Pair Telegram** shows the link, and **Done** finishes. If Start was not pressed yet, the page shows the link again, but only a link shaped like one the hub makes, to the bot's `t.me` name with a 32-character code. **Stop notices** forgets the chat, once the owner ticks that notices stop. Without `TELEGRAM_BOT_TOKEN` the page says notices are off and has none of these routes.
 
 **The notice.** For each held message the hub sends one notice to that chat:
 

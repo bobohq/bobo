@@ -6,13 +6,18 @@
 //   GET  /owner/setup       -> the page
 //   POST /owner/setup/rules -> puts a pasted rule file in use
 //   POST /owner/setup/key   -> a new key for a bot, shown once
+//   POST /owner/setup/telegram/start  -> a link that pairs the owner's Telegram chat
+//   POST /owner/setup/telegram/finish -> keeps the chat that pressed Start with it
+//   POST /owner/setup/telegram/stop   -> no more notices, until the owner pairs again
 //
 // Every answer needs the owner's session. A form is taken only from a page of
 // this hub (its Origin header), so another site cannot send one. A rule file
 // goes through the same `parseRuleFile` and `putRulesInUse` as
 // `PUT /setup/rules`, and replaces the file in use only if that file is still
 // the one the page was made with. A key replaces a bot's old key only when the
-// owner ticks that the old one stops working.
+// owner ticks that the old one stops working. Telegram is paired as
+// `POST /setup/telegram/start` and `finish` do it, with `telegram.ts`; the
+// routes exist only where the hub has a Telegram bot token.
 
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -27,6 +32,7 @@ import { isOwner, OWNER_PATH } from './owner';
 import { botsInRuleFile, putRulesInUse } from './registration';
 import { MAX_RULE_FILE_BYTES, parseRuleFile, type RuleFileProblem } from './rules';
 import { RULES_PAGE_PATH } from './rules-page';
+import { finishPairing, forgetOwnerChat, hasOwnerChat, startPairing, type TelegramDeps } from './telegram';
 
 export const SETUP_PAGE_PATH = `${OWNER_PATH}/setup`;
 
@@ -37,7 +43,12 @@ export interface OwnerSetupDeps {
   readRulesText?: () => string | undefined | Promise<string | undefined>;
   /** Puts a rule file in use. Without it the page shows the file but cannot change it. */
   writeRules?: (text: string) => void | Promise<void>;
+  /** The hub's Telegram bot. Without it the page says notices are off, and how to turn them on. */
+  telegram?: TelegramDeps;
 }
+
+/** A pairing link, as `startPairing` makes it: the owner's bot, and a one-time code. */
+const PAIRING_LINK = /^https:[/][/]t[.]me[/][A-Za-z][A-Za-z0-9_]{3,31}[?]start=[0-9a-f]{32}$/;
 
 /** The approval pages' headers, except that a form sent from these pages names its origin. */
 const HEADERS: Record<string, string> = {
@@ -103,6 +114,37 @@ export interface SetupView {
   inUse?: string;
   /** Beside `inUse`: what the pasted file would change, in sentences, if it can be read. */
   changes?: { added: string[]; removed: string[]; widens: boolean };
+  /**
+   * Notices on Telegram: `undefined` where the hub has no Telegram bot token.
+   * `link` is a pairing link the owner has yet to open.
+   */
+  telegram?: { paired: boolean; link?: string };
+}
+
+/** The Telegram part of the page: off, on, or half way through pairing. */
+function telegramPart(telegram: SetupView['telegram']): string {
+  if (telegram === undefined) {
+    return `<p>Off. Your hub has no Telegram bot token, so it cannot tell you when a message waits for you. Getting started says how to give it one.</p>`;
+  }
+  if (telegram.link !== undefined) {
+    return `<p>Open this link on the phone that has Telegram, and press <strong>Start</strong> there. Then come back and tap <strong>Done</strong>. The link works for 15 minutes.</p>
+<p><a href="${escapeHtml(telegram.link)}">Open Telegram</a></p>
+<form method="post" action="${SETUP_PAGE_PATH}/telegram/finish">
+<input type="hidden" name="link" value="${escapeHtml(telegram.link)}">
+<button type="submit" class="allow">Done</button>
+</form>`;
+  }
+  if (telegram.paired) {
+    return `<p>On. Your hub tells you on Telegram when a message waits for you. A notice never says what the message says.</p>
+<form method="post" action="${SETUP_PAGE_PATH}/telegram/stop">
+<label><input type="checkbox" name="stop" value="yes" required> No notices until I pair again</label>
+<button type="submit">Stop notices</button>
+</form>`;
+  }
+  return `<p>Off. Pair your Telegram chat, and your hub tells you there when a message waits for you.</p>
+<form method="post" action="${SETUP_PAGE_PATH}/telegram/start">
+<button type="submit">Pair Telegram</button>
+</form>`;
 }
 
 const list = (items: string[]): string =>
@@ -174,6 +216,8 @@ ${view.notice === undefined ? '' : `<p${view.notice.warn ? ' class="warn"' : ''}
 <p>Add it to a bot as a custom connector and sign in with your passkey, or give the bot a key from below.</p>
 <h2>Your bots</h2>
 ${bots}
+<h2>Notices on Telegram</h2>
+${telegramPart(view.telegram)}
 <p><a href="${OWNER_PATH}/log">What happened</a> · <a href="${RULES_PAGE_PATH}">Rules a bot suggested</a></p>
 <h2>Your rule file</h2>
 ${rules}`,
@@ -204,7 +248,8 @@ export function setupFailedPage(): string {
 export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
   const { store } = deps;
   const app = new Hono();
-  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 | 413 = 200) => c.body(body, status, HEADERS);
+  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 | 413 | 502 = 200) =>
+    c.body(body, status, HEADERS);
   const failed = (c: Context, status: 400 | 403 = 403) => html(c, setupFailedPage(), status);
 
   const textInUse = async (): Promise<string | undefined> => (await deps.readRulesText?.()) ?? undefined;
@@ -224,8 +269,14 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
 
   const show = async (
     c: Context,
-    more: { notice?: SetupView['notice']; problem?: RuleFileProblem; pasted?: string; showInUse?: boolean } = {},
-    status: 200 | 400 | 409 | 413 = 200,
+    more: {
+      notice?: SetupView['notice'];
+      problem?: RuleFileProblem;
+      pasted?: string;
+      showInUse?: boolean;
+      link?: string;
+    } = {},
+    status: 200 | 400 | 409 | 413 | 502 = 200,
   ) => {
     const text = await textInUse();
     const changes = more.showInUse === true && more.pasted !== undefined ? changedBy(text, more.pasted) : undefined;
@@ -241,6 +292,14 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         ...(more.problem === undefined ? {} : { problem: more.problem }),
         ...(more.showInUse === true ? { inUse: text ?? '' } : {}),
         ...(changes === undefined ? {} : { changes }),
+        ...(deps.telegram === undefined
+          ? {}
+          : {
+              telegram: {
+                paired: await hasOwnerChat(store, deps.now().getTime()),
+                ...(more.link === undefined ? {} : { link: more.link }),
+              },
+            }),
       }),
       status,
     );
@@ -321,6 +380,57 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     const key = await registerBot(store, bot);
     return html(c, keyPage(bot.id, key, new URL(c.req.url).origin));
   });
+
+  const { telegram } = deps;
+  if (telegram !== undefined) {
+    const unreachable = 'Telegram did not answer, or does not know your hub’s bot token. Try again in a minute.';
+
+    app.post(`${SETUP_PAGE_PATH}/telegram/start`, limit, async (c) => {
+      if ((await form(c)) === undefined) return failed(c);
+      const started = await startPairing(telegram);
+      if (!started.ok) return show(c, { notice: { text: unreachable, warn: true } }, 502);
+      return show(c, { link: started.url });
+    });
+
+    app.post(`${SETUP_PAGE_PATH}/telegram/finish`, limit, async (c) => {
+      const fields = await form(c);
+      if (fields === undefined) return failed(c);
+      const finished = await finishPairing(telegram, new URL(c.req.url).origin);
+      if (finished.ok) {
+        return show(c, { notice: { text: 'Telegram is paired. Your bobo bot said hello there.', warn: false } });
+      }
+      if (finished.error === 'telegram_unreachable') {
+        return show(c, { notice: { text: unreachable, warn: true } }, 502);
+      }
+      if (finished.error === 'no_code') {
+        return show(
+          c,
+          { notice: { text: 'That pairing link ran out or was used. Tap Pair Telegram for a new one.', warn: true } },
+          409,
+        );
+      }
+      // Not pressed yet: the same link again, if it is one the hub could have made.
+      const link = fields.get('link') ?? '';
+      return show(
+        c,
+        {
+          notice: { text: 'Your bobo bot has not had Start from you yet.', warn: true },
+          ...(PAIRING_LINK.test(link) ? { link } : {}),
+        },
+        409,
+      );
+    });
+
+    app.post(`${SETUP_PAGE_PATH}/telegram/stop`, limit, async (c) => {
+      const fields = await form(c);
+      if (fields === undefined) return failed(c);
+      if (fields.get('stop') !== 'yes') {
+        return show(c, { notice: { text: 'Tick that notices stop to stop them.', warn: true } }, 400);
+      }
+      await forgetOwnerChat(store);
+      return show(c, { notice: { text: 'Notices on Telegram are off.', warn: false } });
+    });
+  }
 
   return app;
 }

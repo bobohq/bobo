@@ -38,6 +38,7 @@ import { ownerRulesRoutes } from './owner-rules';
 import { ownerSetupRoutes } from './owner-setup';
 import { ownerLogRoutes } from './owner-log';
 import { maySuggest, type ProposalNotice } from './proposals';
+import type { TelegramDeps } from './telegram';
 import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate';
@@ -113,6 +114,8 @@ export interface HubOptions {
   writeRules?: (text: string) => void | Promise<void>;
   /** Told when a bot suggested new rules. It gets names and counts, never the file or the bot's note. */
   onProposal?: (notice: ProposalNotice) => void | Promise<void>;
+  /** The hub's Telegram bot, for pairing the owner's chat from the setup page. See telegram.ts. */
+  telegram?: TelegramDeps;
 }
 
 /** What `onHeld` is told about a held message. */
@@ -280,6 +283,7 @@ export function createHub(options: HubOptions): Hub {
       now,
       ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
       ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
+      ...(options.telegram === undefined ? {} : { telegram: options.telegram }),
     }),
   );
 

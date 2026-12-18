@@ -33,9 +33,9 @@ button{display:block;width:100%;min-height:3.5rem;border:2px solid CanvasText;bo
 fieldset{margin:1.5rem 0 1rem;padding:0;border:0}
 legend{font-weight:600;margin-bottom:.25rem}
 label{display:flex;align-items:center;gap:.75rem;min-height:3rem;margin:.5rem 0;padding:0 .75rem;border:1px solid;border-radius:.5rem;overflow-wrap:anywhere}
-input[type=radio]{flex:none;width:1.25rem;height:1.25rem;margin:0}
+input[type=radio],input[type=checkbox]{flex:none;width:1.25rem;height:1.25rem;margin:0}
 .warn{font-weight:600}
-input[type=text],textarea,select{display:block;width:100%;box-sizing:border-box;min-height:3rem;margin:.25rem 0 1rem;padding:.5rem;font:inherit}
+input[type=text],input[type=password],textarea,select{display:block;width:100%;box-sizing:border-box;min-height:3rem;margin:.25rem 0 1rem;padding:.5rem;font:inherit}
 details{margin:1.5rem 0}
 `;
 
@@ -44,7 +44,7 @@ details{margin:1.5rem 0}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = 'wcpEXZZDumnTSQb0WukbMOcuN+y/qY8ULq/ikt+7FnM=';
+export const PAGE_STYLE_HASH = 'xHgzf/Yy+bC4+S8Ws93reDHg3SjcOabhfTE3Xz6GK7c=';
 
 /**
  * Sent with every answer of the approval routes. No script, image or frame

@@ -1,0 +1,263 @@
+// The owner's setup page, behind the passkey: what the setup routes do from
+// a terminal, done from a phone. The owner sees the address to give the
+// bots, makes a key for a bot the rule file lists, and pastes a rule file to
+// put in use.
+//
+//   GET  /owner/setup       -> the page
+//   POST /owner/setup/rules -> puts a pasted rule file in use
+//   POST /owner/setup/key   -> a new key for a bot, shown once
+//
+// Every answer needs the owner's session. A form is taken only from a page of
+// this hub (its Origin header), so another site cannot send one. A rule file
+// goes through the same `parseRuleFile` and `putRulesInUse` as
+// `PUT /setup/rules`, and replaces the file in use only if that file is still
+// the one the page was made with. A key replaces a bot's old key only when the
+// owner ticks that the old one stops working.
+
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+
+import { sha256Hex, type Store } from '../store';
+import { PRODUCT_NAME } from './brand';
+import { escapeHtml, PAGE_HEADERS, PAGE_STYLE } from './approval-page';
+import { hasKey, registerBot } from './keys';
+import { isBotId } from './names';
+import { isOwner, OWNER_PATH } from './owner';
+import { botsInRuleFile, putRulesInUse } from './registration';
+import { MAX_RULE_FILE_BYTES, parseRuleFile, type RuleFileProblem } from './rules';
+import { RULES_PAGE_PATH } from './rules-page';
+
+export const SETUP_PAGE_PATH = `${OWNER_PATH}/setup`;
+
+export interface OwnerSetupDeps {
+  store: Store;
+  now: () => Date;
+  /** The rule file in use, as written. `undefined` if there is none yet. */
+  readRulesText?: () => string | undefined | Promise<string | undefined>;
+  /** Puts a rule file in use. Without it the page shows the file but cannot change it. */
+  writeRules?: (text: string) => void | Promise<void>;
+}
+
+/** The approval pages' headers, except that a form sent from these pages names its origin. */
+const HEADERS: Record<string, string> = {
+  ...PAGE_HEADERS,
+  'referrer-policy': 'same-origin',
+  'content-type': 'text/html; charset=utf-8',
+};
+
+/** A pasted rule file, escaped in a form, with room for the other fields. */
+const MAX_FORM_BYTES = 4 * MAX_RULE_FILE_BYTES;
+
+const page = (title: string, body: string): string => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>${escapeHtml(title)}</title>
+<style>${PAGE_STYLE}</style>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+
+/** What the setup page shows. */
+export interface SetupView {
+  /** The hub's own origin, for the address the bots connect to. */
+  origin: string;
+  /** The bots of the rule file in use, and whether each has a key someone was shown. */
+  bots: { id: string; hasKey: boolean }[];
+  /** The text in the box: the file in use, or what the owner pasted and was not put in use. */
+  text: string;
+  /** A fingerprint of the file in use when the page was made. */
+  fingerprint: string;
+  canWrite: boolean;
+  /** One sentence of the hub's at the top: what just happened. */
+  notice?: { text: string; warn: boolean };
+  /** The problem with a pasted file, if it was not put in use. */
+  problem?: RuleFileProblem;
+}
+
+export function setupPage(view: SetupView): string {
+  const bots =
+    view.bots.length === 0
+      ? '<p>Your rule file lists no bots yet. Paste one below.</p>'
+      : view.bots
+          .map(
+            (bot) => `<form method="post" action="${SETUP_PAGE_PATH}/key">
+<h3>${escapeHtml(bot.id)}</h3>
+<p>${bot.hasKey ? 'Has a key.' : 'No key yet. A bot that signs in with your passkey needs none.'}</p>
+<input type="hidden" name="bot" value="${escapeHtml(bot.id)}">
+${
+  bot.hasKey
+    ? `<label><input type="checkbox" name="replace" value="yes" required> The old key stops working</label>
+<button type="submit">Make a new key</button>`
+    : '<button type="submit">Make a key</button>'
+}
+</form>`,
+          )
+          .join('\n');
+  const problem =
+    view.problem === undefined
+      ? ''
+      : `<p class="warn">Not put in use: ${escapeHtml(view.problem.message)}${
+          view.problem.line === undefined ? '' : ` (line ${String(view.problem.line)})`
+        }.</p>\n`;
+  const rules = view.canWrite
+    ? `<form method="post" action="${SETUP_PAGE_PATH}/rules">
+${problem}<textarea name="text" rows="16" maxlength="${String(MAX_RULE_FILE_BYTES)}" autocapitalize="off" spellcheck="false" aria-label="Rule file">${escapeHtml(view.text)}</textarea>
+<input type="hidden" name="rules" value="${escapeHtml(view.fingerprint)}">
+<button type="submit" class="allow">Put in use</button>
+</form>`
+    : `<p>This hub reads its rule file from its own disk, so it is changed there, not here.</p>
+<pre>${escapeHtml(view.text)}</pre>`;
+  return page(
+    `${PRODUCT_NAME}: your hub`,
+    `<h1>Your hub</h1>
+${view.notice === undefined ? '' : `<p${view.notice.warn ? ' class="warn"' : ''}>${escapeHtml(view.notice.text)}</p>\n`}<h2>The address for your bots</h2>
+<pre>${escapeHtml(`${view.origin}/mcp`)}</pre>
+<p>Add it to a bot as a custom connector and sign in with your passkey, or give the bot a key from below.</p>
+<h2>Your bots</h2>
+${bots}
+<p><a href="${RULES_PAGE_PATH}">Rules a bot suggested</a></p>
+<h2>Your rule file</h2>
+${rules}`,
+  );
+}
+
+/** The one time a key is shown. */
+export function keyPage(bot: string, key: string, origin: string): string {
+  return page(
+    `${PRODUCT_NAME}: a key for ${bot}`,
+    `<h1>A key for ${escapeHtml(bot)}</h1>
+<p class="warn">Copy it now. ${PRODUCT_NAME} keeps only a fingerprint of it, so it is never shown again.</p>
+<pre>${escapeHtml(key)}</pre>
+<p>Give it to ${escapeHtml(bot)} with the address <code>${escapeHtml(`${origin}/mcp`)}</code>, as the header <code>Authorization: Bearer</code> and the key.</p>
+<p><a href="${SETUP_PAGE_PATH}">Back to your hub</a></p>`,
+  );
+}
+
+/** One refusal for a form this page did not send, or from someone not signed in. */
+export function setupFailedPage(): string {
+  return page(
+    `${PRODUCT_NAME}: that did not work`,
+    `<h1>That did not work</h1>
+<p>Sign in and open <a href="${SETUP_PAGE_PATH}">your hub's page</a> again.</p>`,
+  );
+}
+
+export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
+  const { store } = deps;
+  const app = new Hono();
+  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 = 200) => c.body(body, status, HEADERS);
+  const failed = (c: Context, status: 400 | 403 = 403) => html(c, setupFailedPage(), status);
+
+  const textInUse = async (): Promise<string | undefined> => (await deps.readRulesText?.()) ?? undefined;
+  const fingerprint = async (text: string | undefined): Promise<string> =>
+    sha256Hex(text === undefined ? 'none' : `text:${text}`);
+
+  /** The bots the rule file in use lists, with whether each has a key. */
+  const botsNow = async (text: string | undefined) => {
+    if (text === undefined) return [];
+    const parsed = parseRuleFile(text);
+    if (!parsed.ok) return [];
+    const at = deps.now().getTime();
+    return Promise.all(
+      botsInRuleFile(parsed.rules).map(async ({ id }) => ({ id, hasKey: await hasKey(store, id, at) })),
+    );
+  };
+
+  const show = async (
+    c: Context,
+    more: { notice?: SetupView['notice']; problem?: RuleFileProblem; pasted?: string } = {},
+    status: 200 | 400 | 409 = 200,
+  ) => {
+    const text = await textInUse();
+    return html(
+      c,
+      setupPage({
+        origin: new URL(c.req.url).origin,
+        bots: await botsNow(text),
+        text: more.pasted ?? text ?? '',
+        fingerprint: await fingerprint(text),
+        canWrite: deps.writeRules !== undefined,
+        ...(more.notice === undefined ? {} : { notice: more.notice }),
+        ...(more.problem === undefined ? {} : { problem: more.problem }),
+      }),
+      status,
+    );
+  };
+
+  /** The form, if the request is the owner's, from a page of this hub; otherwise `undefined`. */
+  const form = async (c: Context): Promise<URLSearchParams | undefined> => {
+    if (c.req.header('origin') !== new URL(c.req.url).origin) return undefined;
+    const type = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
+    if (type !== 'application/x-www-form-urlencoded') return undefined;
+    if (!(await isOwner(store, c.req.raw, deps.now()))) return undefined;
+    return new URLSearchParams(await c.req.text());
+  };
+
+  const limit = bodyLimit({ maxSize: MAX_FORM_BYTES, onError: (c) => failed(c, 400) });
+
+  app.get(SETUP_PAGE_PATH, async (c) => {
+    if (!(await isOwner(store, c.req.raw, deps.now()))) {
+      return c.redirect(`${OWNER_PATH}/sign-in?next=${encodeURIComponent(SETUP_PAGE_PATH)}`, 303);
+    }
+    return show(c);
+  });
+
+  app.post(`${SETUP_PAGE_PATH}/rules`, limit, async (c) => {
+    const fields = await form(c);
+    if (fields === undefined) return failed(c);
+    const { writeRules } = deps;
+    const pasted = fields.get('text');
+    if (writeRules === undefined || pasted === null) return failed(c, 400);
+    // The whole file is replaced: only if it is still the one the owner saw.
+    if (fields.get('rules') !== (await fingerprint(await textInUse()))) {
+      return show(
+        c,
+        {
+          notice: {
+            text: 'Your rule file changed since you opened this page, so nothing was put in use. Your text is below.',
+            warn: true,
+          },
+          pasted,
+        },
+        409,
+      );
+    }
+    // A file with a problem never replaces the one in use.
+    const parsed = parseRuleFile(pasted);
+    if (!parsed.ok) return show(c, { problem: parsed.problem, pasted }, 400);
+    await putRulesInUse(store, writeRules, pasted, parsed.rules);
+    return show(c, { notice: { text: 'Your rule file is in use.', warn: false } });
+  });
+
+  app.post(`${SETUP_PAGE_PATH}/key`, limit, async (c) => {
+    const fields = await form(c);
+    if (fields === undefined) return failed(c);
+    const id = fields.get('bot') ?? '';
+    const text = await textInUse();
+    const parsed = text === undefined ? undefined : parseRuleFile(text);
+    const bot =
+      parsed?.ok === true && isBotId(id) ? botsInRuleFile(parsed.rules).find((each) => each.id === id) : undefined;
+    if (bot === undefined) return failed(c, 400);
+    // A new key ends the old one: only when the owner said so.
+    if ((await hasKey(store, bot.id, deps.now().getTime())) && fields.get('replace') !== 'yes') {
+      return show(
+        c,
+        { notice: { text: `${bot.id} has a key. Tick that the old key stops working to make a new one.`, warn: true } },
+        400,
+      );
+    }
+    const key = await registerBot(store, bot);
+    return html(c, keyPage(bot.id, key, new URL(c.req.url).origin));
+  });
+
+  return app;
+}

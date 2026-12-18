@@ -9,7 +9,7 @@
 //
 // One suggestion waits at a time, for 7 days. A new one replaces it.
 
-import { compareRuleFiles, type RiskFacts, type RuleChanges } from '../policy';
+import { compareRuleFiles, exposedOf, type RiskFacts, type RuleChanges } from '../policy';
 import type { Store } from '../store';
 import type { Caller } from './keys';
 import { MAX_RULE_FILE_BYTES, parseRuleFile, type RuleFileProblem } from './rules';
@@ -72,8 +72,12 @@ function factsInFile(rules: unknown, bot: string): RiskFacts | undefined {
  */
 export async function maySuggest(deps: Pick<ProposalDeps, 'loadRules'>, caller: Caller): Promise<boolean> {
   if (caller.facts.reads_untrusted) return false;
-  const facts = factsInFile(await rulesInUse(deps.loadRules), caller.id);
-  return facts !== undefined && !facts.reads_untrusted;
+  const rules = await rulesInUse(deps.loadRules);
+  const facts = factsInFile(rules, caller.id);
+  if (facts === undefined || facts.reads_untrusted) return false;
+  // The path check's own answer: a bot that strangers' words reach through
+  // other bots, without the owner, counts as reading them.
+  return !exposedOf(rules).has(caller.id);
 }
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length;

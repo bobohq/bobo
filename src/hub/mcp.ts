@@ -91,7 +91,7 @@ async function listPeers(deps: McpDeps, caller: Caller): Promise<Peer[]> {
   }
 }
 
-export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
+export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelper: boolean }): McpServer {
   const server = new McpServer({ name: PRODUCT_NAME, version: HUB_VERSION });
 
   server.registerTool(
@@ -236,10 +236,11 @@ export function buildMcpServer(deps: McpDeps, caller: Caller): McpServer {
       ),
   );
 
-  // The rules helper: a bot that reads no strangers' words may read the rules
-  // and suggest new ones. A suggestion changes nothing until the owner
-  // accepts it. A bot that strangers can reach does not get these tools.
-  if (!caller.facts.reads_untrusted) {
+  // The rules helper: a bot that strangers' words cannot reach, directly or
+  // through other bots, may read the rules and suggest new ones (`maySuggest`,
+  // worked out before the server is built). A suggestion changes nothing
+  // until the owner accepts it. Any other bot does not get these tools.
+  if (offer.rulesHelper) {
     server.registerTool(
       'get_rules',
       {

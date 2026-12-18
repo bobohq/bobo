@@ -91,7 +91,7 @@ What rate limits do not do yet: the token endpoint is not limited (it writes onl
 Rules a bot suggests (`test/hub-proposals.test.ts`):
 
 - No bot changes a rule. A bot may only suggest a whole new rule file, and it is put in use only by the owner's accept, behind the setup token. Only the suggestion that waits can be accepted, once.
-- Only a bot whose credential and whose entry in the rule file both say it reads no strangers' words may read the rules or suggest. Other bots do not get the tools, and are refused if they call them.
+- Only a bot whose credential and whose entry in the rule file both say it reads no strangers' words, and that strangers' words cannot reach through other bots by the path check's own test, may read the rules or suggest. Other bots do not get the tools, and are refused if they call them.
 - The owner reads what would change in the hub's own sentences, worked out from both files when the owner looks, with a flag when the suggestion lets more through. The bot's note is shown as the bot's words, with characters that hide or turn text around written out.
 - A suggestion counts against the bot's rate limits, is limited to 64 KiB with a note of 2 KiB, and one waits at a time, for 7 days.
 

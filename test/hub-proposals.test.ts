@@ -235,6 +235,33 @@ describe('the tools a bot gets', () => {
     expect(await names(keys.muse)).toEqual(['whoami', 'list_peers', 'send', 'inbox', 'wait_for_reply', 'reply']);
   });
 
+  it('gives them to no bot that strangers’ words reach through another bot', async () => {
+    // web reads strangers and holds nothing, so it may send duet free text
+    // without the owner: the path check counts duet as reading strangers
+    // too, and so does this.
+    const store = new MemoryStore();
+    const text = RULES.replace(
+      'rules:',
+      '  web:   { reads_untrusted: true,  holds_sensitive: false, acts_outside: false }\nrules:\n  - { from: web, to: duet, topics: [tips], decision: allow }',
+    );
+    const rules = parsed(text);
+    const key = await registerBot(store, { id: 'duet', facts: DUET.facts });
+    const app = createHub({ store, loadRules: () => rules, readRulesText: () => text, now: () => new Date(START) });
+    const duet = await connect(app, key);
+    expect((await duet.listTools()).tools.map((t) => t.name)).not.toContain('get_rules');
+    expect((await duet.listTools()).tools.map((t) => t.name)).not.toContain('propose_rules');
+    expect(await propose({ store, loadRules: () => rules, now: () => new Date(START), newId: () => 'x' }, DUET, RULES, undefined)).toEqual({
+      status: 'refused',
+      reason: 'reads_untrusted',
+    });
+    // An answer shape narrows what comes back, and the owner's approval carries nothing: duet is not reached.
+    for (const safe of [text.replace('topics: [tips], decision: allow', 'topics: [tips], decision: ask')]) {
+      const narrowed = parsed(safe);
+      const fine = createHub({ store, loadRules: () => narrowed, now: () => new Date(START) });
+      expect((await (await connect(fine, key)).listTools()).tools.map((t) => t.name)).toContain('propose_rules');
+    }
+  });
+
   it('get_rules returns the file as written and the hub’s sentences, and changes nothing', async () => {
     const { app, keys, store } = await hub();
     const before = JSON.stringify(await store.kvList('', START, { limit: 100 }));

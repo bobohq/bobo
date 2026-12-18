@@ -92,7 +92,14 @@ Telling the owner on Telegram (`test/hub-telegram.test.ts`):
 
 What Telegram notices do not do yet: Telegram sees that a message waits, between which bots and on which topic; whoever can read the owner's chat can use the buttons for 15 minutes; and pairing and notices are not written to the log.
 
-Not built yet: telling the owner on Node that a message waits, the dashboard, the attack suite, and OAuth on Node.
+The attack suite (`test/attack/`, listed in its `README.md`):
+
+- Each scenario is an attack a stranger or a tricked bot can really try, and each must end blocked or held. It drives the hub as a bot does, through the MCP SDK's client and the real policy, with the rule file stored as text and read on every use, as the Worker reads it.
+- It covers the path check, straight and through a second bot; a claimed identity; a key sent anywhere but the `Authorization` header, forged or altered; secrets in free text, in look-alike or invisible characters, and split across messages; a reply that carries more than its answer shape, in look-alike or invisible characters too; a second reply; YAML tricks in the rule file; reading another bot's inbox or replies; text that tries to break out of the envelope; and messages and request bodies over the size limits.
+- What it shows the hub does not stop: a bot taken out of the rule file keeps its key. It can send to no one and receive from no one, but it still reads what reached it before, and the owner cannot give it a new key until it is back in the file.
+- CI runs it as a step of its own, and it must pass. A scenario is never weakened to pass a build.
+
+Not built yet: telling the owner on Node that a message waits, the dashboard, and OAuth on Node.
 
 ## Requirements the code must meet
 

@@ -290,7 +290,7 @@ The cards under "How this could look" are examples written by bobo, and each say
 - Docs change in the same pull request as behavior: README, SECURITY.md, ARCHITECTURE.md, CONTRIBUTING.md, policy reference, per-bot guides.
 - Releases: semantic versions, generated changelog, signed provenance.
 
-What CI runs today: lint, typecheck, the tests (unit tests, and the hub on the local Workers runtime) and the site build. The other checks in the list above are not set up yet.
+What CI runs today: lint, typecheck, the tests (unit tests, and the hub on the local Workers runtime), the attack suite in `test/attack/` as a step of its own, and the site build. The other checks in the list above are not set up yet.
 
 ## Conventions
 

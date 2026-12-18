@@ -307,10 +307,10 @@ describe('docs pages: honest about what exists', () => {
 
   it('the limits page names everything SECURITY.md says is not built, and no longer approvals', () => {
     const security = read('SECURITY.md');
-    expect(security).toContain('Not built yet: telling the owner on Node that a message waits, the dashboard, the attack suite, and OAuth on Node.');
+    expect(security).toContain('Not built yet: telling the owner on Node that a message waits, the dashboard, and OAuth on Node.');
     const page = text(written['limits']);
     const notBuilt = page.slice(page.indexOf('What is not built yet'), page.indexOf('What is built and tested today'));
-    for (const missing of ['OAuth', 'Telling you a message waits', 'A dashboard', 'The attack suite', 'Hosted deploy']) {
+    for (const missing of ['OAuth', 'Telling you a message waits', 'A dashboard', 'Hosted deploy']) {
       expect(notBuilt).toContain(missing);
     }
     expect(notBuilt).not.toContain('Approvals.');
@@ -320,6 +320,12 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('The message names the two bots and the topic, never what the message says.');
     expect(read('src/hub/telegram.ts')).toContain("`Topic: ${notice.topic}`");
     expect(notBuilt).not.toContain('Rate limits.');
+    // The attack suite is built, and the page says so where it is listed as tested.
+    expect(notBuilt).not.toContain('attack suite');
+    expect(page.slice(page.indexOf('What is built and tested today'))).toContain(
+      'An attack suite drives the hub as a stranger or a tricked bot would, and every scenario must end blocked or held.',
+    );
+    expect(read('.github/workflows/ci.yml')).toContain('run: npm run test:attack');
     // And what is built is listed as built, in the words the answering section is tested for.
     const tested = page.slice(page.indexOf('What is built and tested today'));
     expect(tested).toContain(

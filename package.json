@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p node && tsc --noEmit -p worker && tsc --noEmit -p test/workers && tsc --noEmit -p site",
     "test": "vitest run",
+    "test:attack": "vitest run test/attack",
     "check": "npm run lint && npm run typecheck && npm run test",
     "site:dev": "vite site",
     "site:build": "vite build site",

@@ -231,6 +231,7 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
       background.push(work);
     },
     clientAddress: (request) => request.headers.get('cf-connecting-ip') ?? undefined,
+    readRulesText: () => text,
     ...options.hub,
   });
   const setupApp = createSetup({

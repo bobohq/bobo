@@ -384,6 +384,9 @@ export function ownerRoutes(deps: OwnerDeps): Hono {
   });
 
   app.post(`${OWNER_PATH}/sign-out`, async (c) => {
+    // Like every other owner POST, only the hub's own page may send it: a
+    // page elsewhere must not be able to sign the owner out.
+    if (c.req.header('origin') !== where(c).origin) return failed(c);
     const token = cookieOf(c.req.header('cookie'));
     if (token !== undefined && token.length <= 256) {
       await store.kvDelete(KEY.session(await sha256Hex(token)));

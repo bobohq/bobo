@@ -288,6 +288,40 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('None of them has been tried against bobo yet');
   });
 
+  it('getting started: the first two bots, as the real policy decides them', () => {
+    const html = written['getting-started'];
+    const blocks = all(html, /<code data-rule-file="two-agents">([\s\S]*?)<\/code>/g).map(text);
+    expect(blocks).toHaveLength(1);
+    const parsed = parseRuleFile(blocks[0]);
+    if (!parsed.ok) throw new Error(parsed.problem.message);
+    expect(checkRuleFile(parsed.rules)).toEqual({ ok: true });
+    const ask = (rules, kind, from, to, topic) => evaluate(rules, { kind, from, to, topic, text: 'Does it handle an empty list?' }).outcome;
+    // Claude Code may ask Codex on one topic, and Codex may answer.
+    expect(ask(parsed.rules, 'message', 'claude-code', 'codex', 'second-opinion')).toBe('allow');
+    expect(ask(parsed.rules, 'reply', 'codex', 'claude-code', 'second-opinion')).toBe('allow');
+    // Nothing else passes: Codex cannot start a conversation, and any other topic is blocked.
+    expect(ask(parsed.rules, 'message', 'codex', 'claude-code', 'second-opinion')).toBe('block');
+    expect(ask(parsed.rules, 'message', 'claude-code', 'codex', 'deploy')).toBe('block');
+    // With holds_sensitive on one of them, the hub holds every question and answer.
+    const sensitive = parseRuleFile(blocks[0].replace('codex:       { reads_untrusted: true, holds_sensitive: false', 'codex:       { reads_untrusted: true, holds_sensitive: true'));
+    if (!sensitive.ok) throw new Error(sensitive.problem.message);
+    expect(ask(sensitive.rules, 'message', 'claude-code', 'codex', 'second-opinion')).toBe('ask');
+    expect(ask(sensitive.rules, 'reply', 'codex', 'claude-code', 'second-opinion')).toBe('ask');
+    const page = text(html.slice(html.indexOf('<h2 id="first-two">'), html.indexOf('<h2 id="run">')));
+    for (const claim of [
+      'Nothing else passes: Codex cannot start a conversation, and any other topic is blocked.',
+      'the hub then holds every question and answer between them for you.',
+      'Each wait lasts up to 25 seconds.',
+    ]) {
+      expect(page).toContain(claim);
+    }
+    expect(read('src/hub/waiting.ts')).toContain('export const MAX_WAIT_SECONDS = 25;');
+    // The helper's options and the Node hub's variable, as the page uses them.
+    expect(page).toContain('npm run setup -- --rules two-agents.yaml --keys all --no-passkey');
+    expect(read('node/setup.ts')).toMatch(/rules: \{ type: 'string' \}[\s\S]*keys: \{ type: 'string' \}[\s\S]*'no-passkey': \{ type: 'boolean' \}/);
+    expect(read('node/serve.ts')).toContain("process.env['HUB_RULES']");
+  });
+
   it('getting started lists the tools the hub registers, all of them', () => {
     const registered = all(read('src/hub/mcp.ts'), /server\.registerTool\(\s*'([a-z_]+)'/g);
     expect(registered.length).toBeGreaterThan(0);

@@ -34,10 +34,9 @@ async function world() {
   const hub = await startHub({ now: () => new Date(clock.now) });
   const request = (path: string, method = 'GET', body?: unknown, options: Options = {}) => {
     const headers = new Headers();
-    if (body !== undefined) {
-      if (options.origin !== null) headers.set('origin', options.origin ?? ORIGIN);
-      headers.set('content-type', options.type ?? 'application/json');
-    }
+    // A browser names the page's origin on every POST, with a body or without.
+    if (method !== 'GET' && options.origin !== null) headers.set('origin', options.origin ?? ORIGIN);
+    if (body !== undefined) headers.set('content-type', options.type ?? 'application/json');
     if (options.cookie !== undefined) headers.set('cookie', `${SESSION_COOKIE}=${options.cookie}`);
     return hub.app.fetch(
       new Request(`${ORIGIN}${path}`, {
@@ -286,6 +285,13 @@ describe('owner: signing in', () => {
     expect(await hub.signedIn(first.cookie)).toBe(false);
 
     const second = await hub.signIn(passkey);
+    // Only the hub's own page may sign the owner out.
+    for (const origin of [null, 'https://evil.example', `${ORIGIN}.evil.example`]) {
+      const refused = await hub.request(`${OWNER_PATH}/sign-out`, 'POST', undefined, { cookie: second.cookie ?? '', origin });
+      expect(refused.status, String(origin)).toBe(400);
+      expect(refused.headers.get('set-cookie')).toBeNull();
+      expect(await hub.signedIn(second.cookie)).toBe(true);
+    }
     const out = await hub.request(`${OWNER_PATH}/sign-out`, 'POST', undefined, { cookie: second.cookie ?? '' });
     expect(out.status).toBe(303);
     expect(out.headers.get('set-cookie')).toContain('Max-Age=0');

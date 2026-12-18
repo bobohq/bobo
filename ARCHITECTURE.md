@@ -104,7 +104,7 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `GET /owner/sign-in` | The sign-in page. `next` says where to go after it, on this hub only. |
 | `POST /owner/sign-in/options` | Options for the prompt, with a new challenge. They name no passkey, so they say nothing about which exist. |
 | `POST /owner/sign-in` | Checks the passkey's answer and starts a session. |
-| `POST /owner/sign-out` | Ends the session. |
+| `POST /owner/sign-out` | Ends the session. Like the other POST routes, it is taken only from a page of this hub. |
 | `GET /owner` | Says that the owner is signed in. Anyone else is sent to sign in. |
 
 - **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link`, with the setup token. On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.

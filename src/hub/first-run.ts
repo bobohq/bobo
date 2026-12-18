@@ -8,8 +8,13 @@
 //                        one-time link that adds the passkey
 //
 // It exists only while the setup routes do (a setup token of 32 characters
-// or more). It refuses once a passkey exists, so a token that leaks later
-// cannot add a second owner. A form from any other page, a wrong token and
+// or more). It refuses once a passkey exists: a web page is the easiest place
+// to be tricked into typing the token, so it is only for the very start. The
+// token itself can still add a passkey from a terminal, through
+// POST /setup/owner-link, which is how an owner adds a new phone or recovers
+// a lost one. So the token stays secret, or the owner removes SETUP_TOKEN once
+// setup is done, which switches every setup route off. A form from any other
+// page, a wrong token and
 // too many tries are refused, and a wrong token gets the same words whatever
 // was wrong with it. The token is never shown back, kept, or put in an
 // address.

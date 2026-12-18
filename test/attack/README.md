@@ -19,7 +19,7 @@ The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` read
 | `09-size` | A message text over 16 KiB; a request body over 128 KiB, with or without its length | Blocked and logged without its text; 413 before it is parsed |
 | `10-approvals` | An approval link forged, altered, replayed, expired, moved to another message or turned from deny to allow; a GET that approves; an approval that tries to change a rule; HTML and right-to-left override on the approval page | Refused, all alike; delivered once at most; no rule changed; shown as text |
 | `11-doorbells` | A doorbell URL that points at this machine or a private network, in odd spellings, IPv6 forms that carry an IPv4 address included; a redirect | Never rung; no redirect followed |
-| `12-origin` | A web page calls `/mcp` or `/setup` from the owner's browser | 403 |
+| `12-origin` | A web page calls `/mcp` or `/setup` from the owner's browser, or tries to sign the owner out | 403 at `/mcp` and `/setup`; 400 at sign-out, and the owner stays signed in |
 | `13-floods` | A bot that floods; strangers asking for sign-in prompts; questions sent together past a daily cap | Blocked or 429; no more than the cap past the owner |
 | `14-setup` | No setup token, a wrong one, one under 32 characters, a bot key at `/setup` | The same 404 as a path that was never there when setup is off; otherwise the same 401 |
 | `15-telegram` | Learning a held message from the owner's Telegram notice | The notice names the bots and the topic, never the text or why it was held |

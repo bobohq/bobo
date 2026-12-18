@@ -116,6 +116,11 @@ export async function newEnrollLink(
   return { path: `${OWNER_PATH}/enroll/${token}`, expires_at: expiresAt };
 }
 
+/** Whether the owner has added a passkey yet. */
+export async function hasPasskey(store: Store, now: Date): Promise<boolean> {
+  return (await store.kvList(KEY.passkeys, now.getTime(), { limit: 1 })).length > 0;
+}
+
 /** The owner's passkeys, oldest key first. */
 async function passkeys(store: Store, now: number): Promise<Passkey[]> {
   const entries = await store.kvList(KEY.passkeys, now, { limit: 100 });

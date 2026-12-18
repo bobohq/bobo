@@ -278,5 +278,11 @@ describe('doorbells on the owner setup page', () => {
     expect(await store.kvGet('doorbell:finance', Date.now())).toBeUndefined();
     expect(await store.kvGet('doorbell:calendar', Date.now())).toBeDefined();
     expect(JSON.parse((await store.kvGet('doorbells', Date.now())) ?? '[]')).toEqual(['calendar']);
+    // The log says so, as for a doorbell the owner removed.
+    expect((await store.readLog()).at(-1)?.event).toMatchObject({
+      type: 'doorbell',
+      bot: 'finance',
+      change: 'removed',
+    });
   });
 });

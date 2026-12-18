@@ -7,7 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createHub, newEnrollLink, SESSION_COOKIE } from '../src/hub/index';
+import { createHub, newEnrollLink, SESSION_COOKIE, type HubOptions } from '../src/hub/index';
+import { evaluate } from '../src/policy/index';
 import { registerBot } from '../src/hub/keys';
 import { OWNER_PATH } from '../src/hub/owner';
 import { PROPOSAL_KEY, readProposal, type ProposalNotice } from '../src/hub/proposals';
@@ -37,7 +38,7 @@ const parsed = (text: string): unknown => {
   return result.rules;
 };
 
-async function world(options: { canWrite?: boolean } = {}) {
+async function world(options: { canWrite?: boolean; evaluate?: HubOptions['evaluate'] } = {}) {
   const clock = { now: START };
   const now = () => new Date(clock.now);
   const store = new MemoryStore();
@@ -61,6 +62,7 @@ async function world(options: { canWrite?: boolean } = {}) {
             state.writes += 1;
           },
         }),
+    ...(options.evaluate === undefined ? {} : { evaluate: options.evaluate }),
     onProposal: (notice) => {
       told.push(notice);
     },
@@ -103,7 +105,15 @@ async function world(options: { canWrite?: boolean } = {}) {
     return answer['proposal_id'] as string;
   };
 
-  return { app, store, state, told, clock, fetch, signIn, post, suggest };
+  /** The fingerprint of the rules in use, as the page puts it in its form. */
+  const shownRules = async (cookie: string): Promise<string> => {
+    const html = await (await fetch(RULES_PAGE_PATH, { headers: { cookie } })).text();
+    const value = /name="rules" value="([0-9a-f]{64})"/.exec(html)?.[1];
+    if (value === undefined) throw new Error('the page has no fingerprint');
+    return value;
+  };
+
+  return { app, store, state, told, clock, fetch, signIn, post, suggest, shownRules };
 }
 
 describe('the suggestion page', () => {
@@ -177,17 +187,18 @@ describe('the suggestion page', () => {
   });
 
   it('puts the suggestion that waits in use, once; reject leaves the rules as they were', async () => {
-    const { post, signIn, suggest, state, store } = await world();
+    const { post, signIn, suggest, state, store, shownRules } = await world();
     const cookie = await signIn();
     const id = await suggest(MORE);
-    expect((await post(`${RULES_PAGE_PATH}/answer`, { id: `${id}x`, decision: 'accept' }, { cookie })).status).toBe(400);
+    const rules = await shownRules(cookie);
+    expect((await post(`${RULES_PAGE_PATH}/answer`, { id: `${id}x`, decision: 'accept', rules }, { cookie })).status).toBe(400);
     expect(state.writes).toBe(0);
-    const accepted = await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept' }, { cookie });
+    const accepted = await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept', rules }, { cookie });
     expect(accepted.status).toBe(200);
     expect(await accepted.text()).toContain('<h1>In use</h1>');
     expect(state.text).toBe(MORE);
     expect(state.writes).toBe(1);
-    expect((await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept' }, { cookie })).status).toBe(400);
+    expect((await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept', rules }, { cookie })).status).toBe(400);
     expect(state.writes).toBe(1);
 
     const other = await suggest(RULES);
@@ -195,6 +206,54 @@ describe('the suggestion page', () => {
     expect(await rejected.text()).toContain('<h1>Rejected</h1>');
     expect(state.text).toBe(MORE);
     expect(await readProposal(store, START)).toBeUndefined();
+  });
+
+  it('puts nothing in use when the rules changed since the page was made', async () => {
+    const { post, signIn, suggest, state, store, shownRules } = await world();
+    const cookie = await signIn();
+    const id = await suggest(MORE);
+    const rules = await shownRules(cookie);
+    // The rules in use change, here as PUT /setup/rules would change them.
+    state.text = RULES.replace('[compare-quotes]', '[compare-quotes, send-email]');
+    const stale = await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept', rules }, { cookie });
+    expect(stale.status).toBe(409);
+    const html = await stale.text();
+    expect(html).toContain('Your rules changed since you opened this page, so nothing was put in use.');
+    // The page again, against the rules now: the suggestion would also drop send-email.
+    expect(html).toContain('<li>duet may send to muse on &quot;send-email&quot;: you say yes first.</li>');
+    expect(state.writes).toBe(0);
+    expect((await readProposal(store, START))?.id).toBe(id);
+    for (const wrong of [undefined, '', '0'.repeat(64)]) {
+      const fields: Record<string, string> = { id, decision: 'accept', ...(wrong === undefined ? {} : { rules: wrong }) };
+      expect((await post(`${RULES_PAGE_PATH}/answer`, fields, { cookie })).status, String(wrong)).toBe(409);
+    }
+    // With the page made now, it is accepted.
+    const fresh = await shownRules(cookie);
+    expect(fresh).not.toBe(rules);
+    expect((await post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept', rules: fresh }, { cookie })).status).toBe(200);
+    expect(state.text).toBe(MORE);
+    // Rejecting needs no fingerprint: it changes no rule.
+    const other = await suggest(RULES);
+    expect((await post(`${RULES_PAGE_PATH}/answer`, { id: other, decision: 'reject' }, { cookie })).status).toBe(200);
+  });
+
+  it('shows a block, not an error, when the policy throws while trying a message', async () => {
+    const { post, signIn, suggest } = await world({
+      evaluate: (rules, input) => {
+        if (input.topic === 'boom') throw new Error('the policy failed');
+        return evaluate(rules, input);
+      },
+    });
+    await suggest(MORE);
+    const response = await post(
+      `${RULES_PAGE_PATH}/try`,
+      { from: 'duet', to: 'muse', topic: 'boom', text: '' },
+      { cookie: await signIn() },
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>it is blocked\. Reason: error\.<\/dd>/);
+    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>it is blocked\. Reason: error\.<\/dd>/);
   });
 
   it('takes an answer only from the owner, signed in, on a page of this hub, as a form', async () => {

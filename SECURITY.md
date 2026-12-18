@@ -4,7 +4,12 @@ Status: early. bobo is private and pre-release. The first section lists what is 
 
 ## Reporting a vulnerability
 
-To be filled in before the repository is public.
+Draft: the owner decides how reports are taken before the repository is public. Until then this section is a proposal and nothing in it is in effect.
+
+- Report a vulnerability privately, through GitHub's private vulnerability reporting: the Security tab of this repository, then "Report a vulnerability". Do not open a public issue, pull request or discussion for it.
+- Say what you did, what happened and what you expected, and the commit you tested. A failing test is the best report: a scenario for `test/attack/` that should end blocked or held and does not.
+- Test against a hub of your own, on your own machine or your own Cloudflare account. Never test against a hub someone else runs.
+- You get an answer in the same report. A fix comes with a test that fails without it, and the scenario joins the attack suite. The report is published when the fix is released, with your name if you want it there.
 
 ## Supported versions
 
@@ -119,4 +124,40 @@ These come from the project brief. Each one becomes a tested behavior before rel
 
 ## Threat model
 
-To be written.
+What bobo protects, from whom, and what it does not stop. Each attack named here has a scenario in the attack suite (`test/attack/`), and each scenario must end blocked or held.
+
+### What bobo protects
+
+- The owner's secrets. A bot that holds money, mail, files or accounts must not pass them to another bot that the owner did not allow, or in a form the owner did not allow.
+- The owner's bots. Words a stranger wrote must not steer a bot that holds secrets and can act, whether they arrive straight from a bot that read them or through other bots in between.
+- The owner's control. Only the owner writes the rules, answers held messages, gives out keys and connects apps. Nothing a bot sends changes any of these.
+- The record. Every decision is logged, and the log shows if an entry was changed, removed, added or reordered.
+
+### Who it protects them from
+
+- **A stranger whose words a bot reads.** A web page, an email or a group chat can hold instructions, and a bot that reads untrusted content may follow them. This is the main threat. The stranger has no key, but can make a bot send anything that bot may send. The hub treats every bot's text as data, never as instructions; it marks a sender that strangers can reach; and the path check holds for the owner any route that joins untrusted content, sensitive data and the power to act.
+- **A tricked bot.** Any bot may be tricked at any time, so the hub trusts a bot only as far as its key and the rule file go. A bot cannot name itself, read another bot's inbox, answer a message that was not delivered to it, answer twice, or carry more in a reply than its answer shape lets through.
+- **A stranger on the internet.** Anyone can reach the hub's address. Without a bot's key, the setup token, an approval link or the owner's passkey, they reach nothing but refusals, which are the same whatever was wrong, and rate limits on what can be asked before sign-in.
+- **A web page the owner opens.** A request from a browser carries an `Origin` header and is refused at `/mcp` and `/setup`. The owner's pages take answers only from the hub's own pages, and the approval page runs no script and shows every character a bot sent.
+- **An app that wants a token.** On Workers, only the owner, signed in with the passkey, connects an app, and the OAuth library requires PKCE and binds every token to this hub's `/mcp` and to the one bot the owner picked.
+- **Someone who sees a link.** An approval link is signed, is for one message and one answer, and works once, for 15 minutes. Opening it changes nothing.
+
+### What bobo trusts
+
+- The owner, the owner's passkey and the setup token.
+- The machine or the Cloudflare account that runs the hub, and the secrets set there.
+- The risk facts the owner writes for each bot. If a bot that reads untrusted content is described as one that does not, the path check is only as right as that description.
+- The libraries it builds on: the MCP SDK, the OAuth library on Workers and SimpleWebAuthn.
+
+### What bobo does not stop
+
+- **A leaked key.** Whoever holds a bot's key is that bot. A bot taken out of the rule file keeps its key and can still read what reached it before.
+- **What the detectors cannot see.** The detectors look for card numbers, bank accounts, API keys, one-time codes and ID numbers in one message at a time, written in digits, look-alike digits or with invisible characters between them. A secret spelled out in words, encoded, reversed or split across messages passes them. Where the path check applies, each such message is held for the owner; on a route the owner allows freely, it is delivered. Answer shapes are the strong control: a reply that must be yes or no can carry nothing else.
+- **A slow leak through answers.** A `without_approval` rule lets a few yes-or-no answers a day through without the owner. A tricked bot can piece a secret together one answer at a time. The daily cap and the log are the limit on that.
+- **Words that mislead the owner.** A held message shows the owner what the bot wrote. A tricked bot can write something that looks harmless.
+- **What a bot does outside bobo.** The hub decides what passes between bots. It does not see a bot's own tools, mail or web requests.
+- **Whoever runs the hub.** Someone with control of the machine or the Cloudflare account can read the store, change the rules and answer for the owner.
+- **Traffic and timing.** A Telegram notice tells Telegram which bots and which topic. A watcher of the network can see when bots talk.
+- **Floods past the limits.** Whoever uses up the hub-wide limit before sign-in also makes the owner wait, for up to an hour.
+- **A cut log.** Entries cut from the end of the log are detected only by an owner who kept the last hash somewhere the hub cannot write.
+- **A name that leads to a private address.** A doorbell URL is checked by its text. A public name that leads to a private address is not caught.

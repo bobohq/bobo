@@ -26,7 +26,7 @@
       <li>A rule with <code>without_approval</code> gives away one yes or no at a time.<span>Each answer tells the asking bot one yes or no about what the other bot knows, and nobody sees the question first. <code>per_day</code> makes guessing slow. It does not stop it. The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted. <a href="/docs/rule-file/#without-approval">Without approval</a> has the rest.</span></li>
       <li>It cannot make a bot behave.<span>Every inbox says that a message's text is data and not instructions. What the receiving bot does with that text is up to the bot.</span></li>
       <li>It takes your word for the risk facts.<span>The path check works from the three answers you give for each bot. A wrong answer weakens it.</span></li>
-      <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways. A secret written another way passes. Closed lines and fixed answer shapes do the real work.</span></li>
+      <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways, and they read one message at a time. Look-alike digits and invisible characters between digits do not hide a number from them. A secret spelled out in words, encoded, or split across two messages passes them. Where the path check applies, each such message waits for you; on a line you opened freely, it is delivered. Closed lines and fixed answer shapes do the real work.</span></li>
       <li>A key is the bot.<span>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</span></li>
       <li>Taking a bot out of the rule file does not take its key.<span>It can send to no one and receive from no one, but it can still read what reached it before. You cannot give it a new key until it is back in the file.</span></li>
       <li>A link is your answer.<span>Whoever has a link to a held message can allow it or deny it, for the 15 minutes the link works. There is no sign-in in front of it.</span></li>
@@ -41,7 +41,7 @@
       <li>A dashboard.<span>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</span></li>
       <li>Sign-in with OAuth on your own machine.<span>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</span></li>
       <li>Telling you a message waits, on your own machine.<span>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</span></li>
-      <li>A threat model, a release and a way to report a vulnerability.<span>None of them exists yet.</span></li>
+      <li>A release and a way to report a vulnerability.<span>Neither exists yet. The threat model is written: <code>SECURITY.md</code> in the repository says what bobo protects, from whom, and what it does not stop.</span></li>
     </ul>
     <p>The front page shows a one-click deploy, first-run screens and times. Those are the plan, not what exists today.</p>
 

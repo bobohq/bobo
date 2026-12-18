@@ -210,12 +210,25 @@ describe('the owner’s answer to suggested rules', () => {
     expect(hub.rules()).toBe(changed);
     expect((await waiting(hub))?.id).toBe(id);
 
-    // Reject needs no fingerprint. Then nothing waits, and a late accept
-    // with the fresh fingerprint gets 400.
-    expect((await post(hub, '/owner/rules/answer', { id, decision: 'reject' }, { owner })).status).toBe(200);
+    // A page read after the change carries a fingerprint that works: the
+    // same one the 409 page gave, and with it the owner's accept goes in.
+    const reread = await fingerprint(hub, owner);
+    expect(reread).toBe(fresh);
+    const accepted = await post(hub, '/owner/rules/answer', { id, decision: 'accept', rules: reread }, { owner });
+    expect(accepted.status).toBe(200);
+    expect(hub.rules()).toBe(OPENED);
     expect(await waiting(hub)).toBeNull();
-    expect((await post(hub, '/owner/rules/answer', { id, decision: 'accept', rules: fresh ?? '' }, { owner })).status).toBe(400);
-    expect(hub.rules()).toBe(changed);
+    // Once, and not again with either fingerprint.
+    for (const rules of [reread, seen]) {
+      expect((await post(hub, '/owner/rules/answer', { id, decision: 'accept', rules }, { owner })).status).toBe(400);
+    }
+    expect(hub.rules()).toBe(OPENED);
+
+    // Reject needs no fingerprint.
+    const next = await suggest(hub, RULES);
+    expect((await post(hub, '/owner/rules/answer', { id: next, decision: 'reject' }, { owner })).status).toBe(200);
+    expect(await waiting(hub)).toBeNull();
+    expect(hub.rules()).toBe(OPENED);
   });
 
   it('trying a message against the suggestion changes nothing and sends nothing', async () => {

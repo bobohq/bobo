@@ -28,7 +28,7 @@ export const LAUNCH_STATE: LaunchState = 'pre-launch';
 export const SITE_ORIGIN = 'https://bobo.fyi';
 
 /** What a button that is not open yet says, on the page and when it is clicked. */
-export const OPENS = 'Opens on Dec 15';
+export const OPENS = 'Opens on 12 January 2027';
 
 /** Where the buttons lead once bobo is open. Not on any page before that. */
 export const LAUNCH_LINKS = {

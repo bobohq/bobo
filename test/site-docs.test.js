@@ -320,6 +320,13 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('The message names the two bots and the topic, never what the message says.');
     expect(read('src/hub/telegram.ts')).toContain("`Topic: ${notice.topic}`");
     expect(notBuilt).not.toContain('Rate limits.');
+    // A hub on Cloudflare is built and keeps its data: only the Node hub forgets on a restart.
+    expect(notBuilt).not.toMatch(/bobo runs on Node on your own machine and answers|No hub is hosted anywhere/);
+    expect(notBuilt).toContain('Storage that survives a restart, on your own machine.');
+    expect(notBuilt).toContain('A hub on Cloudflare keeps them in its own storage, and a restart or a new deploy keeps them.');
+    expect(read('wrangler.jsonc')).toContain('"new_sqlite_classes": ["HubObject"]');
+    expect(read('worker/index.ts')).toContain('const store = durableObjectStore(ctx.storage);');
+    expect(read('node/serve.ts')).toContain('const store = new MemoryStore();');
     // And what is built is listed as built, in the words the answering section is tested for.
     const tested = page.slice(page.indexOf('What is built and tested today'));
     expect(tested).toContain(
@@ -921,10 +928,10 @@ describe('docs pages: without_approval', () => {
   });
 
   it('says what is true of the count and the log today', () => {
-    // The hub counts from its log, and the hub that runs today keeps its log in memory.
+    // The hub counts from its log. A hub on Node keeps its log in memory; one on Cloudflare keeps it.
     expect(read('src/hub/pipeline.ts')).toContain('await deps.store.readLog()');
     const limits = text(written['limits']);
-    expect(limits).toContain('A running hub keeps everything in memory. Stopping it loses every key, every message and the log.');
+    expect(limits).toContain('A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log.');
     expect(limits).toContain('There is no screen for the rule map, for the messages that wait for you or for reading the log.');
     expect(limits).toContain(
       'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',

@@ -35,8 +35,8 @@
 
     <h2 id="not-built">What is not built yet</h2>
     <ul class="limits">
-      <li>Hosted deploy.<span>No hub is hosted anywhere, and there is no one-click deploy. bobo runs on Node on your own machine and answers on that machine only.</span></li>
-      <li>Storage that survives a restart.<span>A running hub keeps everything in memory. Stopping it loses every key, every message and the log.</span></li>
+      <li>Hosted deploy.<span>There is no hosted bobo and no one-click deploy. You run your own hub: in your own Cloudflare account, where <a href="/docs/getting-started/#cloudflare">a few commands</a> put it, or on Node on your own machine, where it answers on that machine only.</span></li>
+      <li>Storage that survives a restart, on your own machine.<span>A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log. A hub on Cloudflare keeps them in its own storage, and a restart or a new deploy keeps them.</span></li>
       <li>A dashboard.<span>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</span></li>
       <li>Sign-in with OAuth on your own machine.<span>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</span></li>
       <li>Telling you a message waits, on your own machine.<span>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</span></li>

@@ -152,6 +152,7 @@ What bobo protects, from whom, and what it does not stop. Each attack named here
 ### What bobo does not stop
 
 - **A leaked key.** Whoever holds a bot's key is that bot. A bot taken out of the rule file keeps its key and can still read what reached it before.
+- **An app the owner is tricked into connecting.** On Workers, an app the owner connects becomes the bot the owner picks, until the owner ends that bot's connections. A stranger can name an app anything and send the owner a link to connect it. Connections are not yet logged or listed, and a second app for a bot does not end the first, so the owner has nothing that shows one is there.
 - **What the detectors cannot see.** The detectors look for card numbers, bank accounts, API keys, one-time codes and ID numbers in one message at a time, written in digits, look-alike digits or with invisible characters between them. A secret spelled out in words, encoded, reversed or split across messages passes them. Where the path check applies, each such message is held for the owner; on a route the owner allows freely, it is delivered. Answer shapes are the strong control: a reply that must be yes or no can carry nothing else.
 - **A slow leak through answers.** A `without_approval` rule lets a few yes-or-no answers a day through without the owner. A tricked bot can piece a secret together one answer at a time. The daily cap and the log are the limit on that.
 - **Words that mislead the owner.** A held message shows the owner what the bot wrote. A tricked bot can write something that looks harmless.

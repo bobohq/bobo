@@ -62,6 +62,7 @@
       <li>The log is a hash chain, and a changed, removed, added or reordered entry is detected.</li>
       <li>You sign in to your hub with a passkey, added through a link that works once. There is no password, and the hub keeps nothing that could sign anyone in.</li>
       <li>A bot can send 30 messages a minute and 300 an hour. Past that, the hub blocks what it sends, and the log notes it once. A message text is limited to 16 KiB and a request to 128 KiB.</li>
+      <li>On a hub on Cloudflare, a bot that reads no strangers' words can read your rules and suggest new ones. A suggestion changes nothing until you accept it, and the hub, not the bot, says what it would change.</li>
       <li>On a hub on Cloudflare, the hub can tell you on Telegram that a message waits, with buttons to allow or deny it. The message names the two bots and the topic, never what the message says.</li>
       <li>On a hub on Cloudflare, a bot can sign in with OAuth. You approve each one with your passkey and say which of your bots it is, and you can end its connections at any time.</li>
       <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>

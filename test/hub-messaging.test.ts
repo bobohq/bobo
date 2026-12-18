@@ -304,6 +304,9 @@ describe('tools', () => {
       wait_for_reply: true,
       send: false,
       reply: false,
+      // calendar reads no strangers' words, so it may read the rules and suggest new ones.
+      get_rules: true,
+      propose_rules: false,
     });
   });
 

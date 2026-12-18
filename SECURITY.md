@@ -88,6 +88,15 @@ Rate limits (`test/hub-rate.test.ts`, `test/worker-oauth.test.ts`):
 
 What rate limits do not do yet: the token endpoint is not limited (it writes only for a valid code or refresh token); on Node the address is not known, so only the hub-wide limit applies; and whoever uses up the hub-wide limit also makes the owner wait to sign in or connect an app, for up to an hour.
 
+Rules a bot suggests (`test/hub-proposals.test.ts`):
+
+- No bot changes a rule. A bot may only suggest a whole new rule file, and it is put in use only by the owner's accept, behind the setup token. Only the suggestion that waits can be accepted, once.
+- Only a bot whose credential and whose entry in the rule file both say it reads no strangers' words may read the rules or suggest. Other bots do not get the tools, and are refused if they call them.
+- The owner reads what would change in the hub's own sentences, worked out from both files when the owner looks, with a flag when the suggestion lets more through. The bot's note is shown as the bot's words, with characters that hide or turn text around written out.
+- A suggestion counts against the bot's rate limits, is limited to 64 KiB with a note of 2 KiB, and one waits at a time, for 7 days.
+
+What suggestions do not do yet: there is no phone page or Telegram notice for them, the owner answers through the setup routes; suggestions and answers are not written to the log; and the sentences say what the rules say, not what the path check will hold, which the owner sees only by trying a message.
+
 Telling the owner on Telegram (`test/hub-telegram.test.ts`):
 
 - The hub learns the owner's chat only from a one-time code sent from it, through routes behind the setup token. The code works once, for 15 minutes, and only its hash is kept. A code from a group, from a bot, or with other text around it is not taken.

@@ -97,6 +97,11 @@ export interface HubOptions {
    * Without it, those are counted for the hub as a whole.
    */
   clientAddress?: (request: Request) => string | undefined;
+  /**
+   * The rule file in use, as the owner wrote it. A bot that may suggest rules
+   * reads it with `get_rules`. Without it, that tool gives only the sentences.
+   */
+  readRulesText?: () => string | undefined | Promise<string | undefined>;
 }
 
 /** What `onHeld` is told about a held message. */
@@ -152,6 +157,7 @@ export function createHub(options: HubOptions): Hub {
     maxTextBytes: options.maxTextBytes ?? DEFAULT_MAX_TEXT_BYTES,
     holdMs: options.holdMs ?? DEFAULT_HOLD_MS,
     rateLimits,
+    ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
     ...(ring === undefined ? {} : { onDelivered: ring }),
     ...(links === undefined || onHeld === undefined
       ? {}

@@ -105,6 +105,7 @@ export class HubObject extends DurableObject<Env> {
       loadRules,
       approvalSecret,
       doorbells: parseDoorbells(env.DOORBELLS),
+      readRulesText: readRules,
       ...(telegram === undefined ? {} : { onHeld: telegramNotifier(telegram) }),
       clientAddress,
       waitUntil: keepAlive,

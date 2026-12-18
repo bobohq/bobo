@@ -31,7 +31,7 @@
     </ul>
 
     <h2 id="cloudflare">Put your hub on Cloudflare</h2>
-    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and a copy of the bobo repository. In the repository folder, run <code>npm ci</code> once. After setup, your phone does the rest: your passkey is on it, and you answer held messages there. Sending your rule file and making your bots' keys (steps 3 and 4) still need a terminal for now: no page does them yet.</p>
+    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and a copy of the bobo repository. In the repository folder, run <code>npm ci</code> once. The computer is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest: you add your passkey on it, and on your hub's own page you send your rule file and make your bots' keys. Steps 3 to 5 also show how to do each from the terminal instead.</p>
     <p>Each step shows the commands for macOS and Linux, then for Windows PowerShell. Keep the same terminal open from step 2 to the end: it holds your hub's address and your setup token. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
 
     <h3 id="cloudflare-deploy">1. Sign in and deploy</h3>
@@ -54,24 +54,11 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 $T | npx wrangler secret put SETUP_TOKEN
 $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) | npx wrangler secret put APPROVAL_SECRET</code></pre>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
-    <p>Steps 3 to 5 can also run as one command, <code>npm run setup</code>. It asks for your rule file, makes the keys and the passkey link, and prints each bot's address and key ready to paste. It takes the setup token from <code>T</code> and never shows it.</p>
+    <p>From the terminal, steps 3 to 5 can also run as one command, <code>npm run setup</code>. It asks for your rule file, makes the keys and the passkey link, and prints each bot's address and key ready to paste. It takes the setup token from <code>T</code> and never shows it.</p>
     <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup</code></pre>
     <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup</code></pre>
 
-    <h3 id="cloudflare-rules">3. Send your rule file</h3>
-    <p>Connecting Claude Code and Codex? Their rule file is ready, and one command sends it and makes both keys: see <a href="#first-two">your first two bots</a>, then go on with step 5.</p>
-    <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. Start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or start from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field. Here the file is <code>my-rules.yaml</code>.</p>
-    <pre tabindex="0"><code>curl -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary @my-rules.yaml</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary "@my-rules.yaml"</code></pre>
-    <p>The answer lists the bots in the file. A file with a problem is refused, with the line it is on, and changes nothing. To change the rules later, send the file again: it is in use from the next request.</p>
-
-    <h3 id="cloudflare-keys">4. Get a key for each bot</h3>
-    <p>Put a bot's name from the rule file in place of <code>&lt;bot-id&gt;</code>, once for each bot. The answer shows the key once: put it in that bot's settings now. Asking again gives the bot a new key, and the old one stops working.</p>
-    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
-    <p>A bot that signs in with OAuth needs no key: see step 6.</p>
-
-    <h3 id="cloudflare-passkey">5. Add your passkey</h3>
+    <h3 id="cloudflare-passkey">3. Add your passkey</h3>
     <p>On your phone, open your hub's first-run page, paste the setup token once, and add your passkey. Your phone asks for your face, your fingerprint or your screen lock.</p>
     <pre tabindex="0"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
     <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in. To paste the token there, your phone needs it: show it once in the terminal and save it in your password manager.</p>
@@ -81,6 +68,22 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
     <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
     <p>Open the link on the phone you will answer from, and confirm with your face, your fingerprint or your screen lock. Or open it on the computer: if the browser offers to save the passkey on a phone, choose that and scan the code it shows with your phone. The passkey belongs to the hub's address: if you move the hub to another address, add a passkey again there.</p>
+    <p>The browser you added it in is then signed in to your hub. Its page lists <strong>Your hub: bots, keys and the rule file</strong>: that page, <code>/owner/setup</code>, does steps 4 and 5.</p>
+
+    <h3 id="cloudflare-rules">4. Send your rule file</h3>
+    <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. For those two, the file is ready in <a href="#first-two">your first two bots</a>. Or start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
+    <p>On your phone, open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file. A file with a problem is not put in use: the page says what the problem is and on which line, and the file in use stays. If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file. To change the rules later, paste the file again: it is in use from the next request.</p>
+    <p>Or from the terminal. Here the file is <code>my-rules.yaml</code>:</p>
+    <pre tabindex="0"><code>curl -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary @my-rules.yaml</code></pre>
+    <pre tabindex="0"><code>curl.exe -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary "@my-rules.yaml"</code></pre>
+    <p>The answer lists the bots in the file. A file with a problem is refused, with the line it is on, and changes nothing.</p>
+
+    <h3 id="cloudflare-keys">5. Get a key for each bot</h3>
+    <p><strong>Your hub</strong> lists each bot in your rule file, and whether it has a key. Press <strong>Make a key</strong> under a bot. The key is shown once: put it in that bot's settings now, with the address the page shows. A bot that has a key gets a new one only when you tick <strong>The old key stops working</strong>: the new key replaces it.</p>
+    <p>A key made on the phone has to reach the bot. For an agent on your computer, such as Claude Code or Codex, making the key in the terminal there saves carrying it across. Put a bot's name from the rule file in place of <code>&lt;bot-id&gt;</code>, once for each bot. Asking again gives the bot a new key, and the old one stops working.</p>
+    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
+    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
+    <p>A bot that signs in with OAuth needs no key: see step 6.</p>
 
     <h3 id="cloudflare-connect">6. Connect your bots</h3>
     <p>Give each agent the address <code>$HUB/mcp</code> and its key, as <a href="#connect-yours">connect an agent you already use</a> shows. Put your hub's address in place of <code>http://127.0.0.1:8787</code> in the snippets there.</p>
@@ -109,7 +112,7 @@ curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"</c
     <h3 id="cloudflare-off">9. Switch setup off</h3>
     <p>When you are done, delete the setup token. Every setup route is then gone, and your bots, their keys and their connections keep working. Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.</p>
     <pre tabindex="0"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
-    <p>Once your phone has its passkey, nothing you do day to day needs the setup token. The token can do everything under <code>/setup</code>, so do not leave it set. To change the rules or a key later, or to add a new phone through step 5's link, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay.</p>
+    <p>Once your phone has its passkey, nothing you do day to day needs the setup token. The token can do everything under <code>/setup</code>, so do not leave it set. To change the rules or a key later, use <strong>Your hub</strong> on your phone: it needs no setup token. To add a new phone through step 3's link, or to do steps 4 and 5 from the terminal, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay.</p>
     <p>To take the hub down for good, delete the Worker. That deletes everything in it: the rules, the keys and the log.</p>
     <pre tabindex="0"><code>npx wrangler delete</code></pre>
     <p>wrangler may warn that it could not check whether the Worker owns any Container applications, which would keep running and billing. bobo deploys none.</p>
@@ -131,7 +134,7 @@ rules:
     <p>Both read web pages and run commands, so both read untrusted content and act outside. Neither is marked as holding sensitive data. If one of them can read your keys or private data, set its <code>holds_sensitive</code> to <code>true</code>: the hub then holds every question and answer between them for you.</p>
 
     <h3 id="first-two-keys">Two keys</h3>
-    <p>On Cloudflare, after step 2, in the same terminal:</p>
+    <p>On Cloudflare, paste the file in <strong>Your hub</strong> on your phone and make a key for each, as <a href="#cloudflare-rules">steps 4 and 5</a> show. Since both agents run on your computer, the terminal is quicker: after step 2, in the same terminal,</p>
     <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
     <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
     <p>It prints one key for <code>claude-code</code> and one for <code>codex</code>, and the lines that connect each, with your hub's address and the right key in them. On your machine, start the hub with the file instead, and it prints the two keys: <code>HUB_RULES=two-agents.yaml npm run dev</code>, or in PowerShell <code>$env:HUB_RULES = "two-agents.yaml"; npm run dev</code>. There the address is <code>http://127.0.0.1:8787</code>.</p>
@@ -318,7 +321,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>Fix that line and send the file again. Until then the hub keeps the rules it had. On your machine, a file with a problem stops the hub from starting, and it prints the same problem. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
 
     <h3 id="trouble-passkey">The passkey link says "This link does not work"</h3>
-    <p>A passkey link works once, for 15 minutes. Ask for a new one as <a href="#cloudflare-passkey">step 5</a> shows, or run <code>npm run setup -- --keys none --passkey</code> and press Enter to keep your rules. On your machine, the link is printed when the hub starts, so starting it again prints a new one, and new keys.</p>
+    <p>A passkey link works once, for 15 minutes. Ask for a new one as <a href="#cloudflare-passkey">step 3</a> shows, or run <code>npm run setup -- --keys none --passkey</code> and press Enter to keep your rules. On your machine, the link is printed when the hub starts, so starting it again prints a new one, and new keys.</p>
 
     <p class="next"><a href="/docs/rule-file/">Next: the rule file</a></p>
   </main>

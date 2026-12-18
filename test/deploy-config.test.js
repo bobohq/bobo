@@ -37,7 +37,7 @@ describe('deploy configuration', () => {
     }
     const link = /\(https:\/\/bobo\.fyi\/docs\/getting-started\/#([a-z-]+)\)/.exec(described.SETUP_TOKEN.description);
     expect(link).not.toBeNull();
-    expect(read('site/docs/getting-started/index.html')).toContain(`<h3 id="${link?.[1] ?? ''}">3. Send your rule file</h3>`);
+    expect(read('site/docs/getting-started/index.html')).toContain(`<h3 id="${link?.[1] ?? ''}">3. Add your passkey</h3>`);
   });
 
   it('keeps placeholders that leave setup off when nobody changes them', () => {

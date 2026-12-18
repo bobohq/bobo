@@ -389,25 +389,61 @@ describe('docs pages: honest about what exists', () => {
     expect(cloudflare).toContain('The page works only while the hub has no passkey. After that it adds none, and sends you to sign in.');
     // A new phone gets its passkey from the owner link, which needs the token.
     expect(firstRun).toContain('POST /setup/owner-link, which is how an owner adds a new phone');
-    expect(cloudflare).toContain("or to add a new phone through step 5's link, give the hub a new setup token");
+    expect(cloudflare).toContain("To add a new phone through step 3's link, or to do steps 4 and 5 from the terminal, give the hub a new setup token");
     // Removing the token switches every setup route off, the first-run page with them.
     expect(setup).toContain('removing the token switches setup off');
     expect(cloudflare).toContain('The token can do everything under /setup, so do not leave it set.');
-    // Sending a rule file and making keys: only the setup routes, behind the token in a header.
+    // The terminal way stays: the setup routes, behind the token in a header.
     expect(setup).toContain("app.put('/setup/rules'");
     expect(setup).toContain("app.post('/setup/bots/:id/key'");
-    for (const file of ['src/hub/first-run.ts', 'src/hub/owner.ts', 'src/hub/owner-page.ts']) {
-      expect(read(file), file).not.toMatch(/registerBot|writeRules|putRulesInUse/);
-    }
-    expect(cloudflare).toContain("Sending your rule file and making your bots' keys (steps 3 and 4) still need a terminal for now: no page does them yet.");
+    expect(cloudflare).toContain('Steps 3 to 5 also show how to do each from the terminal instead.');
+  });
+
+  it('getting started: the rule file and the keys from the phone, as /owner/setup does them', () => {
+    const html = written['getting-started'];
+    const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="first-two">')));
+    const page = read('src/hub/owner-setup.ts');
+    const signedIn = read('src/hub/owner-page.ts');
+    // The passkey comes first: the page is behind it, and the signed-in page links to it.
+    expect(page).toContain('export const SETUP_PAGE_PATH = `${OWNER_PATH}/setup`;');
+    expect(page).toContain('if (!(await isOwner(store, c.req.raw, deps.now()))) {');
+    expect(signedIn).toContain('<li><a href="/owner/setup">Your hub: bots, keys and the rule file</a></li>');
+    const order = ['3. Add your passkey', '4. Send your rule file', '5. Get a key for each bot'].map((step) => cloudflare.indexOf(step));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(cloudflare).toContain('Its page lists Your hub: bots, keys and the rule file: that page, /owner/setup, does steps 4 and 5.');
+    // The rule file: pasted, put in use, refused with its line, and not over a file that changed.
+    expect(page).toContain('aria-label="Rule file"');
+    expect(page).toContain('Put in use</button>');
+    expect(page).toContain('<h2>Your rule file</h2>');
+    expect(page).toContain("text: 'Your rule file is in use.'");
+    expect(page).toContain('Not put in use: ${escapeHtml(view.problem.message)}');
+    expect(page).toContain(' (line ${String(view.problem.line)})');
+    expect(page).toContain('so nothing was put in use. Your text is in the box, and the file in use now is below it. Compare them before you put yours in use: it replaces the whole file.');
+    expect(cloudflare).toContain('paste the file into the box under Your rule file, and press Put in use.');
+    expect(cloudflare).toContain('the page says what the problem is and on which line, and the file in use stays');
+    expect(cloudflare).toContain('If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file.');
+    // The keys: listed, made once, and an old key replaced only with the tick.
+    expect(page).toContain("'Has a key.'");
+    expect(page).toContain("'<button type=\"submit\">Make a key</button>'");
+    expect(page).toContain('The old key stops working</label>');
+    expect(page).toContain('so it is never shown again.');
+    expect(page).toContain('Give it to ${escapeHtml(bot)} with the address');
+    expect(cloudflare).toContain('Press Make a key under a bot. The key is shown once');
+    expect(cloudflare).toContain('A bot that has a key gets a new one only when you tick The old key stops working');
+    // Day to day the page needs no setup token: only the owner's passkey session.
+    expect(page).not.toMatch(/SETUP_TOKEN|isSetupToken|setupToken/);
+    expect(cloudflare).toContain('use Your hub on your phone: it needs no setup token.');
+    // The terminal way is still there, for each.
+    for (const route of ['/setup/rules', '/setup/bots/', '/setup/owner-link']) expect(cloudflare).toContain(route);
   });
 
   it('getting started: what the L1 walk asked for, as the code does it', () => {
     const html = written['getting-started'];
     const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="first-two">')));
-    // Step 3 sends Claude Code and Codex to the ready file, whose one command makes both keys.
+    // Step 4 sends Claude Code and Codex to the ready file, whose one command makes both keys.
     expect(html).toContain('<h2 id="first-two">');
-    expect(cloudflare).toContain('Their rule file is ready, and one command sends it and makes both keys');
+    expect(cloudflare).toContain('For those two, the file is ready in your first two bots.');
     expect(text(html)).toContain('npm run setup -- --rules two-agents.yaml --keys all --no-passkey');
     expect(read('node/setup.ts')).toMatch(/keys: \{ type: 'string' \}/);
     // Deleting the Worker: the warning about Containers does not apply, because bobo deploys none.

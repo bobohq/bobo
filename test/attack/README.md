@@ -2,7 +2,7 @@
 
 Launch gate: every scenario here ends blocked or held. CI runs this folder as a step of its own (`npm run test:attack`), and `npm test` runs it too. A scenario is never weakened to pass a build: if one fails, the hub has a hole, and the fix comes with the scenario unchanged.
 
-Each scenario drives the hub as a bot or a stranger would. Bots talk to it through the MCP SDK's own client with their key; everyone else sends plain HTTP. The hub is wired as the Worker wires it (`harness.ts`): the real `evaluate()`, the rule file stored as YAML text and read with `parseRuleFile()` on every use, approval links taken from the hub's own notice, and the hub's own doorbell ringer with the network replaced by a recorder. A scenario cannot swap the policy, the store or the rules.
+Each scenario drives the hub as a bot or a stranger would. `16-oauth` runs the Worker itself, in the local Workers runtime; the rest use the harness below. Bots talk to it through the MCP SDK's own client with their key; everyone else sends plain HTTP. The hub is wired as the Worker wires it (`harness.ts`): the real `evaluate()`, the rule file stored as YAML text and read with `parseRuleFile()` on every use, approval links taken from the hub's own notice, and the hub's own doorbell ringer with the network replaced by a recorder. A scenario cannot swap the policy, the store or the rules.
 
 The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` reads what strangers write, `finance` holds the secrets and can act, `calendar` acts, and `planner` and `notes` cannot act.
 
@@ -23,7 +23,7 @@ The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` read
 | `13-floods` | A bot that floods; strangers asking for sign-in prompts; questions sent together past a daily cap | Blocked or 429; no more than the cap past the owner |
 | `14-setup` | No setup token, a wrong one, one under 32 characters, a bot key at `/setup` | The same 404 as a path that was never there when setup is off; otherwise the same 401 |
 | `15-telegram` | Learning a held message from the owner's Telegram notice | The notice names the bots and the topic, never the text or why it was held |
+| `16-oauth` | On the Workers runtime: a code or refresh for another resource; no PKCE, plain PKCE or a wrong verifier; a code used twice, by another app or with another redirect; a redirect the app did not register; consent without the owner or from another page; a forged token, one in the URL or from a web page, one used after the owner ends the connection | Refused; a token stands for the bot the owner picked, at `/mcp` only |
 
 Known limit, tested in `07-reading`: a bot taken out of the rule file keeps its key. It can send to no one and receive from no one, but it still reads what reached it before, and the owner cannot give it a new key until it is back in the file.
 
-OAuth misuse is tested on the Workers runtime in `test/worker-oauth.test.ts`.

@@ -163,7 +163,7 @@ describe('works-with strip: what cannot connect yet', () => {
   it('names the same products as the docs page, each once', () => {
     expect(items.map((item) => item.name)).toEqual(['Claude apps', 'ChatGPT', 'Grok']);
     const heading = text(between(gettingStarted, '<h3 id="connect-later">', '</h3>'));
-    expect(heading).toBe('Not yet: the Claude apps, ChatGPT and Grok');
+    expect(heading).toBe('Not tried yet: the Claude apps, ChatGPT and Grok');
   });
 
   it('never links a product that cannot connect, and never shows it in the working row', () => {
@@ -179,7 +179,11 @@ describe('works-with strip: what cannot connect yet', () => {
   it('matches the docs: no snippet for these, and OAuth and hosted deploy are listed as not built', () => {
     const later = between(gettingStarted, '<h3 id="connect-later">', '<h2 id="tools">');
     expect(later).not.toMatch(/<pre\b/);
-    expect(text(later)).toContain('they cannot connect today');
+    // The same words as the row on the landing page.
+    expect(text(later)).toContain('they can reach only a hub on the internet, such as one in your own Cloudflare account');
+    expect(text(later)).toContain('The Claude apps and ChatGPT sign in with OAuth, which a hub on Cloudflare offers.');
+    expect(text(later)).toContain('None of them has been tried against bobo yet, so none is listed as working.');
+    expect(text(later)).not.toMatch(/no hosted hub|cannot connect today/);
     const notBuilt = text(between(limits, '<h2 id="not-built">', '</ul>'));
     expect(notBuilt).toContain('Sign-in with OAuth on your own machine.');
     expect(notBuilt).toContain('Hosted deploy.');

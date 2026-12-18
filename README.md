@@ -66,7 +66,7 @@ What is built:
 What is not built:
 
 - A dashboard. You answer a held message on a plain page, through its link.
-- The attack suite, a threat model, and a way to report a vulnerability.
+- A threat model and a way to report a vulnerability.
 - OAuth sign-in on Node.
 - A hosted bobo. You run your own hub.
 

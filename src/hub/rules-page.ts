@@ -65,7 +65,7 @@ const list = (items: string[]): string => `<ul>\n${items.map((item) => `<li>${es
 
 const decided = (label: string, decision: Decision): string =>
   `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(OUTCOME[decision.outcome])}.${
-    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason)).join(' '))}`
+    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome)).join(' '))}`
   }</dd>`;
 
 const options = (bots: string[], picked: string | undefined): string =>

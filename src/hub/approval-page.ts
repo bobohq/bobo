@@ -121,8 +121,13 @@ export function showHidden(text: string): { text: string; found: boolean } {
 
 const NAME = /^[a-z0-9_]{1,40}$/;
 
-/** One reason in plain words. The words are the hub's; a detail is placed in them only if it is a number or a plain name. */
-export function reasonInWords(reason: LogReason): string {
+/**
+ * One reason in plain words. The words are the hub's; a detail is placed in
+ * them only if it is a number or a plain name. `outcome` is what was decided:
+ * when no rule covers a message, the rule file's `unlisted_pair` blocks it or
+ * holds it for the owner, and the words say which.
+ */
+export function reasonInWords(reason: LogReason, outcome?: string): string {
   const rule = reason['rule'];
   const number = typeof rule === 'number' && Number.isSafeInteger(rule) ? String(rule + 1) : '';
   const detector = reason['detector'];
@@ -130,7 +135,9 @@ export function reasonInWords(reason: LogReason): string {
     case 'rule':
       return number === '' ? 'A rule of yours covers it.' : `Rule ${number} of your rule file covers it.`;
     case 'no_rule':
-      return 'No rule covers it, and your rule file says to ask.';
+      if (outcome === 'block') return 'No rule covers it, and your rule file blocks what no rule covers.';
+      if (outcome === 'ask') return 'No rule covers it, and your rule file says to ask you about it.';
+      return 'No rule covers it.';
     case 'path_check':
       return 'Together, these two bots read strangers, hold secrets and act outside.';
     case 'daily_cap':
@@ -174,7 +181,7 @@ export function askPage(
 ): string {
   const { text, found } = showHidden(message.text);
   const reasons = message.held.reasons
-    .map((reason) => `<li>${escapeHtml(reasonInWords(reason))}</li>`)
+    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask'))}</li>`)
     .join('\n');
   const kind = message.kind === 'reply' ? 'Reply' : 'Message';
   return htmlPage(

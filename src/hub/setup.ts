@@ -38,7 +38,7 @@ import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from './approva
 import { bearerKey, constantTimeEqual, registerBot } from './keys';
 import { isBotId } from './names';
 import { newEnrollLink } from './owner';
-import { botsInRuleFile } from './registration';
+import { botsInRuleFile, putRulesInUse } from './registration';
 import { changesOf, readProposal, takeProposal } from './proposals';
 import { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
 import {
@@ -166,19 +166,7 @@ export function createSetup(options: SetupOptions): Hono {
   });
 
   /** Puts a rule file that passed `parseRuleFile` in use. */
-  const putInUse = async (text: string, rules: RuleFile) => {
-    await options.writeRules(text);
-
-    // A bot's facts are kept with its key as well. Bring them in line with
-    // the file, so the hub and the policy describe each bot the same way.
-    const registered = new Map((await store.listBots()).map((bot) => [bot.id, bot]));
-    const listed = botsInRuleFile(rules);
-    for (const { id, facts } of listed) {
-      const bot = registered.get(id);
-      if (bot !== undefined) await store.putBot({ ...bot, facts });
-    }
-    return { ok: true, bots: listed.map(({ id }) => ({ id, has_key: registered.has(id) })) };
-  };
+  const putInUse = (text: string, rules: RuleFile) => putRulesInUse(store, options.writeRules, text, rules);
 
   /** The rule file in use, parsed. `undefined` if there is none or it can no longer be read. */
   const rulesInUse = async (): Promise<RuleFile | undefined> => {

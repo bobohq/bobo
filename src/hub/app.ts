@@ -34,7 +34,8 @@ import type { Evaluate } from './decide';
 import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
 import { buildMcpServer, type McpDeps } from './mcp';
-import { maySuggest } from './proposals';
+import { ownerRulesRoutes } from './owner-rules';
+import { maySuggest, type ProposalNotice } from './proposals';
 import { ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate';
@@ -103,6 +104,13 @@ export interface HubOptions {
    * reads it with `get_rules`. Without it, that tool gives only the sentences.
    */
   readRulesText?: () => string | undefined | Promise<string | undefined>;
+  /**
+   * Writes the rule file. With it, the owner can put rules a bot suggested
+   * in use from the page at `/owner/rules`. Without it, they can only reject them there.
+   */
+  writeRules?: (text: string) => void | Promise<void>;
+  /** Told when a bot suggested new rules. It gets names and counts, never the file or the bot's note. */
+  onProposal?: (notice: ProposalNotice) => void | Promise<void>;
 }
 
 /** What `onHeld` is told about a held message. */
@@ -161,6 +169,7 @@ export function createHub(options: HubOptions): Hub {
     holdMs: options.holdMs ?? DEFAULT_HOLD_MS,
     rateLimits,
     ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
+    ...(options.onProposal === undefined ? {} : { onProposal: options.onProposal }),
     ...(ring === undefined ? {} : { onDelivered: ring }),
     ...(links === undefined || onHeld === undefined
       ? {}
@@ -245,6 +254,18 @@ export function createHub(options: HubOptions): Hub {
       now,
       rateLimits,
       ...(options.clientAddress === undefined ? {} : { clientAddress: options.clientAddress }),
+    }),
+  );
+
+  // Rules a bot suggested, answered by the owner. See owner-rules.ts.
+  app.route(
+    '/',
+    ownerRulesRoutes({
+      store: options.store,
+      now,
+      loadRules: options.loadRules,
+      evaluate: deps.evaluate,
+      ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
     }),
   );
 

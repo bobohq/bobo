@@ -35,6 +35,8 @@ legend{font-weight:600;margin-bottom:.25rem}
 label{display:flex;align-items:center;gap:.75rem;min-height:3rem;margin:.5rem 0;padding:0 .75rem;border:1px solid;border-radius:.5rem;overflow-wrap:anywhere}
 input[type=radio]{flex:none;width:1.25rem;height:1.25rem;margin:0}
 .warn{font-weight:600}
+input[type=text],textarea,select{display:block;width:100%;box-sizing:border-box;min-height:3rem;margin:.25rem 0 1rem;padding:.5rem;font:inherit}
+details{margin:1.5rem 0}
 `;
 
 /**
@@ -42,7 +44,7 @@ input[type=radio]{flex:none;width:1.25rem;height:1.25rem;margin:0}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = '2yXc48vCSFCQZRuZaa1McQN+faHBhmRni9JVFR8hbFo=';
+export const PAGE_STYLE_HASH = 'wcpEXZZDumnTSQb0WukbMOcuN+y/qY8ULq/ikt+7FnM=';
 
 /**
  * Sent with every answer of the approval routes. No script, image or frame
@@ -118,7 +120,7 @@ export function showHidden(text: string): { text: string; found: boolean } {
 const NAME = /^[a-z0-9_]{1,40}$/;
 
 /** One reason in plain words. The words are the hub's; a detail is placed in them only if it is a number or a plain name. */
-function reasonInWords(reason: LogReason): string {
+export function reasonInWords(reason: LogReason): string {
   const rule = reason['rule'];
   const number = typeof rule === 'number' && Number.isSafeInteger(rule) ? String(rule + 1) : '';
   const detector = reason['detector'];

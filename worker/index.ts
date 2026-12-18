@@ -16,7 +16,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 import { createHub, parseDoorbells, parseRuleFile } from '../src/hub';
 import { createSetup } from '../src/hub/setup';
-import { isTelegramToken, telegramNotifier, type TelegramDeps } from '../src/hub/telegram';
+import { isTelegramToken, telegramNotifier, telegramProposalNotifier, type TelegramDeps } from '../src/hub/telegram';
 import { durableObjectStore } from '../src/store';
 import { oauthHub, type OAuthHub } from './oauth';
 
@@ -106,7 +106,10 @@ export class HubObject extends DurableObject<Env> {
       approvalSecret,
       doorbells: parseDoorbells(env.DOORBELLS),
       readRulesText: readRules,
-      ...(telegram === undefined ? {} : { onHeld: telegramNotifier(telegram) }),
+      writeRules,
+      ...(telegram === undefined
+        ? {}
+        : { onHeld: telegramNotifier(telegram), onProposal: telegramProposalNotifier(telegram) }),
       clientAddress,
       waitUntil: keepAlive,
     });

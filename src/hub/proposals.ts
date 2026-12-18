@@ -23,6 +23,19 @@ export const PROPOSAL_MS = 7 * 24 * 60 * 60 * 1000;
 /** The longest note a bot may add, in UTF-8 bytes. */
 export const MAX_NOTE_BYTES = 2 * 1024;
 
+/** What `onProposal` is told: names and counts the hub worked out, never the bot's file or note. */
+export interface ProposalNotice {
+  id: string;
+  /** The bot that suggested it. */
+  from: string;
+  added: number;
+  removed: number;
+  /** The suggestion lets more through than the rules in use. */
+  widens: boolean;
+  /** ISO 8601. When the suggestion stops waiting. */
+  expires_at: string;
+}
+
 export interface Proposal {
   id: string;
   /** The bot that suggested it. */

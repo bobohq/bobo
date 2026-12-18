@@ -27,6 +27,8 @@
 import { sha256Hex, type Store } from '../store';
 import type { HeldNotice } from './app';
 import { constantTimeEqual } from './keys';
+import type { ProposalNotice } from './proposals';
+import { RULES_PAGE_PATH } from './rules-page';
 
 export const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -224,6 +226,43 @@ export function noticeText(notice: HeldNotice, now: number): string {
     `The buttons work for ${span(Date.parse(notice.links_expire_at) - now)}. ` +
       `If nobody answers, the message is refused in ${span(Date.parse(notice.expires_at) - now)}.`,
   ].join('\n');
+}
+
+/**
+ * The words of a notice about rules a bot suggested. Only the hub's words,
+ * a bot id and counts: never the suggested file or the bot's note.
+ */
+export function proposalNoticeText(notice: ProposalNotice, now: number): string {
+  return [
+    `${notice.from} suggests new rules.`,
+    `It adds ${String(notice.added)} and removes ${String(notice.removed)} of the things your rules say.`,
+    ...(notice.widens ? ['It lets more through than your rules do now.'] : []),
+    '',
+    `Nothing changes until you put them in use. The suggestion waits ${span(Date.parse(notice.expires_at) - now)}.`,
+  ].join('\n');
+}
+
+/**
+ * Tells the owner's chat that a bot suggested new rules, with a button that
+ * opens the page where the owner reads and answers them, behind the passkey.
+ */
+export function telegramProposalNotifier(deps: TelegramDeps): (notice: ProposalNotice) => void {
+  const notify = async (notice: ProposalNotice): Promise<void> => {
+    const at = deps.now().getTime();
+    const chat = await readChat(deps.store, at);
+    if (chat === undefined) return;
+    await call(deps, 'sendMessage', {
+      chat_id: chat.chat_id,
+      text: proposalNoticeText(notice, at),
+      link_preview_options: { is_disabled: true },
+      reply_markup: { inline_keyboard: [[{ text: 'Open', url: chat.origin + RULES_PAGE_PATH }]] },
+    });
+  };
+  return (notice) => {
+    const work = notify(notice).catch(() => undefined);
+    if (deps.waitUntil === undefined) void work;
+    else deps.waitUntil(work);
+  };
 }
 
 /**

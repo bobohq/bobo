@@ -256,6 +256,8 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
     approvalSecret: APPROVAL_SECRET,
     now,
     ...(telegram === undefined ? {} : { telegram }),
+    // As worker/index.ts does it: the first-run page limits tries by address.
+    clientAddress: (request) => request.headers.get('cf-connecting-ip') ?? undefined,
   });
 
   const fetch = async (request: Request): Promise<Response> => {

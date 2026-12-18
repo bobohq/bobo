@@ -59,6 +59,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup</code></pre>
 
     <h3 id="cloudflare-rules">3. Send your rule file</h3>
+    <p>Connecting Claude Code and Codex? Their rule file is ready, and one command sends it and makes both keys: see <a href="#first-two">your first two bots</a>, then go on with step 5.</p>
     <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. Start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or start from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field. Here the file is <code>my-rules.yaml</code>.</p>
     <pre tabindex="0"><code>curl -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary @my-rules.yaml</code></pre>
     <pre tabindex="0"><code>curl.exe -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary "@my-rules.yaml"</code></pre>
@@ -108,7 +109,10 @@ curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"</c
     <h3 id="cloudflare-off">9. Switch setup off</h3>
     <p>When you are done, delete the setup token. Every setup route is then gone, and your bots, their keys and their connections keep working. Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.</p>
     <pre tabindex="0"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
-    <p>Once your phone has its passkey, nothing you do day to day needs the setup token. The token can do everything under <code>/setup</code>, so do not leave it set. To change the rules or a key later, or to add a new phone through step 5's link, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay. Deleting the Worker deletes everything in it.</p>
+    <p>Once your phone has its passkey, nothing you do day to day needs the setup token. The token can do everything under <code>/setup</code>, so do not leave it set. To change the rules or a key later, or to add a new phone through step 5's link, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay.</p>
+    <p>To take the hub down for good, delete the Worker. That deletes everything in it: the rules, the keys and the log.</p>
+    <pre tabindex="0"><code>npx wrangler delete</code></pre>
+    <p>wrangler may warn that it could not check whether the Worker owns any Container applications, which would keep running and billing. bobo deploys none.</p>
 
     <h2 id="first-two">Your first two bots: Claude Code and Codex</h2>
     <p>One agent asks the other for a second opinion, through your hub. This works the same with a hub on Cloudflare and with one on your machine. Here it is Claude Code asking Codex. With Cursor in place of Codex, use <a href="#connect-cursor">its snippet</a> and name the bot <code>cursor</code>.</p>

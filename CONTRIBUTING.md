@@ -82,7 +82,9 @@ Then point each bot at `$HUB/mcp` with the header `Authorization: Bearer <key>`,
 
 These steps have put a real hub on Cloudflare: the deploy, the secrets, the rule file and the passkey were run on a real account. No one new to bobo has walked them yet, and no hosted app has connected by OAuth yet (step 7). The free plan is enough: the Durable Object is SQLite-backed.
 
-You need a Cloudflare account, this repository checked out, and `npm ci` done. Use a shell that has `curl` (on Windows: Git Bash). The getting-started page on the site, `/docs/getting-started/#cloudflare`, has the same steps for owners, with each command in Windows PowerShell too.
+The getting-started page on the site, `/docs/getting-started/#cloudflare`, is the owner's version of these steps, with each command in Windows PowerShell too. Change the two together. `test/site-docs.test.js` holds that page to the code.
+
+You need a Cloudflare account, this repository checked out, and `npm ci` done. Use a shell that has `curl` and `openssl` (on Windows: Git Bash, or the PowerShell lines on the site). Keep the same terminal open from step 3 to the end: it holds the hub's address and the setup token.
 
 1. **Sign in.** This opens a browser and asks you to allow wrangler.
 
@@ -96,22 +98,23 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    npx wrangler deploy
    ```
 
-   The hub is now up and closed: it has no rule file, no bots and no setup routes.
+   The hub is now up and closed: it has no rule file, no bots and no setup routes. If the account already has a Worker named `bobo` that is not this hub, add `--name` and another name to every `wrangler` command here, or that Worker is replaced.
 
-3. **Set the setup token.** Make one, keep it in your password manager, and paste it when wrangler asks. It is stored as a Worker secret and never shown again.
-
-   ```sh
-   openssl rand -hex 32
-   npx wrangler secret put SETUP_TOKEN
-   ```
-
-4. **Send your rule file.** Write it as [docs/policy/rule-file.md](docs/policy/rule-file.md) describes; `node/rules.example.yaml` is a start. Do not put the token in a file in this repository.
+3. **Set the two secrets.** `SETUP_TOKEN` opens the [setup routes](ARCHITECTURE.md#setup-routes). `APPROVAL_SECRET` signs the links that allow or deny a held message. Each is 32 random bytes, piped straight into wrangler, so neither is pasted or shown. wrangler trims the trailing newline from a piped secret. Never use one value for both.
 
    ```sh
    HUB=https://bobo.<your-subdomain>.workers.dev
-   read -rs SETUP_TOKEN    # paste the token, press Enter; nothing is shown
-   AUTH="authorization: Bearer $SETUP_TOKEN"
+   T=$(openssl rand -hex 32)
+   printf %s "$T" | npx wrangler secret put SETUP_TOKEN
+   openssl rand -hex 32 | npx wrangler secret put APPROVAL_SECRET
+   AUTH="authorization: Bearer $T"
+   ```
 
+   `T` lives only in this shell. Do not put it in a file in this repository. When you need setup again, make a new token the same way. A value shorter than 32 characters leaves the setup routes off, or leaves held messages with no links.
+
+4. **Send your rule file.** Write it as [docs/policy/rule-file.md](docs/policy/rule-file.md) describes; `node/rules.example.yaml` is a start.
+
+   ```sh
    curl -s -X PUT "$HUB/setup/rules" -H "$AUTH" --data-binary @my-rules.yaml
    ```
 
@@ -123,7 +126,7 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    curl -s -X POST "$HUB/setup/bots/<bot-id>/key" -H "$AUTH"
    ```
 
-6. **Add your passkey.** Ask for a one-time link and open it on the phone you will approve from. It works once, for 15 minutes. Your phone asks for your face, your fingerprint or your screen lock.
+6. **Add your passkey.** Ask for a one-time link and open it on the phone you will approve from. It works once, for 15 minutes. Your phone asks for your face, your fingerprint or your screen lock. Opened on a computer instead, the browser may offer to save the passkey on a phone through a QR code: registration does not pin the authenticator to this device.
 
    ```sh
    curl -s -X POST "$HUB/setup/owner-link" -H "$AUTH"
@@ -137,43 +140,36 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    curl -s -X POST "$HUB/setup/bots/<bot-id>/disconnect" -H "$AUTH"
    ```
 
-8. **Check.** Let one bot send the other a message your rules allow, and one they do not. Then read the log: the first is `allow`, the second `block`, and `check.ok` is `true`.
+8. **Check.** Let one bot send the other a message your rules allow, and one they do not. A bot learns of a message only when it reads its inbox, unless it has a doorbell, so tell the second bot to read it. Then read the log: the first is `allow`, the second `block`, and `check.ok` is `true`.
 
    ```sh
    curl -s "$HUB/setup/log" -H "$AUTH"
    ```
 
-9. **Switch setup off.** With the secret gone, every `/setup` path is a 404. The bots, their keys and their connections keep working.
+9. **Answer held messages.** The links come from `GET /setup/held`, so the setup token has to be set while you answer this way:
 
    ```sh
-   npx wrangler secret delete SETUP_TOKEN
+   curl -s "$HUB/setup/held" -H "$AUTH"
    ```
 
-If your rules hold messages for you, the hub needs a second secret to sign the links that answer them. Make another value and set it the same way. It is not the setup token: do not reuse that value.
+   Open a message's `allow_url` or `deny_url` in a browser and press Allow or Deny. A link works for 15 minutes: ask for the list again to get new ones. Without `APPROVAL_SECRET`, held messages are listed without links and stay held. A held message expires after 24 hours.
 
-```sh
-openssl rand -hex 32
-npx wrangler secret put APPROVAL_SECRET
-```
+   To be told on Telegram instead, make a Telegram bot for bobo alone: talk to @BotFather, send `/newbot`, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Set the token as a secret and pair your chat:
 
-Until there is a doorbell, the links come from `GET /setup/held`, so the setup token has to be set while you answer held messages:
+   ```sh
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
+   curl -s -X POST "$HUB/setup/telegram/start" -H "$AUTH"
+   # open the url it gives you in Telegram and press Start, then:
+   curl -s -X POST "$HUB/setup/telegram/finish" -H "$AUTH"
+   ```
 
-```sh
-curl -s "$HUB/setup/held" -H "$AUTH"
-```
+   The bot says hello in your chat. From then on each held message gets a notice there, with Allow and Deny buttons. It names the bots and the topic, never what the message says. See [Telling the owner on Telegram](ARCHITECTURE.md#telling-the-owner-on-telegram).
 
-Open a message's `allow_url` or `deny_url` in a browser and press Allow or Deny. Without `APPROVAL_SECRET`, held messages are listed without links and stay held. A held message expires after 24 hours.
+10. **Switch setup off.** Do this last: after Telegram is paired, or when you are done answering held messages from the terminal. With the secret gone, every `/setup` path is a 404. The bots, their keys, their connections and the Telegram pairing keep working.
 
-To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send `/newbot`, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Set the token as a secret, deploy, and pair your chat:
-
-```sh
-npx wrangler secret put TELEGRAM_BOT_TOKEN
-curl -s -X POST "$HUB/setup/telegram/start" -H "$AUTH"
-# open the url it gives you in Telegram and press Start, then:
-curl -s -X POST "$HUB/setup/telegram/finish" -H "$AUTH"
-```
-
-The bot says hello in your chat. From then on each held message gets a notice there, with Allow and Deny buttons. It names the bots and the topic, never what the message says. See [Telling the owner on Telegram](ARCHITECTURE.md#telling-the-owner-on-telegram).
+    ```sh
+    npx wrangler secret delete SETUP_TOKEN
+    ```
 
 A bot that runs only when something starts it can have a [doorbell](ARCHITECTURE.md#doorbells): a webhook the hub calls when a message is delivered to it. Put each bot's webhook URL and key in one JSON secret, on one line:
 
@@ -184,7 +180,7 @@ npx wrangler secret put DOORBELLS
 
 The hub reads it when it starts. An entry with a URL that is not https, or that names this machine or a private network, is left out.
 
-To change the rules or replace a key later, set the secret again (step 3), do the change, and delete the secret again. To deploy new code, run `npx wrangler deploy` again: the data, the rule file and the keys stay.
+To change the rules or replace a key later, set a new setup token (step 3), make the change, and delete the token again. To deploy new code, run `npx wrangler deploy` again: the data, the rule file and the keys stay.
 
 What to know before relying on it:
 

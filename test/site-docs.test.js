@@ -276,6 +276,12 @@ describe('docs pages: honest about what exists', () => {
     const sh = all(cloudflare, /curl -s ([^\n]+)/g);
     const powershell = all(cloudflare, /curl\.exe -s ([^\n]+)/g);
     expect(powershell.map((line) => line.replace('"@my-rules.yaml"', '@my-rules.yaml'))).toEqual(sh);
+    // The setup helper the page offers is the one package.json runs, with the variables it reads.
+    expect(JSON.parse(read('package.json')).scripts.setup).toBe('tsx node/setup.ts');
+    expect(cloudflare).toContain('BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup');
+    expect(cloudflare).toContain('$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup');
+    expect(read('node/setup.ts')).toContain("token: process.env['BOBO_SETUP_TOKEN'],");
+    expect(read('node/setup.ts')).toContain("process.env['BOBO_HUB']");
     // OAuth is offered on Cloudflare, and no hosted app is claimed to connect.
     expect(read('worker/index.ts')).toContain("import { oauthHub, type OAuthHub } from './oauth';");
     expect(cloudflare).toContain('No hosted app has been tried this way yet');

@@ -374,6 +374,34 @@ describe('docs pages: honest about what exists', () => {
     expect(read('src/hub/telegram.ts')).toContain("[[{ text: 'Open', url: chat.origin + RULES_PAGE_PATH }]]");
   });
 
+  it('getting started: the passkey from the phone, and what still needs a terminal', () => {
+    const html = written['getting-started'];
+    const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="first-two">')));
+    const firstRun = read('src/hub/first-run.ts');
+    const setup = read('src/hub/setup.ts');
+    // The first-run page is at the address the page gives, and is one of the setup routes.
+    expect(firstRun).toContain("export const FIRST_RUN_PATH = '/setup/start';");
+    expect(setup).toContain('firstRunRoutes({');
+    expect(cloudflare).toContain('https://bobo.<your-subdomain>.workers.dev/setup/start');
+    // It works only while the hub has no passkey, then sends the owner to sign in.
+    expect(firstRun).toContain('<h1>This hub already has its owner</h1>');
+    expect(firstRun).toContain('href="${OWNER_PATH}/sign-in"');
+    expect(cloudflare).toContain('The page works only while the hub has no passkey. After that it adds none, and sends you to sign in.');
+    // A new phone gets its passkey from the owner link, which needs the token.
+    expect(firstRun).toContain('POST /setup/owner-link, which is how an owner adds a new phone');
+    expect(cloudflare).toContain("or to add a new phone through step 5's link, give the hub a new setup token");
+    // Removing the token switches every setup route off, the first-run page with them.
+    expect(setup).toContain('removing the token switches setup off');
+    expect(cloudflare).toContain('The token can do everything under /setup, so do not leave it set.');
+    // Sending a rule file and making keys: only the setup routes, behind the token in a header.
+    expect(setup).toContain("app.put('/setup/rules'");
+    expect(setup).toContain("app.post('/setup/bots/:id/key'");
+    for (const file of ['src/hub/first-run.ts', 'src/hub/owner.ts', 'src/hub/owner-page.ts']) {
+      expect(read(file), file).not.toMatch(/registerBot|writeRules|putRulesInUse/);
+    }
+    expect(cloudflare).toContain("Sending your rule file and making your bots' keys (steps 3 and 4) still need a terminal for now: no page does them yet.");
+  });
+
   it('getting started lists the tools the hub registers, all of them', () => {
     const registered = all(read('src/hub/mcp.ts'), /server\.registerTool\(\s*'([a-z_]+)'/g);
     expect(registered.length).toBeGreaterThan(0);

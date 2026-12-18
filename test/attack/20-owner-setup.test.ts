@@ -142,7 +142,9 @@ describe('the owner’s setup page: who may change anything', () => {
     const rules = await fingerprint(hub, owner);
     const huge = `${RULES}#${'x'.repeat(4 * MAX_RULE_FILE_BYTES)}`;
     const response = await post(hub, '/owner/setup/rules', { text: huge, rules }, { owner });
-    expect(response.status).toBe(400);
+    // Refused unread: the owner gets the page back with the reason, and nothing changes.
+    expect(response.status).toBe(413);
+    expect(await response.text()).toContain('Not put in use: The rule file is larger than');
     expect(hub.rules()).toBe(RULES);
   });
 });

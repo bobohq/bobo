@@ -112,6 +112,7 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `GET /owner/setup` | The owner's setup page, for a phone: the address the bots connect to, each bot the rule file lists with whether it has a key, and the rule file. |
 | `POST /owner/setup/key` | A new key for a bot the rule file lists, shown once. |
 | `POST /owner/setup/rules` | Puts a pasted rule file in use. |
+| `GET /owner/log` | What happened, newest first, 25 entries a page (`?before=` for older ones), each in the hub's words, with whether the page's chain holds. It only reads, a page at a time, with `readLogBackward` and `verifyLogPage`. Names, topics and app names come from bots and apps: they are escaped, with hidden characters written out. |
 
 - **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link` with the setup token, or gets one from the first-run page (see [Setup routes](#setup-routes)). On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.
 - **Every challenge is the hub's, used once, for 5 minutes.** It is kept in the store with what it is for: one link's enrollment, or a sign-in. A challenge for one cannot be used for the other.

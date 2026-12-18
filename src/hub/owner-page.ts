@@ -138,6 +138,7 @@ export function signedInPage(passkeys: number, signOut: string): string {
 <p>${PRODUCT_NAME} knows ${String(passkeys)} passkey${passkeys === 1 ? '' : 's'} of yours.</p>
 <ul>
 <li><a href="/owner/setup">Your hub: bots, keys and the rule file</a></li>
+<li><a href="/owner/log">What happened</a></li>
 <li><a href="/owner/rules">Rules a bot suggested</a></li>
 </ul>
 <form method="post" action="${escapeHtml(signOut)}"><button type="submit">Sign out</button></form>`,

@@ -402,6 +402,20 @@ describe('docs pages: honest about what exists', () => {
     expect(cloudflare).toContain("Sending your rule file and making your bots' keys (steps 3 and 4) still need a terminal for now: no page does them yet.");
   });
 
+  it('getting started: what the L1 walk asked for, as the code does it', () => {
+    const html = written['getting-started'];
+    const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="first-two">')));
+    // Step 3 sends Claude Code and Codex to the ready file, whose one command makes both keys.
+    expect(html).toContain('<h2 id="first-two">');
+    expect(cloudflare).toContain('Their rule file is ready, and one command sends it and makes both keys');
+    expect(text(html)).toContain('npm run setup -- --rules two-agents.yaml --keys all --no-passkey');
+    expect(read('node/setup.ts')).toMatch(/keys: \{ type: 'string' \}/);
+    // Deleting the Worker: the warning about Containers does not apply, because bobo deploys none.
+    const wrangler = read('wrangler.jsonc');
+    expect(wrangler).not.toMatch(/"containers"/);
+    expect(cloudflare).toContain('npx wrangler delete');
+    expect(cloudflare).toContain('bobo deploys none.');
+  });
   it('getting started lists the tools the hub registers, all of them', () => {
     const registered = all(read('src/hub/mcp.ts'), /server\.registerTool\(\s*'([a-z_]+)'/g);
     expect(registered.length).toBeGreaterThan(0);

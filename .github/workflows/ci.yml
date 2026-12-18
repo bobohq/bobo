@@ -27,4 +27,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Launch gate: every attack scenario ends blocked or held.
+      - name: attack suite
+        run: npm run test:attack
       - run: npm run site:build

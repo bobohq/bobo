@@ -161,7 +161,7 @@ const expectNotTold = () => {
   expect(decisions).toContain('a hub on your own machine does not tell you when a message waits for you');
   expect(decisions).toContain('A hub on Cloudflare can also tell you on Telegram');
   expect(read('worker/index.ts')).toContain('onHeld: telegramNotifier(telegram)');
-  expect(read('SECURITY.md')).toContain('Not built yet: telling the owner on Node that a message waits, the dashboard, the attack suite, and OAuth on Node.');
+  expect(read('SECURITY.md')).toContain('Not built yet: telling the owner on Node that a message waits, the dashboard, and OAuth on Node.');
   // The hub tells one place that it holds a message: whoever started it, through onHeld.
   expect(read('node/serve.ts')).toContain('onHeld: (held) => {');
 };

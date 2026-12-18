@@ -68,20 +68,61 @@ const isPrivateV4 = (address: number): boolean =>
     return Math.floor(address / size) === Math.floor(start / size);
   });
 
-/** Whether an IPv6 literal, without its brackets, is not a public address. */
+/** The eight 16-bit groups of an IPv6 literal as the URL parser writes it, or `undefined`. */
+const v6Groups = (host: string): number[] | undefined => {
+  const halves = host.split('::');
+  if (halves.length > 2) return undefined;
+  const read = (half: string | undefined): number[] | undefined => {
+    if (half === undefined || half === '') return [];
+    const groups = half.split(':');
+    if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return undefined;
+    return groups.map((group) => parseInt(group, 16));
+  };
+  const head = read(halves[0]);
+  const tail = read(halves[1]);
+  if (head === undefined || tail === undefined) return undefined;
+  if (halves.length === 1) return head.length === 8 ? head : undefined;
+  const missing = 8 - head.length - tail.length;
+  return missing < 1 ? undefined : [...head, ...Array<number>(missing).fill(0), ...tail];
+};
+
+/** The IPv4 address that two groups carry. */
+const v4Of = (high: number | undefined, low: number | undefined): number => (high ?? 0) * 65536 + (low ?? 0);
+
+/**
+ * Whether an IPv6 literal, without its brackets, is not a public address.
+ * An address that carries an IPv4 address inside it is judged by that IPv4
+ * address: mapped and translated, NAT64 (64:ff9b::/96) and 6to4 (2002::/16).
+ * Teredo (2001::/32) hides its address, and local-use NAT64 (64:ff9b:1::/48)
+ * reaches a private network by definition, so both are refused whole.
+ */
 const isPrivateV6 = (host: string): boolean => {
-  const lower = host.toLowerCase();
-  if (lower === '::' || lower === '::1') return true;
-  // Mapped IPv4, as the URL parser writes it: ::ffff:7f00:1.
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower);
-  if (mapped !== null) {
-    return isPrivateV4(parseInt(mapped[1] ?? '0', 16) * 65536 + parseInt(mapped[2] ?? '0', 16));
+  const groups = v6Groups(host.toLowerCase());
+  if (groups === undefined) return true;
+  const [first = 0, second = 0, third = 0] = groups;
+  // ::/64 holds the unspecified and loopback addresses, the old
+  // IPv4-compatible form, and IPv4 mapped (::ffff:a.b.c.d) or translated
+  // (::ffff:0:a.b.c.d). Only the last two can name a public host.
+  if (groups.slice(0, 4).every((group) => group === 0)) {
+    const carriesV4 =
+      (groups[4] === 0 && groups[5] === 0xffff) || (groups[4] === 0xffff && groups[5] === 0);
+    return !carriesV4 || isPrivateV4(v4Of(groups[6], groups[7]));
   }
-  const first = parseInt(lower.split(':')[0] ?? '', 16);
-  if (Number.isNaN(first)) return true;
+  if (first === 0x64 && second === 0xff9b) {
+    if (third === 1) return true;
+    return groups.slice(2, 6).some((group) => group !== 0) || isPrivateV4(v4Of(groups[6], groups[7]));
+  }
+  if (first === 0x2002) return isPrivateV4(v4Of(second, third));
+  if (first === 0x2001 && second === 0) return true;
   // fc00::/7 unique local, fe80::/10 link-local, ff00::/8 multicast.
   return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00;
 };
+
+/**
+ * Names that the standards keep for private networks: `.internal` (where
+ * cloud metadata services live), `.local` (multicast DNS) and `.home.arpa`.
+ */
+const PRIVATE_SUFFIXES = ['.internal', '.local', '.home.arpa'];
 
 /**
  * Whether a URL may receive rings: https, no user name or password, and a
@@ -100,6 +141,7 @@ export function isDoorbellUrl(value: string): boolean {
   if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return false;
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   if (host === '' || host === 'localhost' || host.endsWith('.localhost')) return false;
+  if (PRIVATE_SUFFIXES.some((suffix) => host === suffix.slice(1) || host.endsWith(suffix))) return false;
   if (host.startsWith('[')) return !isPrivateV6(host.slice(1, -1));
   const v4 = v4Number(host);
   if (v4 !== undefined) return !isPrivateV4(v4);

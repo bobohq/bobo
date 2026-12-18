@@ -28,6 +28,7 @@
       <li>It takes your word for the risk facts.<span>The path check works from the three answers you give for each bot. A wrong answer weakens it.</span></li>
       <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways. A secret written another way passes. Closed lines and fixed answer shapes do the real work.</span></li>
       <li>A key is the bot.<span>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</span></li>
+      <li>Taking a bot out of the rule file does not take its key.<span>It can send to no one and receive from no one, but it can still read what reached it before. You cannot give it a new key until it is back in the file.</span></li>
       <li>A link is your answer.<span>Whoever has a link to a held message can allow it or deny it, for the 15 minutes the link works. There is no sign-in in front of it.</span></li>
       <li>You allow words, not truth.<span>A held message shows you what the sending bot wrote. A tricked bot's words can mislead you too.</span></li>
       <li>The log shows tampering. It does not prevent it.<span>Entries are chained by hash, so a changed, removed, added or reordered entry is detected. Entries cut from the end are detected only if you kept the last hash somewhere the hub cannot write.</span></li>
@@ -40,7 +41,6 @@
       <li>A dashboard.<span>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</span></li>
       <li>Sign-in with OAuth on your own machine.<span>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</span></li>
       <li>Telling you a message waits, on your own machine.<span>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</span></li>
-      <li>The attack suite.<span>The planned set of attack tests, each of which must end blocked or held, is not written.</span></li>
       <li>A threat model, a release and a way to report a vulnerability.<span>None of them exists yet.</span></li>
     </ul>
     <p>The front page shows a one-click deploy, first-run screens and times. Those are the plan, not what exists today.</p>
@@ -58,6 +58,7 @@
       <li>A held message is delivered only if you allow it through its link, and then once. A link is signed, is for one message, and works once, for 15 minutes. Opening a link changes nothing: only pressing a button answers.</li>
       <li>A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward <code>per_day</code>.</li>
       <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
+      <li>An attack suite drives the hub as a stranger or a tricked bot would, and every scenario must end blocked or held. It runs on every change, and a change that lets one through cannot pass.</li>
       <li>The log is a hash chain, and a changed, removed, added or reordered entry is detected.</li>
       <li>You sign in to your hub with a passkey, added through a link that works once. There is no password, and the hub keeps nothing that could sign anyone in.</li>
       <li>A bot can send 30 messages a minute and 300 an hour. Past that, the hub blocks what it sends, and the log notes it once. A message text is limited to 16 KiB and a request to 128 KiB.</li>

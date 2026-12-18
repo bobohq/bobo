@@ -7,9 +7,20 @@
   "engines": {
     "node": ">=22.13.0"
   },
+  "cloudflare": {
+    "bindings": {
+      "SETUP_TOKEN": {
+        "description": "Opens your hub's setup, which you need right after this deploy to send your rule file, make your bots' keys and add your passkey. Use 32 or more random characters, and keep them until setup is done: a shorter value leaves setup off. On a computer, `openssl rand -hex 32` makes one. Then follow [getting started from step 3](https://bobo.fyi/docs/getting-started/#cloudflare-rules)."
+      },
+      "APPROVAL_SECRET": {
+        "description": "Signs the links that allow or deny a message your rules hold for you. Use 32 or more random characters, not the same as SETUP_TOKEN. You never need it again, so it need not be kept. A shorter value means held messages get no links and stay held."
+      }
+    }
+  },
   "scripts": {
     "dev": "tsx node/serve.ts",
     "dev:worker": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "setup": "tsx node/setup.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p node && tsc --noEmit -p worker && tsc --noEmit -p test/workers && tsc --noEmit -p site",
     "test": "vitest run",

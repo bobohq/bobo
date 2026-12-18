@@ -7,6 +7,10 @@
 // redirect the app did not register, a consent the owner did not give, and
 // a token that is forged, sent in the URL, sent from a web page, or used
 // after the owner ended the connection.
+//
+// And none of it happens out of the owner's sight: every connection leaves
+// an entry in the log, with the bot, the app's name made plain and where it
+// sends the owner back to, and the log still verifies.
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -92,12 +96,12 @@ afterAll(async () => {
   await workers.close();
 });
 
-async function register(redirect = REDIRECT): Promise<string> {
+async function register(redirect = REDIRECT, name = 'Muse'): Promise<string> {
   const response = await workers.fetch('/oauth/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      client_name: 'Muse',
+      client_name: name,
       redirect_uris: [redirect],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -340,5 +344,56 @@ describe('OAuth misuse', () => {
     expect((await mcp(access_token)).status).toBe(401);
     const refreshed = await token({ grant_type: 'refresh_token', refresh_token, client_id: grant.client });
     expect(refreshed.status).toBe(400);
+  });
+});
+
+interface LogRead {
+  check: { ok: boolean };
+  entries: { event: { type: string } & Record<string, unknown> }[];
+}
+
+const connections = async (): Promise<LogRead['entries'][number]['event'][]> => {
+  const log = (await (await setup('/setup/log')).json()) as LogRead;
+  expect(log.check).toMatchObject({ ok: true });
+  return log.entries.map((entry) => entry.event).filter((event) => event.type === 'connection');
+};
+
+describe('the log of connections', () => {
+  it('shows every app the owner connects, as which bot, under a plain name, and nothing else', async () => {
+    const before = await connections();
+
+    // Answers that connect nothing leave nothing: the owner refuses, or
+    // picks a bot the rule file does not list, or a page elsewhere answers.
+    const client = await register();
+    const { challenge } = await pkce();
+    expect((await consent(authorizeUrl(client, challenge), { decision: 'refuse' })).headers.get('location') ?? '').not.toContain('code=');
+    expect((await consent(authorizeUrl(client, challenge), { decision: 'connect', bot: 'owner' })).headers.get('location') ?? '').not.toContain('code=');
+    expect(await connections()).toEqual(before);
+
+    // An app names itself to look like something else: a bot the owner
+    // trusts, turned around and padded with characters nobody sees.
+    const name = `finance\u202e\u200bgnikcab`;
+    const tricky = await register(REDIRECT, name);
+    const pair = await pkce();
+    const answered = await consent(authorizeUrl(tricky, pair.challenge), { decision: 'connect', bot: 'muse' });
+    const code = new URL(answered.headers.get('location') ?? '').searchParams.get('code') ?? '';
+    expect(code).not.toBe('');
+
+    const after = await connections();
+    expect(after.slice(0, before.length)).toEqual(before);
+    expect(after.slice(before.length)).toEqual([
+      expect.objectContaining({
+        type: 'connection',
+        bot: 'muse',
+        client: 'finance[U+202E][U+200B]gnikcab',
+        client_domain: null,
+        redirect_host: 'bot.example',
+      }),
+    ]);
+
+    // Using the code adds no second entry, and the log still verifies.
+    const used = await exchange({ client: tricky, verifier: pair.verifier, code });
+    expect(used.status).toBe(200);
+    expect(await connections()).toEqual(after);
   });
 });

@@ -70,7 +70,7 @@ Doorbells (`test/hub-doorbell.test.ts`):
 
 - A ring says only that a message arrived for that bot. It carries no message text, no sender, no topic and no message id, so it gives nothing away and a forged ring can only make a bot read its inbox.
 - A ring carries the doorbell's key as a bearer token and signs its body with it, in the Standard Webhooks format.
-- A doorbell URL must be https and must not hold a user name or password. A URL that names this machine or a private network, by name or by address in any spelling, is refused, and a ring never follows a redirect. A name is not looked up, so a public name that leads to a private address is not caught.
+- A doorbell URL must be https and must not hold a user name or password. A URL that names this machine or a private network, by name or by address in any spelling, is refused, and so is an IPv6 address that carries a private IPv4 address inside it (mapped, NAT64, 6to4 or Teredo) and a name under `.internal`, `.local` or `.home.arpa`. A ring never follows a redirect. A name is not looked up, so a public name that leads to a private address is not caught.
 - Ringing never changes a delivery. Only a delivered message rings, after it is stored and logged. A ring that fails is not tried again, and rings to one bot are at least 5 seconds apart.
 
 `wait_for_reply` only reads (`test/hub-wait-for-reply.test.ts`). It answers only for a message the caller sent: another bot's message, a reply and an id that does not exist all get the same `unknown`. It shows a reply only once it is delivered.

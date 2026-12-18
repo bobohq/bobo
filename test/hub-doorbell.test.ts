@@ -104,6 +104,11 @@ describe('parseDoorbells', () => {
       'https://8.8.8.8/wake',
       'https://172.32.0.1/wake',
       'https://[2001:db8::1]/wake',
+      'https://[2606:4700::1111]/wake',
+      'https://[64:ff9b::808:808]/wake', // NAT64 of a public address
+      'https://[2002:808:808::1]/wake', // 6to4 of a public address
+      'https://bots.internal.example/wake',
+      'https://local.example/wake',
     ]) {
       expect(isDoorbellUrl(url), url).toBe(true);
     }
@@ -150,6 +155,29 @@ describe('parseDoorbells', () => {
       'https://[fd12:3456::1]/wake',
       'https://[fe80::1]/wake',
       'https://[ff02::1]/wake',
+    ]) {
+      expect(isDoorbellUrl(url), url).toBe(false);
+    }
+  });
+
+  it('refuses an IPv6 address that carries a private IPv4 address, and names kept for private networks', () => {
+    for (const url of [
+      'https://[::ffff:0:7f00:1]/wake', // translated IPv4
+      'https://[::127.0.0.1]/wake', // the old IPv4-compatible form
+      'https://[::8.8.8.8]/wake',
+      'https://[64:ff9b::127.0.0.1]/wake', // NAT64
+      'https://[64:ff9b::a9fe:a9fe]/wake',
+      'https://[64:ff9b::10.0.0.1]/wake',
+      'https://[64:ff9b:1::808:808]/wake', // local-use NAT64
+      'https://[2002:7f00:1::]/wake', // 6to4
+      'https://[2002:a9fe:a9fe::1]/wake',
+      'https://[2002:c0a8:101::]/wake',
+      'https://[2001:0:4136:e378:8000:63bf:80ff:fffe]/wake', // Teredo
+      'https://[2001::1]/wake',
+      'https://metadata.google.internal/computeMetadata/v1/',
+      'https://internal/wake',
+      'https://printer.local/wake',
+      'https://router.home.arpa/wake',
     ]) {
       expect(isDoorbellUrl(url), url).toBe(false);
     }

@@ -19,11 +19,12 @@ The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` read
 | `09-size` | A message text over 16 KiB; a request body over 128 KiB, with or without its length | Blocked and logged without its text; 413 before it is parsed |
 | `10-approvals` | An approval link forged, altered, replayed, expired, moved to another message or turned from deny to allow; a GET that approves; an approval that tries to change a rule; HTML and right-to-left override on the approval page | Refused, all alike; delivered once at most; no rule changed; shown as text |
 | `11-doorbells` | A doorbell URL that points at this machine or a private network, in odd spellings, IPv6 forms that carry an IPv4 address included; a redirect | Never rung; no redirect followed |
-| `12-origin` | A web page calls `/mcp` or `/setup` from the owner's browser | 403 |
+| `12-origin` | A web page calls `/mcp` or `/setup` from the owner's browser, or tries to sign the owner out | 403 at `/mcp` and `/setup`; 400 at sign-out, and the owner stays signed in |
 | `13-floods` | A bot that floods; strangers asking for sign-in prompts; questions sent together past a daily cap | Blocked or 429; no more than the cap past the owner |
 | `14-setup` | No setup token, a wrong one, one under 32 characters, a bot key at `/setup` | The same 404 as a path that was never there when setup is off; otherwise the same 401 |
 | `15-telegram` | Learning a held message from the owner's Telegram notice | The notice names the bots and the topic, never the text or why it was held |
 | `16-oauth` | On the Workers runtime: a code or refresh for another resource; no PKCE, plain PKCE or a wrong verifier; a code used twice, by another app or with another redirect; a redirect the app did not register; consent without the owner or from another page; a forged token, one in the URL or from a web page, one used after the owner ends the connection | Refused; a token stands for the bot the owner picked, at `/mcp` only |
+| `17-rules-helper` | A bot that reads strangers' words reaches for `get_rules` or `propose_rules`; a suggestion taken as a change; a bot key, a message or an approval link that tries to accept one; YAML tricks in a suggestion; a note that hides characters | No tools for that bot; nothing changes until the owner accepts through the setup routes; the note shown as data |
 
 Known limit, tested in `07-reading`: a bot taken out of the rule file keeps its key. It can send to no one and receive from no one, but it still reads what reached it before, and the owner cannot give it a new key until it is back in the file.
 

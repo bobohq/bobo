@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createHub, newEnrollLink, SESSION_COOKIE } from '../src/hub/index';
 import { OWNER_PATH } from '../src/hub/owner';
+import { reasonInWords } from '../src/hub/approval-page';
 import { LOG_PAGE_PATH, OWNER_LOG_PAGE } from '../src/hub/owner-log';
 import { MemoryStore } from '../src/store/index';
 import type { LogEntry, LogEvent } from '../src/store/index';
@@ -100,7 +101,9 @@ describe('the owner log page', () => {
     expect(html).toContain(
       '<p>Every entry up to here fits the chain from the very first one. A page cannot show whether newer entries were cut away.</p>',
     );
-    expect(html).toContain('A message from duet to muse on &quot;topic-1&quot;: it was blocked.');
+    expect(html).toContain(
+      'A message from duet to muse on &quot;topic-1&quot;: it was blocked.</p>\n<ul><li>No rule covers it, and your rule file blocks what no rule covers.</li></ul>',
+    );
     expect(html).toContain(
       'A message from duet to muse on &quot;topic-2&quot;: it waited for you.</p>\n<ul><li>Rule 1 of your rule file covers it.</li></ul>',
     );
@@ -191,5 +194,17 @@ describe('the owner log page', () => {
     for (const path of [OWNER_PATH, `${OWNER_PATH}/setup`]) {
       expect(await (await fetch(path, { headers: { cookie } })).text(), path).toContain(`href="${LOG_PAGE_PATH}"`);
     }
+  });
+});
+
+describe('the words for a message no rule covers', () => {
+  it('say what the rule file did with it: blocked, or asked the owner', () => {
+    expect(reasonInWords({ code: 'no_rule' }, 'block')).toBe(
+      'No rule covers it, and your rule file blocks what no rule covers.',
+    );
+    expect(reasonInWords({ code: 'no_rule' }, 'ask')).toBe(
+      'No rule covers it, and your rule file says to ask you about it.',
+    );
+    expect(reasonInWords({ code: 'no_rule' })).toBe('No rule covers it.');
   });
 });

@@ -75,7 +75,9 @@ export function entryInWords(entry: LogEntry): string {
       const what = event.kind === 'reply' ? 'A reply' : 'A message';
       const to = event.to === null ? 'no bot it could name' : shown(event.to);
       const topic = event.topic === null ? '' : ` on &quot;${shown(event.topic)}&quot;`;
-      const reasons = event.reasons.map((reason) => `<li>${escapeHtml(reasonInWords(reason))}</li>`).join('');
+      const reasons = event.reasons
+        .map((reason) => `<li>${escapeHtml(reasonInWords(reason, event.outcome))}</li>`)
+        .join('');
       return `${head}<br>${what} from ${shown(event.from)} to ${to}${topic}: ${OUTCOME[event.outcome] ?? 'it was blocked'}.</p>${
         reasons === '' ? '' : `\n<ul>${reasons}</ul>`
       }`;

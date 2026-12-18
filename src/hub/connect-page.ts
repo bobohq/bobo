@@ -24,6 +24,23 @@ export function shownName(name: string): string {
     : characters.join('');
 }
 
+/** One of the owner's bots, as the page offers it. */
+export interface BotChoice {
+  id: string;
+  /** Someone was shown a key for this bot, and may still hold it. */
+  hasKey: boolean;
+  /** How many apps are connected as this bot already, up to the count the hub makes. */
+  apps: number;
+}
+
+/** What the owner already gave this bot to, in a sentence, or nothing. */
+function alreadyHas(bot: BotChoice, most: number): string {
+  const apps =
+    bot.apps === 0 ? '' : bot.apps >= most ? `${String(most)} or more apps` : bot.apps === 1 ? 'another app' : `${String(bot.apps)} other apps`;
+  const parts = [bot.hasKey ? 'a key' : '', apps].filter((part) => part !== '');
+  return parts.length === 0 ? '' : ` Already connected: ${parts.join(' and ')}.`;
+}
+
 /** What the page says about the app that asks. */
 export interface ConnectFacts {
   /** The app's name. Its own claim, unless `clientDomain` is set. */
@@ -88,7 +105,9 @@ ${body}
 export function connectPage(
   facts: ConnectFacts,
   form: { action: string; handle: string },
-  bots: readonly string[],
+  bots: readonly BotChoice[],
+  /** The most apps the hub counts for one bot. */
+  most: number,
 ): string {
   const checked =
     facts.clientDomain === undefined
@@ -102,7 +121,12 @@ export function connectPage(
       ? `<p>Your hub has no bots yet. Add them in your rule file, then connect again.</p>\n`
       : `<fieldset>
 <legend>Which of your bots is it?</legend>
-${bots.map((bot) => `<label><input type="radio" name="bot" value="${escapeHtml(bot)}" required> ${escapeHtml(bot)}</label>`).join('\n')}
+${bots
+  .map((bot) => {
+    const id = escapeHtml(bot.id);
+    return `<label><input type="radio" name="bot" value="${id}" required> <strong>${id}</strong>: this app will read ${id}'s messages and send as ${id}.${escapeHtml(alreadyHas(bot, most))}</label>`;
+  })
+  .join('\n')}
 </fieldset>
 <div class="allow"><button type="submit" name="decision" value="connect">Connect</button></div>
 `;
@@ -110,6 +134,7 @@ ${bots.map((bot) => `<label><input type="radio" name="bot" value="${escapeHtml(b
     `${PRODUCT_NAME}: connect a bot`,
     `<h1>Connect a bot?</h1>
 <p>An app asks to connect to your hub as one of your bots. Connect it only if you just asked a bot to add ${PRODUCT_NAME}.</p>
+<p>The app becomes the bot you pick. It reads that bot's messages and sends as that bot, under your rules, until you disconnect it. ${PRODUCT_NAME} writes it in the log.</p>
 <dl>
 <dt>App</dt><dd>${escapeHtml(shownName(facts.clientName))}</dd>
 <dt>Name checked</dt>${checked}

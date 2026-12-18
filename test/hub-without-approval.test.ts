@@ -9,6 +9,7 @@ import { passedWithoutApproval } from '../src/hub/cap';
 import { submit, type Caller, type PipelineDeps, type Submission } from '../src/hub/index';
 import { evaluate, type RuleFile } from '../src/policy/index';
 import { MemoryStore, verifyLog, type LogEntry } from '../src/store/index';
+import { pipelineOnly } from './helpers/log';
 
 const BOTS = {
   everyday: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
@@ -88,7 +89,7 @@ describe('hub without_approval: a question and its answer', () => {
     const [answer] = await store.listInbox('everyday', { limit: 10 });
     expect(answer?.text).toBe('yes');
 
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log.map((entry) => entry.event.outcome)).toEqual(['allow', 'allow']);
     expect(log[0]?.event.reasons).toContainEqual({ code: 'without_approval', rule: 0 });
     expect(await verifyLog(log)).toMatchObject({ ok: true });
@@ -104,7 +105,7 @@ describe('hub without_approval: a question and its answer', () => {
     });
     expect(answered).toEqual({ status: 'blocked', reasons: ['answer_shape'] });
     expect(await store.listInbox('everyday', { limit: 10 })).toEqual([]);
-    expect(JSON.stringify(await store.readLog())).not.toContain('4111');
+    expect(JSON.stringify(pipelineOnly(await store.readLog()))).not.toContain('4111');
   });
 });
 
@@ -131,7 +132,7 @@ describe('hub without_approval: the daily cap', () => {
     expect(receipts.filter((receipt) => receipt.status === 'delivered')).toHaveLength(3);
     expect(receipts.filter((receipt) => receipt.status === 'held')).toHaveLength(22);
     expect(await store.listInbox('money', { limit: 100 })).toHaveLength(3);
-    expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true });
+    expect(await verifyLog(pipelineOnly(await store.readLog()))).toMatchObject({ ok: true });
   });
 
   it('counts each pair of bots on its own', async () => {
@@ -212,7 +213,7 @@ describe('hub without_approval: a question the owner allowed', () => {
     await ownerAllows(store, clock.now);
     expect(await store.listInbox('money', { limit: 10 })).toHaveLength(4);
 
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log.at(-1)?.event).toMatchObject({
       type: 'approval',
       outcome: 'allow',

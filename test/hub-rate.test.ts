@@ -28,6 +28,7 @@ import { evaluate, type RuleFile } from '../src/policy/index';
 import { MemoryStore, SqlStore, verifyLog, type Store } from '../src/store/index';
 import { startHub } from './helpers/hub';
 import { openSqlite } from './helpers/sqlite';
+import { pipelineOnly } from './helpers/log';
 
 const START = Date.parse('2026-12-01T10:00:00.000Z');
 const MINUTE = 60 * 1000;
@@ -239,7 +240,7 @@ describe("a bot's rate limit", () => {
     const { store, send } = await pipeline(SMALL);
     for (let n = 0; n < 3; n += 1) await send('instinct');
     for (let n = 0; n < 50; n += 1) expect((await send('instinct')).reasons).toEqual(['rate_limited']);
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log).toHaveLength(4);
     expect(log[3]?.event).toMatchObject({
       type: 'decision',
@@ -290,7 +291,7 @@ describe("a bot's rate limit", () => {
     expect((await send('instinct')).status).toBe('delivered');
     clock.now += MINUTE;
     expect(await send('instinct')).toEqual({ status: 'blocked', reasons: ['rate_limited'] });
-    const last = (await store.readLog()).at(-1)?.event;
+    const last = (pipelineOnly(await store.readLog())).at(-1)?.event;
     expect(last?.reasons).toEqual([{ code: 'rate_limited', limit: 5, window_seconds: 3600 }]);
     clock.now = START + HOUR;
     expect((await send('instinct')).status).toBe('delivered');
@@ -300,7 +301,7 @@ describe("a bot's rate limit", () => {
     const { store, send } = await pipeline(SMALL);
     store.kvGet = () => Promise.reject(new Error('the store is down'));
     expect(await send('instinct')).toEqual({ status: 'blocked', reasons: ['error'] });
-    expect((await store.readLog()).at(-1)?.event).toMatchObject({ outcome: 'block', reasons: [{ code: 'error' }] });
+    expect((pipelineOnly(await store.readLog())).at(-1)?.event).toMatchObject({ outcome: 'block', reasons: [{ code: 'error' }] });
   });
 });
 

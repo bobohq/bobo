@@ -19,9 +19,10 @@ import { bodyLimit } from 'hono/body-limit';
 
 import type { BotId } from '../policy';
 import type { Store } from '../store';
-import { connectFailedPage, connectPage, connectPageHeaders, type ConnectFacts } from './connect-page';
-import { registerBot } from './keys';
+import { connectFailedPage, connectPage, connectPageHeaders, shownName, type BotChoice, type ConnectFacts } from './connect-page';
+import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
+import { OAUTH_PREFIX } from './oauth-store';
 import { isOwner, OWNER_PATH } from './owner';
 import { botsInRuleFile } from './registration';
 
@@ -30,6 +31,8 @@ export const AUTHORIZE_PATH = '/authorize';
 export const OAUTH_SCOPE = 'mcp';
 /** Larger than any answer the page sends. */
 const MAX_BODY_BYTES = 16 * 1024;
+/** Past this many apps for one bot, the page says "100 or more". */
+export const MAX_APPS_COUNTED = 100;
 
 /** What a grant carries: which of the owner's bots the app is. */
 export interface GrantProps {
@@ -90,6 +93,22 @@ export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: Connec
     }
   };
 
+  /**
+   * What the owner should know about each bot before giving it away: whether
+   * it has a key, and how many apps are connected as it already. The library
+   * keeps a bot's grants under `grant:<bot>:`.
+   */
+  const choices = async (): Promise<BotChoice[]> => {
+    const at = deps.now().getTime();
+    return Promise.all(
+      (await ownBots()).map(async ({ id }) => ({
+        id,
+        hasKey: await hasKey(store, id, at),
+        apps: (await store.kvList(`${OAUTH_PREFIX}grant:${id}:`, at, { limit: MAX_APPS_COUNTED })).length,
+      })),
+    );
+  };
+
   const failed = (status: 400 | 403 | 500 = 400): Response =>
     new Response(connectFailedPage(), { status, headers: connectPageHeaders() });
 
@@ -124,13 +143,13 @@ export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: Connec
       }
       const facts = await oauth.describeConsent(asked);
       const consent = await oauth.beginConsent(asked);
-      const bots = (await ownBots()).map((bot) => bot.id);
+      const bots = await choices();
       const headers = new Headers(consent.headers);
       for (const [name, value] of Object.entries(connectPageHeaders(facts.redirectUri))) {
         headers.set(name, value);
       }
       return new Response(
-        connectPage(facts, { action: AUTHORIZE_PATH, handle: consent.handle }, bots),
+        connectPage(facts, { action: AUTHORIZE_PATH, handle: consent.handle }, bots, MAX_APPS_COUNTED),
         { status: 200, headers },
       );
     } catch (error) {
@@ -168,7 +187,19 @@ export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: Connec
       // A bot that signs in only with OAuth has no key yet. It is registered
       // with one that nobody is shown, so it has none that works; the owner
       // can still make it a key later.
-      if ((await store.getBot(bot)) === undefined) await registerBot(store, listed);
+      if ((await store.getBot(bot)) === undefined) await registerBot(store, listed, { shown: false });
+      // The log says which app became which bot, before the app gets a code:
+      // a connection the log does not show is worse than an entry for one
+      // that then failed.
+      const facts = await oauth.describeConsent(approved.request);
+      await store.appendLog({
+        type: 'connection',
+        at: deps.now().toISOString(),
+        bot,
+        client: shownName(facts.clientName),
+        client_domain: facts.clientDomain ?? null,
+        redirect_host: facts.redirectHost,
+      });
       const props: GrantProps = { bot };
       // The bot is the grant's user. A second app for the same bot gets a
       // grant of its own; the same app connected again replaces its old one.

@@ -22,6 +22,7 @@ import type { HeldNotice, HubOptions } from '../src/hub/index';
 import type { Decision, Evaluation } from '../src/policy/index';
 import { verifyLog, type StoredMessage } from '../src/store/index';
 import { call, connect, startHub, tablePolicy, type TestHub } from './helpers/hub';
+import { pipelineOnly } from './helpers/log';
 
 const SECRET = 'approval-secret-0123456789abcdef-0123456789';
 const OTHER_SECRET = 'another-secret-0123456789abcdef-0123456789xx';
@@ -86,7 +87,7 @@ async function hold(hub: Running, text = 'Pay 120 to the plumber?') {
 /** Everything the store holds that a request could have changed. */
 const snapshot = async (hub: TestHub): Promise<string> =>
   JSON.stringify([
-    await hub.store.readLog(),
+    pipelineOnly(await hub.store.readLog()),
     await hub.store.listPending(),
     await hub.store.listInbox('finance', { limit: 50 }),
     await hub.store.listInbox('whatsapp', { limit: 50 }),
@@ -101,7 +102,7 @@ const seen = async (response: Response) => ({
 });
 
 const outcomes = async (hub: TestHub): Promise<string[]> =>
-  (await hub.store.readLog()).map(
+  (pipelineOnly(await hub.store.readLog())).map(
     ({ event }) => `${event.type}:${event.outcome}:${event.reasons.map((r) => r.code).join('+')}`,
   );
 
@@ -132,7 +133,7 @@ describe('approvals: allow', () => {
       },
     ]);
 
-    const log = await hub.store.readLog();
+    const log = pipelineOnly(await hub.store.readLog());
     expect(log.map((entry) => entry.event)).toEqual([
       expect.objectContaining({ type: 'decision', outcome: 'ask', message_id: held.id }),
       {
@@ -176,7 +177,7 @@ describe('approvals: allow', () => {
 
     expect(await hub.inbox()).toHaveLength(1);
     expect(await outcomes(hub)).toEqual(['decision:ask:rule', 'approval:allow:owner_allowed']);
-    expect(await verifyLog(await hub.store.readLog())).toMatchObject({ ok: true });
+    expect(await verifyLog(pipelineOnly(await hub.store.readLog()))).toMatchObject({ ok: true });
   });
 
   it('settles it one way when allow and deny arrive together', async () => {
@@ -252,7 +253,7 @@ describe('approvals: deny', () => {
     expect((await hub.open(held.allow_path)).status).toBe(404);
     expect(await hub.inbox()).toEqual([]);
     expect(await outcomes(hub)).toHaveLength(2);
-    expect(await verifyLog(await hub.store.readLog())).toMatchObject({ ok: true });
+    expect(await verifyLog(pipelineOnly(await hub.store.readLog()))).toMatchObject({ ok: true });
   });
 });
 
@@ -426,7 +427,7 @@ describe('approvals: expiry', () => {
       'approval:block:expired',
       'decision:allow:rule',
     ]);
-    const log = await hub.store.readLog();
+    const log = pipelineOnly(await hub.store.readLog());
     expect(log[1]?.event).toEqual({
       type: 'approval',
       at: new Date(START + DEFAULT_HOLD_MS).toISOString(),
@@ -729,7 +730,7 @@ describe('approvals: when something fails, nothing is delivered', () => {
     hub.store.settleMessage = settle;
     expect((await hub.open(held.allow_path, 'POST')).status).toBe(200);
     expect(await hub.inbox()).toHaveLength(1);
-    expect(await verifyLog(await hub.store.readLog())).toMatchObject({ ok: true, entries: 2 });
+    expect(await verifyLog(pipelineOnly(await hub.store.readLog()))).toMatchObject({ ok: true, entries: 2 });
   });
 
   it('a store that cannot be read delivers nothing and shows nothing', async () => {
@@ -868,7 +869,7 @@ describe('approvals: a held reply follows the same path', () => {
         text: 'yes',
       },
     ]);
-    const log = await hub.store.readLog();
+    const log = pipelineOnly(await hub.store.readLog());
     expect(log.at(-1)?.event).toMatchObject({
       type: 'approval',
       kind: 'reply',

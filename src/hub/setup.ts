@@ -203,7 +203,7 @@ export function createSetup(options: SetupOptions): Hono {
   });
 
   /** Puts a rule file that passed `parseRuleFile` in use. */
-  const putInUse = (text: string, rules: RuleFile) => putRulesInUse(store, options.writeRules, text, rules);
+  const putInUse = (text: string, rules: RuleFile) => putRulesInUse(store, options.writeRules, text, rules, now());
 
   /** The rule file in use, parsed. `undefined` if there is none or it can no longer be read. */
   const rulesInUse = async (): Promise<RuleFile | undefined> => {

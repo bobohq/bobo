@@ -157,7 +157,7 @@ export function createHub(options: HubOptions): Hub {
   const rateLimits = options.rateLimits ?? DEFAULT_RATE_LIMITS;
   const fromComputer = options.doorbells ?? new Map<BotId, Doorbell>();
   // Doorbells the owner sets on the setup page are sealed under the approval secret. See doorbell-keep.ts.
-  const keeper = doorbellKeeper(options.store, options.approvalSecret);
+  const keeper = doorbellKeeper(options.store, options.approvalSecret, now);
   const ring =
     fromComputer.size === 0 && keeper === undefined
       ? undefined

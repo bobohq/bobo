@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { createHub, newEnrollLink, registerBot, SESSION_COOKIE } from '../src/hub/index';
 import type { Doorbell } from '../src/hub/doorbell';
 import { SETUP_PAGE_PATH } from '../src/hub/owner-setup';
+import { putRulesInUse } from '../src/hub/registration';
 import { parseRuleFile } from '../src/hub/rules';
 import { MemoryStore } from '../src/store/index';
 import { call, connect, tablePolicy } from './helpers/hub';
@@ -261,5 +262,21 @@ describe('doorbells on the owner setup page', () => {
     expect(html).toContain('Doorbells cannot be set on this page: your hub has no approval secret');
     expect(html).not.toContain('/owner/setup/doorbell');
     expect((await post(SET, { bot: 'finance', url: URL_, key: KEY }, { cookie })).status).toBe(404);
+  });
+
+  it('forgets a sealed doorbell once the rule file no longer lists its bot', async () => {
+    const { signIn, post, store } = await world();
+    const cookie = await signIn();
+    await post(SET, { bot: 'finance', url: URL_, key: KEY }, { cookie });
+    await post(SET, { bot: 'calendar', url: 'https://bots.example/calendar', key: KEY }, { cookie });
+    const without = RULES.replace(/ {2}finance:.*\n/, '')
+      .replace(/ {2}- .*\n/, '')
+      .replace('rules:', 'rules: []');
+    const parsed = parseRuleFile(without);
+    if (!parsed.ok) throw new Error(parsed.problem.message);
+    await putRulesInUse(store, () => undefined, without, parsed.rules, new Date());
+    expect(await store.kvGet('doorbell:finance', Date.now())).toBeUndefined();
+    expect(await store.kvGet('doorbell:calendar', Date.now())).toBeDefined();
+    expect(JSON.parse((await store.kvGet('doorbells', Date.now())) ?? '[]')).toEqual(['calendar']);
   });
 });

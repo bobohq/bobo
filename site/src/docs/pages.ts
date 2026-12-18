@@ -14,6 +14,7 @@ export interface DocsPage {
 
 export const DOCS_PAGES: readonly DocsPage[] = [
   { slug: 'getting-started', title: 'Getting started' },
+  { slug: 'teams', title: 'Run your bots as a team' },
   { slug: 'rule-file', title: 'The rule file' },
   { slug: 'decisions', title: 'How a message is decided' },
   { slug: 'limits', title: 'Limits' },

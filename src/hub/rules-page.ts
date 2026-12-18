@@ -31,6 +31,10 @@ export interface RulesPageView {
   tried?: Tried;
   /** Accepting needs a way to write the rule file. Without one, only rejecting is offered. */
   canAccept: boolean;
+  /** The fingerprint of the rules in use that the page was made with. Accepting sends it back. */
+  rulesInUse: string;
+  /** The owner answered a page made before the rules in use changed. */
+  changedSinceShown?: boolean;
 }
 
 const page = (title: string, body: string): string => `<!doctype html>
@@ -91,6 +95,7 @@ ${decided('The suggestion', tried.suggested)}
   const accept = view.canAccept
     ? `<form class="allow" method="post" action="${RULES_PAGE_PATH}/answer">
 <input type="hidden" name="id" value="${escapeHtml(proposal.id)}">
+<input type="hidden" name="rules" value="${escapeHtml(view.rulesInUse)}">
 <button type="submit" name="decision" value="accept">Put these rules in use</button>
 </form>
 `
@@ -98,7 +103,11 @@ ${decided('The suggestion', tried.suggested)}
   return page(
     `${PRODUCT_NAME}: new rules suggested`,
     `<h1>${escapeHtml(proposal.from)} suggests new rules</h1>
-<p>Nothing changes until you put them in use. The sentences below are ${PRODUCT_NAME}'s, worked out from your rules and the suggested file.</p>
+${
+      view.changedSinceShown === true
+        ? '<p class="warn">Your rules changed since you opened this page, so nothing was put in use. Here is the suggestion again, against your rules now.</p>\n'
+        : ''
+    }<p>Nothing changes until you put them in use. The sentences below are ${PRODUCT_NAME}'s, worked out from your rules and the suggested file.</p>
 <dl>
 <dt>From</dt><dd>${escapeHtml(proposal.from)}</dd>
 <dt>Suggested</dt><dd>${escapeHtml(proposal.at)}</dd>

@@ -14,7 +14,8 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import type { Decision, Evaluation } from '../policy';
-import type { Store } from '../store';
+import { sha256Hex, type Store } from '../store';
+import { decide } from './decide';
 import { PAGE_HEADERS } from './approval-page';
 import { isOwner, OWNER_PATH } from './owner';
 import { changesOf, readProposal, takeProposal } from './proposals';
@@ -59,7 +60,7 @@ const NAME = /^[a-z0-9_-]{1,64}$/;
 export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
   const { store } = deps;
   const app = new Hono();
-  const html = (c: Context, body: string, status: 200 | 400 | 403 = 200) => c.body(body, status, HEADERS);
+  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 = 200) => c.body(body, status, HEADERS);
 
   const rulesNow = async (): Promise<unknown> => {
     try {
@@ -69,8 +70,19 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     }
   };
 
+  /**
+   * A fingerprint of the rules in use, put in the page's form. An answer
+   * that carries another one was given to a page made before the rules
+   * changed, and is refused: accepting it would quietly undo that change.
+   */
+  const fingerprint = async (rules: unknown): Promise<string> => sha256Hex(JSON.stringify(rules ?? null));
+
   /** The page for the suggestion that waits, with what was tried, if anything. */
-  const show = async (c: Context, tried?: (suggested: unknown, now: unknown) => Tried | undefined) => {
+  const show = async (
+    c: Context,
+    tried?: (suggested: unknown, now: unknown) => Promise<Tried> | undefined,
+    status: 200 | 409 = 200,
+  ) => {
     const proposal = await readProposal(store, deps.now().getTime());
     if (proposal === undefined) return html(c, noRulesPage());
     const inUse = await rulesNow();
@@ -81,10 +93,12 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
       const listed = (file as { bots?: unknown } | undefined)?.bots;
       if (typeof listed === 'object' && listed !== null) for (const id of Object.keys(listed)) bots.add(id);
     }
-    const result = tried?.(parsed.ok ? parsed.rules : undefined, inUse);
+    const result = await tried?.(parsed.ok ? parsed.rules : undefined, inUse);
     return html(
       c,
       rulesPage({
+        rulesInUse: await fingerprint(inUse),
+        ...(status === 409 ? { changedSinceShown: true } : {}),
         proposal,
         changes:
           changes === undefined
@@ -98,6 +112,7 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
         canAccept: deps.writeRules !== undefined,
         ...(result === undefined ? {} : { tried: result }),
       }),
+      status,
     );
   };
 
@@ -135,15 +150,17 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     if (!NAME.test(from) || !NAME.test(to) || topic.length === 0 || topic.length > MAX_TOPIC || text.length > MAX_TEXT) {
       return html(c, rulesFailedPage(), 400);
     }
-    // The policy decides, under each set of rules. Nothing is sent or kept.
+    // The policy decides, under each set of rules, as the pipeline asks it:
+    // an error is a block. Nothing is sent or kept.
     const input: Evaluation = { kind: 'message', from, to, topic, text };
-    return show(c, (suggested, inUse) => ({
+    const ask = (rules: unknown) => decide({ loadRules: () => rules, evaluate: deps.evaluate }, input);
+    return show(c, async (suggested, inUse) => ({
       from,
       to,
       topic,
       text,
-      now: deps.evaluate(inUse, input),
-      suggested: deps.evaluate(suggested, input),
+      now: await ask(inUse),
+      suggested: await ask(suggested),
     }));
   });
 
@@ -156,6 +173,12 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     if (decision !== 'accept' && decision !== 'reject') return html(c, rulesFailedPage(), 400);
     const { writeRules } = deps;
     if (decision === 'accept' && writeRules === undefined) return html(c, rulesFailedPage(), 400);
+    // Accepting puts the whole suggested file in use: only if the rules are
+    // still the ones the owner saw beside it.
+    if (decision === 'accept' && fields.get('rules') !== (await fingerprint(await rulesNow()))) {
+      if ((await readProposal(store, deps.now().getTime()))?.id !== id) return html(c, rulesFailedPage(), 400);
+      return show(c, undefined, 409);
+    }
     // Only the suggestion that waits, once.
     const proposal = await takeProposal(store, id, deps.now().getTime());
     if (proposal === undefined) return html(c, rulesFailedPage(), 400);

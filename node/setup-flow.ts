@@ -249,6 +249,7 @@ export async function runSetup(io: SetupIO, choices: SetupChoices = {}): Promise
     say('');
   }
   say('When you are done, switch setup off: npx wrangler secret delete SETUP_TOKEN');
+  say('Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.');
   return 0;
 }
 

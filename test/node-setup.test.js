@@ -86,6 +86,13 @@ describe('npm run setup', () => {
     expect(shown(p.said)).toMatch(new RegExp(`^ {2}${HUB}/owner/enroll/bobo_[0-9a-f]+$`, 'm'));
     expect(shown(p.said)).toContain(`claude mcp add --transport http bobo ${HUB}/mcp --header "Authorization: Bearer bobo_`);
     expect(shown(p.said)).toContain('npx wrangler secret delete SETUP_TOKEN');
+    // As getting started's step 9: without Telegram, answering a held message needs the token.
+    expect(shown(p.said)).toContain(
+      'Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.',
+    );
+    expect(read('site/docs/getting-started/index.html')).toContain(
+      'Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.',
+    );
 
     // Every request went to the hub's /setup routes, carried the token, and refused redirects.
     expect(h.requests.length).toBeGreaterThan(0);

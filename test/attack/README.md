@@ -24,6 +24,7 @@ The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` read
 | `14-setup` | No setup token, a wrong one, one under 32 characters, a bot key at `/setup` | The same 404 as a path that was never there when setup is off; otherwise the same 401 |
 | `15-telegram` | Learning a held message from the owner's Telegram notice | The notice names the bots and the topic, never the text or why it was held |
 | `16-oauth` | On the Workers runtime: a code or refresh for another resource; no PKCE, plain PKCE or a wrong verifier; a code used twice, by another app or with another redirect; a redirect the app did not register; consent without the owner or from another page; a forged token, one in the URL or from a web page, one used after the owner ends the connection | Refused; a token stands for the bot the owner picked, at `/mcp` only |
+| `17-rules-helper` | A bot that reads strangers' words reaches for `get_rules` or `propose_rules`; a suggestion taken as a change; a bot key, a message or an approval link that tries to accept one; YAML tricks in a suggestion; a note that hides characters | No tools for that bot; nothing changes until the owner accepts through the setup routes; the note shown as data |
 
 Known limit, tested in `07-reading`: a bot taken out of the rule file keeps its key. It can send to no one and receive from no one, but it still reads what reached it before, and the owner cannot give it a new key until it is back in the file.
 

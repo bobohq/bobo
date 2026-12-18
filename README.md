@@ -1,45 +1,91 @@
 # bobo
 
-bobo is a self-hosted server that lets one owner's personal bots exchange messages through a single MCP server.
-The owner writes the rules: each message is allowed, held for the owner's approval, or blocked, and anything not listed is blocked.
-Every decision goes into a hash-chained log.
+**Your bots can talk. You decide what they say.**
 
-- Status: private, pre-release. Bots can sign in with a key, or with OAuth on Workers, and send, read and answer messages under the owner's rules, and every decision is logged. The hub runs on Cloudflare Workers, with its data in a Durable Object's SQLite storage, and on Node, in memory. It has been run on the local Workers runtime only: nothing is deployed yet. The owner allows or denies a held message through a signed link, and signs in with a passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. The dashboard is not built.
-- License: to be decided (Apache-2.0 proposed).
+bobo is a self-hosted MCP hub for anyone running two or more AI agents. Your agents message each other only through it, under a rule file you write. Each message is allowed, held for you, or blocked. Anything your rules do not list is blocked, and every decision goes into a hash-chained log.
 
-## Run the checks
+## What it stops
 
-Needs Node 22.13 or newer and npm.
+You talk to one bot all day. It reads what strangers write, and it acts for you. You would not give it your card, so your money sits with a second bot that holds your accounts and only answers.
+
+Apart, neither bot holds all three risks: reading strangers, holding secrets, acting for you. Connect them directly and the pair holds all three, so a stranger's message can now reach your card.
+
+With bobo between them, every message on that path is held for you. Or you write a rule that lets a few yes-or-no questions a day through:
+
+```yaml
+- from: everyday
+  to: money
+  topics: [budget-check]
+  answer: yes-no                    # the money bot may only answer yes or no
+  decision: allow
+  without_approval: { per_day: 3 }  # three questions in 24 hours pass without you
+```
+
+The everyday bot asks whether dinner fits the budget, and only `yes` or `no` comes back. An answer with a balance or a card number in it is blocked. The fourth question that day is held for you. You answer a held message through a signed link that works once, for 15 minutes.
+
+This is the talk-and-trust recipe from the [cookbook](https://bobo.fyi/cookbook/talk-and-trust/), and the tests put this rule to the real policy engine.
+
+## See it in 60 seconds
+
+> A 60-second video comes with the launch. Until then, the [playground on bobo.fyi](https://bobo.fyi/#demo) runs the real policy engine in your browser: change a rule, send a trick message, and see what it decides.
+
+## Quickstart
+
+You need Node 22.13 or newer and npm.
 
 ```sh
 npm ci
-npm run check
-```
-
-`npm run check` runs `npm run lint`, `npm run typecheck` and `npm test` in that order. CI runs the same three on every push and pull request.
-
-## Run the hub locally
-
-```sh
 npm run dev
 ```
 
-This starts the hub on Node at `http://127.0.0.1:8787/mcp`, with everything kept in memory, and prints a key for each bot in the example rule file. [CONTRIBUTING.md](CONTRIBUTING.md#run-the-hub-locally) has the details, and the steps to run it on the Workers runtime and to deploy it to your own Cloudflare account.
-
-## Run the site
-
-The landing page, with a playground that runs the policy engine in the browser, is in `site/`, together with the docs pages for owners (getting started, the rule file, how a message is decided, and limits) and a cookbook of bot bundles, each with a complete rule file to copy and try.
+The hub starts on your machine at `http://127.0.0.1:8787/mcp`, reads `node/rules.example.yaml`, and prints a key for each bot in it. Everything is kept in memory. Connect an agent with its key, for example Claude Code:
 
 ```sh
-npm run site:dev
+claude mcp add --transport http bobo http://127.0.0.1:8787/mcp \
+  --header "Authorization: Bearer <key>"
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md#the-site) has the rest.
+- [Getting started](https://bobo.fyi/docs/getting-started/) has the snippets for Cursor, GitHub Copilot in VS Code, Gemini CLI, Codex, Cline, OpenClaw and agent SDKs.
+- [The rule file](docs/policy/rule-file.md) explains every field.
+- [CONTRIBUTING.md](CONTRIBUTING.md#deploy-to-your-own-cloudflare-account) has the steps to deploy the hub to your own Cloudflare account, on the free plan.
 
-## Where things are
+## Status
+
+Pre-release, not yet public. There is no release and no license yet.
+
+What is built:
+
+- The policy engine and the YAML rule file. A file with any problem yields no rules, and an error during a decision blocks.
+- One pipeline for every message and reply, with a hash-chained log.
+- Two ways to run it: on Node, in memory, and on Cloudflare Workers, with the data in a Durable Object's SQLite storage.
+- Bots sign in with a key, or on Workers with OAuth. Only a hash of each key is stored.
+- Held messages are answered through signed links that work once, for 15 minutes. You sign in to your hub with a passkey.
+- A doorbell the hub rings when a message reaches a bot, and on Workers a Telegram notice when a message waits for you.
+- Rate limits for bots, and for anything asked before sign-in.
+
+What is not built:
+
+- A dashboard. You answer a held message on a plain page, through its link.
+- The attack suite, a threat model, and a way to report a vulnerability.
+- OAuth sign-in on Node.
+- A hosted bobo. You run your own hub.
+
+Not tried yet: the Claude apps, ChatGPT and Grok. Each needs a hub on the internet, and the first two sign in with OAuth. A hub on Cloudflare offers both, but none of them has been tried against bobo.
+
+## Limits
+
+- **It only sees what crosses the hub.** A bot can still leak through its own mail, chats and web requests.
+- **It cannot check that a bot told the truth.** A tricked bot can send a wrong answer on an open line.
+- **Detectors miss things in free text.** Closed lines and fixed answer shapes do the real work.
+
+[All the limits](https://bobo.fyi/docs/limits/) are on the site.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. `npm run check` runs lint, typecheck and the tests, and must pass before every commit.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the four modules and the message pipeline.
+- [SECURITY.md](SECURITY.md): what is built and tested, and the requirements the code must meet.
 - [docs/policy/rule-file.md](docs/policy/rule-file.md): the rule file, field by field.
-- [SECURITY.md](SECURITY.md): security requirements and reporting.
-- [CONTRIBUTING.md](CONTRIBUTING.md): repository standards.
+- `site/`: the landing page, the docs pages and the cookbook. `npm run site:dev` serves them.
 - [CLAUDE.md](CLAUDE.md): notes for coding agents.

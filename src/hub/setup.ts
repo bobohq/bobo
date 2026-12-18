@@ -21,11 +21,15 @@
 //                              -> finds that chat and keeps it
 //   GET  /setup/telegram       -> whether the hub has the owner's chat
 //   DELETE /setup/telegram     -> forgets it
+//   GET, POST /setup/start     -> the first-run page, for an owner with only a
+//                                 phone: the token goes in a form, once, until
+//                                 a passkey exists (src/hub/first-run.ts)
 //
 // Default deny: the routes exist only while the hub was given a setup token
 // of at least 32 characters. Without one, every path here is the same 404 as
 // any unknown path, so removing the token switches setup off. With one, a
-// request must carry it as `Authorization: Bearer <token>`.
+// request must carry it as `Authorization: Bearer <token>`, except for the
+// first-run page, which takes it in a form.
 //
 // The token is the owner's. It is never a bot's credential and opens nothing
 // on the MCP endpoint.
@@ -37,7 +41,9 @@ import { sha256Hex, verifyLog, type Store } from '../store';
 import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from './approvals';
 import { bearerKey, constantTimeEqual, registerBot } from './keys';
 import { isBotId } from './names';
+import { firstRunRoutes } from './first-run';
 import { newEnrollLink } from './owner';
+import type { RateLimits } from './rate';
 import { botsInRuleFile, putRulesInUse } from './registration';
 import { changesOf, readProposal, takeProposal } from './proposals';
 import { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
@@ -77,6 +83,10 @@ export interface SetupOptions {
    * `src/hub/telegram.ts`.
    */
   telegram?: TelegramDeps;
+  /** Limits on the first-run page's tries. The hub's defaults if absent. */
+  rateLimits?: RateLimits;
+  /** The address a request came from, if the platform says. The first-run page limits tries by it. */
+  clientAddress?: (request: Request) => string | undefined;
 }
 
 /** The most held messages one answer lists. The answer says how many wait in all. */
@@ -153,6 +163,19 @@ export function createSetup(options: SetupOptions): Hono {
   ) {
     return app;
   }
+
+  // The first-run page takes the token in a form, so it comes before the
+  // check below, which refuses a request from a web page.
+  app.route(
+    '/',
+    firstRunRoutes({
+      store,
+      now: options.now ?? (() => new Date()),
+      isSetupToken: (given) => sameToken(given, token),
+      ...(options.rateLimits === undefined ? {} : { rateLimits: options.rateLimits }),
+      ...(options.clientAddress === undefined ? {} : { clientAddress: options.clientAddress }),
+    }),
+  );
 
   app.use('/setup/*', async (c, next) => {
     // A request with an Origin header comes from a web page. Setup is done

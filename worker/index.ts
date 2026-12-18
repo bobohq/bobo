@@ -121,6 +121,7 @@ export class HubObject extends DurableObject<Env> {
       approvalSecret,
       disconnect: (bot, origin) => this.#oauth.disconnect(bot, origin),
       ...(telegram === undefined ? {} : { telegram }),
+      clientAddress,
     });
     this.#oauth = oauthHub({
       store,

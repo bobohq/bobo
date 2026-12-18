@@ -110,7 +110,7 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `POST /owner/rules/try` | The same page, with what the rules now and the suggestion decide for one message. |
 | `POST /owner/rules/answer` | Puts the suggestion in use, or rejects it. |
 
-- **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link`, with the setup token. On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.
+- **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link` with the setup token, or gets one from the first-run page (see [Setup routes](#setup-routes)). On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.
 - **Every challenge is the hub's, used once, for 5 minutes.** It is kept in the store with what it is for: one link's enrollment, or a sign-in. A challenge for one cannot be used for the other.
 - **A passkey must check the user** (`userVerification: required`), and must be made for this hub's host name, on a page of this hub's origin. A passkey for another site, an answer made on another page, and a signature by any other key are refused.
 - **A session lasts one hour.** Its token goes to the browser in a `__Host-` cookie that is `Secure`, `HttpOnly` and `SameSite=Lax`, and the store keeps only its hash.
@@ -385,9 +385,12 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `POST /setup/telegram/finish` | Finds the chat that sent that link's code and keeps it as the owner's. |
 | `GET /setup/telegram` | Says whether the hub has the owner's chat. |
 | `DELETE /setup/telegram` | Forgets it. |
+| `GET /setup/start` | The first-run page, for an owner with only a phone: one field for the setup token. |
+| `POST /setup/start` | Takes the token from that page's form and sends the browser on to a new enrollment link, to add the owner's passkey. Only until a passkey exists. |
 
 - **The routes exist only while the hub has a setup token**, the `SETUP_TOKEN` secret, of at least 32 characters. Without one, every path under `/setup` is the same 404 as any unknown path. Removing the secret switches setup off.
 - **A request must carry the token** as `Authorization: Bearer <token>`. It is compared as a hash, in constant time. A request with an `Origin` header is refused.
+- **The first-run page is the one exception** (`src/hub/first-run.ts`). Every other route needs a terminal; this one lets an owner who has only a phone start. It takes the token in a form, and only from the hub's own page: the `Origin` header must be the hub's own and the body a form. Tries are limited for the address and for the hub, as signing in is, before the token is looked at. A wrong token, whatever was wrong with it, gets the same sentence. The token is never shown back, kept, or put in an address, and the pages are not cached. The right token gets a 303 to a new enrollment link, so the phone adds its passkey next. Once a passkey exists, the page adds no other: it says so, only to someone who gave the right token, and points to sign-in. The token can still add a passkey through `POST /setup/owner-link`, which is how the owner adds a new phone or recovers a lost one; removing `SETUP_TOKEN` once setup is done switches that off too.
 - **The token is not a bot's credential.** It opens nothing on `/mcp`, and a bot's key opens nothing under `/setup`.
 - **When the rule file changes, the facts of every bot that has a key are updated from it**, so the store and the policy describe each bot the same way.
 - Not done yet: setup actions are not written to the log, and a bot that is removed from the rule file keeps its key. It can still sign in and read its old inbox, but no rule lets it send or receive.

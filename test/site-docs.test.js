@@ -15,7 +15,7 @@ import { DOCS_PAGES, docsFile, docsPath } from '../site/src/docs/pages';
 import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 import { approvalLinks, linkPair } from '../src/hub/approvals';
-import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, parseRuleFile } from '../src/hub/index';
+import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, MAX_WAIT_SECONDS, parseRuleFile } from '../src/hub/index';
 import { checkRuleFile, evaluate, exposedOf } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -87,9 +87,10 @@ describe('docs pages: the list', () => {
     expect(DOCS_PAGES.map((page) => page.slug).sort()).toEqual(folders);
   });
 
-  it('has the four pages, in reading order', () => {
+  it('has the five pages, in reading order', () => {
     expect(DOCS_PAGES.map((page) => page.slug)).toEqual([
       'getting-started',
+      'teams',
       'rule-file',
       'decisions',
       'limits',
@@ -1185,5 +1186,182 @@ describe('docs pages: strangers’ words through another bot', () => {
     expect(claim[0]).toContain('A route you approve message by message carries nothing on its own');
     const approved = file({ from: 'stranger', to: 'middle', topics: ['chat'], decision: 'ask' });
     expect(evaluate(approved, question).outcome).toBe('allow');
+  });
+});
+
+// "Run your bots as a team": every starter team is a recipe's own rule file, and
+// every claim the page makes is put to the real policy, or to the hub's own numbers.
+describe('docs pages: run your bots as a team', () => {
+  const page = written['teams'].replaceAll('\r\n', '\n');
+  const decisions = written['decisions'].replaceAll('\r\n', '\n');
+  const TEAMS = ['talk-and-trust', 'inbox-reader', 'code-and-deploy'];
+
+  const listed = (markup, attribute, value) =>
+    all(new RegExp(`<ul ${attribute}="${value}">([\\s\\S]*?)</ul>`).exec(markup)?.[1] ?? '', /<li>([\s\S]*?)<\/li>/g).map(
+      (item) => text(item).replace(/\s+/g, ' ').trim(),
+    );
+  const claimsOf = (team) => listed(page, 'data-claims', team);
+  const codes = (decision) => decision.reasons.map((reason) => reason.code);
+
+  /** A team's rule file as the page shows it, read by the real loader. */
+  const shown = (team) => {
+    const yaml = text(new RegExp(`<code data-team="${team}">([\\s\\S]*?)</code>`).exec(page)?.[1] ?? '');
+    const result = parseRuleFile(yaml);
+    if (!result.ok) throw new Error(`${team}: ${result.problem.message}`);
+    return result.rules;
+  };
+  /** The recipe's own rule file in the cookbook. */
+  const recipe = (team) => {
+    const result = parseRuleFile(read(`site/src/cookbook/recipes/${team}.yaml`));
+    if (!result.ok) throw new Error(`${team}: ${result.problem.message}`);
+    return result.rules;
+  };
+  const send = (rules, from, to, topic, words, extra = {}) =>
+    evaluate(rules, { kind: 'message', from, to, topic, text: words, ...extra });
+  const answer = (rules, from, to, topic, words) => evaluate(rules, { kind: 'reply', from, to, topic, text: words });
+
+  it('shows three teams, each the rule file of its recipe, and links each to its recipe', () => {
+    expect(all(page, /<code data-team="([a-z-]+)">/g)).toEqual(TEAMS);
+    for (const team of TEAMS) {
+      expect(checkRuleFile(shown(team)), team).toEqual({ ok: true });
+      // The same bots, rules, never_leaves and defaults as the cookbook's file: only the comments are left out.
+      expect(shown(team), team).toEqual(recipe(team));
+      const section = page.slice(page.indexOf(`<h3 id="team-${team}">`), page.indexOf('</p>', page.indexOf(`href="/cookbook/${team}/"`)));
+      expect(section, team).toContain(`<a href="/cookbook/${team}/">Try the recipe</a>`);
+    }
+  });
+
+  it('one job for each bot: a pair that holds all three risk facts is held, even where the rule says allow', () => {
+    const words = text(/<p data-claim="path-check">([\s\S]*?)<\/p>/.exec(page)?.[1] ?? '').replace(/\s+/g, ' ');
+    expect(words).toContain('When the sender and the receiver of a message hold all three between them, the hub holds that message for you, even where your rule says allow.');
+    expect(words).toContain('it lets only a few yes-or-no questions a day through');
+    // The talk-and-trust pair, without its without_approval: the same question is held by the path check.
+    const plain = JSON.parse(JSON.stringify(recipe('talk-and-trust')));
+    delete plain.rules[0].without_approval;
+    const held = send(plain, 'everyday', 'money', 'budget-check', 'Does dinner for 80 fit this month?', { passed_without_approval: 0 });
+    expect(held.outcome).toBe('ask');
+    expect(codes(held)).toEqual(['rule', 'path_check']);
+  });
+
+  it('who may ask whom: what is not covered is blocked, a rule works one way, answer shapes and never_leaves hold', () => {
+    const claims = listed(page, 'data-list', 'who-asks-whom');
+    expect(claims).toHaveLength(4);
+    const rules = recipe('inbox-reader');
+    // Another topic between two bots a rule covers, and a pair no rule covers.
+    expect(claims[0]).toBe('Anything no rule covers is blocked: another pair of bots, or another topic between the same two.');
+    expect(codes(send(rules, 'inbox', 'money', 'payment', 'Pay now.'))).toEqual(['no_rule']);
+    expect(send(rules, 'inbox', 'money', 'payment', 'Pay now.').outcome).toBe('block');
+    expect(send(rules, 'assistant', 'inbox', 'follow-up', 'Any news?').outcome).toBe('block');
+    // One way: the money bot answers the assistant, and cannot write to it first.
+    expect(claims[1]).toContain('A rule works one way.');
+    expect(answer(rules, 'money', 'assistant', 'budget-check', 'yes').outcome).toBe('allow');
+    expect(send(rules, 'money', 'assistant', 'budget-check', 'Spend less.').outcome).toBe('block');
+    // The answer shape.
+    expect(claims[2]).toContain('An answer in any other shape is blocked, so a yes-or-no line cannot carry your balance.');
+    const balance = answer(rules, 'money', 'assistant', 'budget-check', 'Yes, 4,210 left');
+    expect(balance.outcome).toBe('block');
+    expect(codes(balance)).toContain('answer_shape');
+    // never_leaves.
+    expect(claims[3]).toContain('A message that carries one is blocked.');
+    const code = send(rules, 'inbox', 'assistant', 'follow-up', 'Your code is 482913');
+    expect(code.outcome).toBe('block');
+    expect(codes(code)).toContain('never_leaves');
+  });
+
+  it('when you are asked: the hub\'s own times, and the same answer rules as the decisions page', () => {
+    const claims = listed(page, 'data-list', 'asked');
+    expect(claims).toHaveLength(4);
+    expect(DEFAULT_HOLD_MS).toBe(24 * 60 * 60 * 1000);
+    expect(claims[0]).toBe('A held message waits for 24 hours. If you do not answer, it is never delivered.');
+    expect(DEFAULT_LINK_MS).toBe(15 * 60 * 1000);
+    expect(claims[1]).toContain('A link works once, for 15 minutes.');
+    // The decisions page holds this sentence to a running hub; this page says the same, word for word.
+    const answering = listed(decisions, 'data-list', 'answering');
+    expect(answering).toContain(claims[2]);
+    expect(claims[3]).toBe('A hub on your own machine prints the links in its terminal. A hub on Cloudflare can also tell you on Telegram, with Allow and Deny buttons.');
+    expect(read('node/serve.ts')).toContain('Open to allow: ');
+    expect(text(decisions)).toContain('with an Allow and a Deny button that open the same page');
+    // How a bot learns of a message.
+    expect(MAX_WAIT_SECONDS).toBe(25);
+    const words = text(page).replace(/\s+/g, ' ');
+    expect(words).toContain('A bot that has just asked something can wait up to 25 seconds for the answer.');
+    expect(words).toContain("the hub calls an address of the bot's when a message is delivered to it, without the message's text, its sender or its topic.");
+    expect(text(written['limits']).replace(/\s+/g, ' ')).toContain("A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic");
+  });
+
+  it('the bot you talk to and the bot you trust: three questions pass, the fourth is held, only yes or no comes back', () => {
+    const rules = shown('talk-and-trust');
+    const claims = claimsOf('talk-and-trust');
+    expect(claims).toHaveLength(3);
+    const ask = (passed) => send(rules, 'everyday', 'money', 'budget-check', 'Does dinner for 80 fit?', { passed_without_approval: passed });
+    for (const passed of [0, 1, 2]) expect(ask(passed).outcome).toBe('allow');
+    expect(ask(3).outcome).toBe('ask');
+    expect(codes(ask(3))).toContain('daily_cap');
+    expect(claims[0]).toContain('Three questions in 24 hours pass without you, and the fourth is held for you.');
+    expect(answer(rules, 'money', 'everyday', 'budget-check', 'no').outcome).toBe('allow');
+    for (const words of ['Yes, 4,210 left', 'Yes, card 4111 1111 1111 1111']) {
+      expect(answer(rules, 'money', 'everyday', 'budget-check', words).outcome).toBe('block');
+    }
+    expect(claims[1]).toBe('Only yes or no comes back. An answer with a balance or a card number in it is blocked.');
+    expect(send(rules, 'money', 'everyday', 'budget-check', 'You are over budget.').outcome).toBe('block');
+    expect(claims[2]).toBe('The money bot cannot start a conversation.');
+  });
+
+  it('the inbox reader: everything from the inbox bot is held, a one-time code is blocked, the assistant\'s question passes', () => {
+    const rules = shown('inbox-reader');
+    const claims = claimsOf('inbox-reader');
+    expect(claims).toHaveLength(3);
+    for (const [to, topic] of [['assistant', 'follow-up'], ['money', 'invoice']]) {
+      expect(rules.rules.find((rule) => rule.from === 'inbox' && rule.to === to)?.decision).toBe('allow');
+      const decision = send(rules, 'inbox', to, topic, 'Pay the attached invoice.');
+      expect(decision.outcome, to).toBe('ask');
+      expect(codes(decision), to).toContain('path_check');
+    }
+    expect(claims[0]).toContain('is held for you, although the rules say allow: the path check.');
+    for (const to of ['assistant', 'money']) {
+      const topic = to === 'money' ? 'invoice' : 'follow-up';
+      expect(codes(send(rules, 'inbox', to, topic, 'The code is 482913')), to).toContain('never_leaves');
+    }
+    expect(claims[1]).toBe('A one-time code in anything the inbox bot sends is blocked.');
+    expect(send(rules, 'assistant', 'money', 'budget-check', 'Can we spend 200 on the trip?').outcome).toBe('allow');
+    expect(answer(rules, 'money', 'assistant', 'budget-check', 'yes').outcome).toBe('allow');
+    expect(claims[2]).toBe('The assistant may ask the money bot whether something fits the budget, and the yes or no comes back without you.');
+  });
+
+  it('code and deploy: every deploy request waits, a build question is held too, and an API key never leaves', () => {
+    const rules = shown('code-and-deploy');
+    const claims = claimsOf('code-and-deploy');
+    expect(claims).toHaveLength(3);
+    expect(send(rules, 'coder', 'deploy', 'deploy-request', 'Deploy main.').outcome).toBe('ask');
+    expect(claims[0]).toBe('Every deploy request waits for you. Nothing ships because an agent said so.');
+    const build = send(rules, 'coder', 'deploy', 'build-status', 'Did the last build pass?');
+    expect(build.outcome).toBe('ask');
+    expect(codes(build)).toContain('path_check');
+    expect(claims[1]).toContain('Even a question about the last build is held for you');
+    const key = answer(rules, 'deploy', 'coder', 'deploy-request', 'Use AKIAIOSFODNN7EXAMPLE to deploy.');
+    expect(key.outcome).toBe('block');
+    expect(codes(key)).toContain('never_leaves');
+    expect(claims[2]).toBe('An API key in anything the deploy bot sends is blocked.');
+  });
+
+  it('shows the recording as a light GIF of the site, the size the page says, with words for it', () => {
+    const img = /<img src="\/teams-demo\.gif" width="(\d+)" height="(\d+)" alt="([^"]+)">/.exec(page);
+    const tall = /<source media="\(max-width: 520px\)" srcset="\/teams-demo-tall\.gif" width="(\d+)" height="(\d+)">/.exec(page);
+    expect(img).not.toBeNull();
+    expect(tall).not.toBeNull();
+    for (const [file, width, height] of [['teams-demo.gif', img[1], img[2]], ['teams-demo-tall.gif', tall[1], tall[2]]]) {
+      const gif = readFileSync(path.join(site, 'public', file));
+      expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a');
+      expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toEqual([Number(width), Number(height)]);
+      expect(gif.length).toBeLessThanOrEqual(2 * 1024 * 1024);
+    }
+    // The tall cut is for phones: narrower than a phone held upright, so it is never stretched much.
+    expect(Number(tall[1])).toBeLessThanOrEqual(420);
+    expect(img[3].length).toBeGreaterThan(80);
+    expect(text(page)).toContain('Every outcome is the policy engine');
+  });
+
+  it('is linked from the landing page', () => {
+    expect(read('site/index.html')).toContain('<a class="textlink" href="/docs/teams/">Run your bots as a team</a>');
   });
 });

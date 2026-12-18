@@ -40,6 +40,10 @@
 .callout{padding:14px 18px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);border-left:5px solid var(--ask-ink)}
 .callout strong{display:block}
 .callout p{margin-top:4px;color:var(--muted)}
+/* A recording on a docs page: the full width of the text, never wider. */
+.demo{margin:24px 0}
+.demo img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--rule);background:var(--surface)}
+.demo figcaption{margin-top:8px;font-size:14.5px;color:var(--muted)}
 .doc .callout{margin-top:22px}
 
 /* The six steps of the pipeline */

@@ -94,6 +94,23 @@ const snapshot = async (hub: TestHub): Promise<string> =>
     await hub.store.listBots(),
   ]);
 
+/**
+ * Checks that nothing of a card number is in `text`. Hashes, signatures and
+ * ids are random hex, which can hold a short digit group like "4111" by
+ * chance, so those are taken out before the short forms are looked for. The
+ * whole number, spaced or not, is looked for in the text as it is: a run of
+ * 16 digits could otherwise pass as hex.
+ */
+function expectNoCard(text: string, card = '4111 1111 1111 1111'): void {
+  const groups = card.split(' ');
+  const whole = [card, groups.join(''), groups.join('-')];
+  for (const form of whole) expect(text, form).not.toContain(form);
+  const random = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}/gi;
+  const rest = text.replace(random, ' ');
+  const parts = [...new Set([...groups, `${groups[0] ?? ''} ${groups[1] ?? ''}`, `${groups[2] ?? ''} ${groups[3] ?? ''}`])];
+  for (const part of parts) expect(rest, part).not.toContain(part);
+}
+
 /** A response reduced to what a caller can see of it. */
 const seen = async (response: Response) => ({
   status: response.status,
@@ -222,11 +239,11 @@ describe('approvals: allow', () => {
     const page = await (await hub.open(held.allow_path)).text();
     expect(page).toContain('<pre>Book it on card [card_number].</pre>');
     expect(page).toContain('<li>Part of the text was replaced: [card_number].</li>');
-    expect(page).not.toContain('4111');
+    expectNoCard(page);
 
     await hub.open(held.allow_path, 'POST');
     expect((await hub.inbox())[0]?.['text']).toBe('Book it on card [card_number].');
-    expect(await snapshot(hub)).not.toContain('4111');
+    expectNoCard(await snapshot(hub));
   });
 });
 

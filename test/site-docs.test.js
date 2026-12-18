@@ -322,6 +322,42 @@ describe('docs pages: honest about what exists', () => {
     expect(read('node/serve.ts')).toContain("process.env['HUB_RULES']");
   });
 
+  it('getting started: troubleshooting says what the hub really answers', async () => {
+    const html = written['getting-started'];
+    const section = html.slice(html.indexOf('<h2 id="troubleshooting">'), html.indexOf('<p class="next">'));
+    const words = text(section);
+    // 404 and 401 from the setup routes, as src/hub/setup.ts writes them.
+    const setup = read('src/hub/setup.ts');
+    expect(setup).toContain("app.notFound(() => refusal(404, 'not found'));");
+    expect(setup).toContain("{ error: 'unauthorized' }");
+    expect(words).toContain('{"error":"not found"}');
+    expect(words).toContain('{"error":"unauthorized"}');
+    expect(setup).toContain('export const MIN_SETUP_TOKEN_LENGTH = 32;');
+    expect(words).toContain('a setup token of 32 characters or more');
+    // A new key ends the old one.
+    expect(setup).toContain('// A second call gives the bot a new key and ends the old one.');
+    // wait_for_reply's times and statuses, as src/hub/waiting.ts and mcp.ts have them.
+    expect(read('src/hub/waiting.ts')).toContain('export const DEFAULT_WAIT_SECONDS = 20;');
+    expect(read('src/hub/waiting.ts')).toContain('export const MAX_WAIT_SECONDS = 25;');
+    expect(words).toContain('20 seconds unless the bot asks for more, and 25 at most.');
+    expect(read('src/hub/mcp.ts')).toContain("status: z.enum(['answered', 'held', 'refused', 'waiting', 'unknown']),");
+    // The rule-file problem is what parseRuleFile says of the line the page gives.
+    const line = /whose second line is ([^\n]*?) answers/.exec(words)?.[1] ?? '';
+    const parsed = parseRuleFile(`bots:\n${line}\n`);
+    expect(parsed.ok).toBe(false);
+    const problem = text(/<code data-rule-problem>([\s\S]*?)<\/code>/.exec(section)?.[1] ?? '');
+    expect(parsed.ok ? '' : parsed.problem.message).toBe(problem);
+    expect(setup).toContain("return refusal(status, 'rule file not accepted', { problem: parsed.problem });");
+    // The dead passkey link, its 15 minutes, and how the helper makes a new one.
+    expect(read('src/hub/owner-page.ts')).toContain('<h1>This link does not work</h1>');
+    expect(read('src/hub/owner.ts')).toContain('export const ENROLL_MS = 15 * 60 * 1000;');
+    expect(words).toContain('A passkey link works once, for 15 minutes.');
+    expect(words).toContain('npm run setup -- --keys none --passkey');
+    expect(read('node/setup.ts')).toMatch(/keys: \{ type: 'string' \}[\s\S]*passkey: \{ type: 'boolean' \}/);
+    // Every link in the section leads to an anchor on this page or to another docs page.
+    for (const anchor of all(section, /href="#([^"]+)"/g)) expect(idsIn(html), anchor).toContain(anchor);
+  });
+
   it('getting started lists the tools the hub registers, all of them', () => {
     const registered = all(read('src/hub/mcp.ts'), /server\.registerTool\(\s*'([a-z_]+)'/g);
     expect(registered.length).toBeGreaterThan(0);

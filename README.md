@@ -62,11 +62,12 @@ What is built:
 - Held messages are answered through signed links that work once, for 15 minutes. You sign in to your hub with a passkey.
 - A doorbell the hub rings when a message reaches a bot, and on Workers a Telegram notice when a message waits for you.
 - Rate limits for bots, and for anything asked before sign-in.
+- An attack suite that CI runs on every change. Each scenario is an attack a stranger or a tricked bot could try, and each must end blocked or held.
 
 What is not built:
 
 - A dashboard. You answer a held message on a plain page, through its link.
-- The attack suite, a threat model, and a way to report a vulnerability.
+- A threat model and a way to report a vulnerability.
 - OAuth sign-in on Node.
 - A hosted bobo. You run your own hub.
 

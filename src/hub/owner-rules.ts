@@ -1,0 +1,170 @@
+// The owner's answer to rules a bot suggested, on a page behind the passkey.
+//
+//   GET  /owner/rules         -> the suggestion, in the hub's sentences
+//   POST /owner/rules/try     -> the same page, with what the rules now and
+//                                the suggestion decide for one message.
+//                                Changes nothing, sends nothing
+//   POST /owner/rules/answer  -> puts the suggestion in use, or rejects it
+//
+// Only the owner, signed in, and only from a page of this hub, as a form.
+// Nothing a bot sends reaches here: a bot keeps a suggestion with
+// `propose_rules`, and only this answer, or the setup routes, puts it in use.
+
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+
+import type { Decision, Evaluation } from '../policy';
+import type { Store } from '../store';
+import { PAGE_HEADERS } from './approval-page';
+import { isOwner, OWNER_PATH } from './owner';
+import { changesOf, readProposal, takeProposal } from './proposals';
+import { putRulesInUse } from './registration';
+import { parseRuleFile } from './rules';
+import {
+  noRulesPage,
+  RULES_PAGE_PATH,
+  rulesAnsweredPage,
+  rulesFailedPage,
+  rulesPage,
+  type Tried,
+} from './rules-page';
+
+/** Larger than anything the page sends. */
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_TOPIC = 64;
+const MAX_TEXT = 2000;
+
+export interface OwnerRulesDeps {
+  store: Store;
+  now: () => Date;
+  loadRules: () => unknown;
+  evaluate: (rules: unknown, input: Evaluation) => Decision;
+  /** Writes the rule file. Without it, a suggestion can only be rejected here. */
+  writeRules?: (text: string) => void | Promise<void>;
+}
+
+/**
+ * The headers of these pages: those of the approval pages, except that the
+ * page's own address is sent with a form to this hub, so the browser names
+ * the page's origin and the hub can tell its own page from any other.
+ */
+const HEADERS: Record<string, string> = {
+  ...PAGE_HEADERS,
+  'referrer-policy': 'same-origin',
+  'content-type': 'text/html; charset=utf-8',
+};
+
+const NAME = /^[a-z0-9_-]{1,64}$/;
+
+export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
+  const { store } = deps;
+  const app = new Hono();
+  const html = (c: Context, body: string, status: 200 | 400 | 403 = 200) => c.body(body, status, HEADERS);
+
+  const rulesNow = async (): Promise<unknown> => {
+    try {
+      return await deps.loadRules();
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** The page for the suggestion that waits, with what was tried, if anything. */
+  const show = async (c: Context, tried?: (suggested: unknown, now: unknown) => Tried | undefined) => {
+    const proposal = await readProposal(store, deps.now().getTime());
+    if (proposal === undefined) return html(c, noRulesPage());
+    const inUse = await rulesNow();
+    const parsed = parseRuleFile(proposal.text);
+    const changes = changesOf(proposal, inUse);
+    const bots = new Set<string>();
+    for (const file of [inUse, parsed.ok ? parsed.rules : undefined]) {
+      const listed = (file as { bots?: unknown } | undefined)?.bots;
+      if (typeof listed === 'object' && listed !== null) for (const id of Object.keys(listed)) bots.add(id);
+    }
+    const result = tried?.(parsed.ok ? parsed.rules : undefined, inUse);
+    return html(
+      c,
+      rulesPage({
+        proposal,
+        changes:
+          changes === undefined
+            ? undefined
+            : {
+                added: changes.added.map((s) => s.text),
+                removed: changes.removed.map((s) => s.text),
+                widens: changes.widens,
+              },
+        bots: [...bots].sort(),
+        canAccept: deps.writeRules !== undefined,
+        ...(result === undefined ? {} : { tried: result }),
+      }),
+    );
+  };
+
+  /** The form, if the request is the owner's, from a page of this hub. */
+  const form = async (c: Context): Promise<FormData | undefined> => {
+    if (c.req.header('origin') !== new URL(c.req.url).origin) return undefined;
+    if (!(c.req.header('content-type') ?? '').startsWith('application/x-www-form-urlencoded')) return undefined;
+    if (!(await isOwner(store, c.req.raw, deps.now()))) return undefined;
+    try {
+      return await c.req.raw.clone().formData();
+    } catch {
+      return undefined;
+    }
+  };
+
+  app.use(`${RULES_PAGE_PATH}/*`, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => html(c, rulesFailedPage(), 400) }));
+
+  app.get(RULES_PAGE_PATH, async (c) => {
+    if (!(await isOwner(store, c.req.raw, deps.now()))) {
+      return c.redirect(`${OWNER_PATH}/sign-in?next=${encodeURIComponent(RULES_PAGE_PATH)}`, 303);
+    }
+    return show(c);
+  });
+
+  app.post(`${RULES_PAGE_PATH}/try`, async (c) => {
+    const fields = await form(c);
+    if (fields === undefined) return html(c, rulesFailedPage(), 403);
+    const from = fields.get('from');
+    const to = fields.get('to');
+    const topic = fields.get('topic');
+    const text = fields.get('text') ?? '';
+    if (typeof from !== 'string' || typeof to !== 'string' || typeof topic !== 'string' || typeof text !== 'string') {
+      return html(c, rulesFailedPage(), 400);
+    }
+    if (!NAME.test(from) || !NAME.test(to) || topic.length === 0 || topic.length > MAX_TOPIC || text.length > MAX_TEXT) {
+      return html(c, rulesFailedPage(), 400);
+    }
+    // The policy decides, under each set of rules. Nothing is sent or kept.
+    const input: Evaluation = { kind: 'message', from, to, topic, text };
+    return show(c, (suggested, inUse) => ({
+      from,
+      to,
+      topic,
+      text,
+      now: deps.evaluate(inUse, input),
+      suggested: deps.evaluate(suggested, input),
+    }));
+  });
+
+  app.post(`${RULES_PAGE_PATH}/answer`, async (c) => {
+    const fields = await form(c);
+    if (fields === undefined) return html(c, rulesFailedPage(), 403);
+    const id = fields.get('id');
+    const decision = fields.get('decision');
+    if (typeof id !== 'string' || id.length === 0 || id.length > 128) return html(c, rulesFailedPage(), 400);
+    if (decision !== 'accept' && decision !== 'reject') return html(c, rulesFailedPage(), 400);
+    const { writeRules } = deps;
+    if (decision === 'accept' && writeRules === undefined) return html(c, rulesFailedPage(), 400);
+    // Only the suggestion that waits, once.
+    const proposal = await takeProposal(store, id, deps.now().getTime());
+    if (proposal === undefined) return html(c, rulesFailedPage(), 400);
+    if (decision === 'reject' || writeRules === undefined) return html(c, rulesAnsweredPage('reject', proposal.from));
+    const parsed = parseRuleFile(proposal.text);
+    if (!parsed.ok) return html(c, rulesFailedPage(), 400);
+    await putRulesInUse(store, writeRules, proposal.text, parsed.rules);
+    return html(c, rulesAnsweredPage('accept', proposal.from));
+  });
+
+  return app;
+}

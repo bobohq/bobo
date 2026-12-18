@@ -92,12 +92,14 @@ What rate limits do not do yet: the token endpoint is not limited (it writes onl
 
 Rules a bot suggests (`test/hub-proposals.test.ts`):
 
-- No bot changes a rule. A bot may only suggest a whole new rule file, and it is put in use only by the owner's accept, behind the setup token. Only the suggestion that waits can be accepted, once.
+- No bot changes a rule. A bot may only suggest a whole new rule file. It is put in use only by the owner's accept: on the page behind the passkey, as a form from the hub's own page, or through the setup routes with the setup token. Only the suggestion that waits can be accepted, once.
 - Only a bot whose credential and whose entry in the rule file both say it reads no strangers' words, and that strangers' words cannot reach through other bots by the path check's own test, may read the rules or suggest. Other bots do not get the tools, and are refused if they call them.
 - The owner reads what would change in the hub's own sentences, worked out from both files when the owner looks, with a flag when the suggestion lets more through. The bot's note is shown as the bot's words, with characters that hide or turn text around written out.
 - A suggestion counts against the bot's rate limits, is limited to 64 KiB with a note of 2 KiB, and one waits at a time, for 7 days.
 
-What suggestions do not do yet: there is no phone page or Telegram notice for them, the owner answers through the setup routes; suggestions and answers are not written to the log; and the sentences say what the rules say, not what the path check will hold, which the owner sees only by trying a message.
+- Trying a message on the page runs the real policy under both sets of rules, and sends, keeps and logs nothing. The Telegram notice for a suggestion carries the bot's id and counts, never the file or the note.
+
+What suggestions do not do yet: suggestions and answers are not written to the log; and the sentences say what the rules say, not what the path check will hold, which the owner sees by trying a message.
 
 Telling the owner on Telegram (`test/hub-telegram.test.ts`):
 

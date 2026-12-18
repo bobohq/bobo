@@ -11,7 +11,7 @@ import { MAX_INBOX_LIMIT, readInbox } from './envelope';
 import type { Caller } from './keys';
 import { NAME_PATTERN } from './names';
 import { submit, type PipelineDeps, type Receipt } from './pipeline';
-import { MAX_NOTE_BYTES, maySuggest, propose } from './proposals';
+import { MAX_NOTE_BYTES, maySuggest, propose, readProposal, type ProposalNotice } from './proposals';
 import { MAX_RULE_FILE_BYTES } from './rules';
 import { DEFAULT_RATE_LIMITS, take } from './rate';
 import { MAX_WAIT_SECONDS, waitForReply } from './waiting';
@@ -19,6 +19,8 @@ import { MAX_WAIT_SECONDS, waitForReply } from './waiting';
 export type McpDeps = PipelineDeps & {
   /** The rule file in use, as the owner wrote it. `get_rules` returns it when there is one. */
   readRulesText?: () => string | undefined | Promise<string | undefined>;
+  /** Told when a suggestion waits for the owner. A failure here changes nothing about it. */
+  onProposal?: (notice: ProposalNotice) => void | Promise<void>;
 };
 
 const HUB_VERSION = '0.0.0';
@@ -308,6 +310,21 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
           if (!taken.ok) return jsonResult({ status: 'refused', reason: 'rate_limited' });
           const result = await propose(deps, caller, rule_file, note);
           if (result.status === 'waiting_for_owner') {
+            const waiting = await readProposal(deps.store, deps.now().getTime());
+            if (deps.onProposal !== undefined && waiting?.id === result.proposal_id) {
+              try {
+                await deps.onProposal({
+                  id: waiting.id,
+                  from: waiting.from,
+                  added: result.changes.added.length,
+                  removed: result.changes.removed.length,
+                  widens: result.changes.widens,
+                  expires_at: waiting.expires_at,
+                });
+              } catch {
+                // The suggestion waits either way.
+              }
+            }
             return jsonResult({
               status: result.status,
               proposal_id: result.proposal_id,

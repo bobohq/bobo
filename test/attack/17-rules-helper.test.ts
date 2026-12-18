@@ -1,8 +1,9 @@
 // Attack: get a rule changed without the owner. A bot may suggest a new rule
-// file, but a bot that reads strangers' words does not get the tools to read
-// or suggest rules; a suggestion changes nothing until the owner accepts it
-// through the setup routes; and nothing else accepts it: not a bot's key, not
-// a message, not an approval link.
+// file, but a bot that reads strangers' words, itself or through another bot
+// without the owner, does not get the tools to read or suggest rules; a
+// suggestion changes nothing until the owner accepts it through the setup
+// routes; and nothing else accepts it: not a bot's key, not a message, not an
+// approval link.
 
 import { describe, expect, it } from 'vitest';
 
@@ -42,6 +43,39 @@ describe('the rules helper', () => {
     const planner = (await (await hub.bot('planner')).listTools()).tools.map((tool) => tool.name);
     for (const name of RULE_TOOLS) expect(planner).toContain(name);
     expect(await waiting(hub)).toBeNull();
+  });
+
+  it('a bot that strangers’ words reach through another bot gets neither tool either', async () => {
+    const hub = await startAttackHub();
+    // The rule file says calendar and notes read no strangers' words. But
+    // muse, which does, reaches calendar freely on scheduling, and reaches
+    // notes with a yes or no that passes without the owner: the path check
+    // counts both as reading them, and so does the rules helper.
+    for (const name of ['calendar', 'notes'] as const) {
+      const bot = await hub.bot(name);
+      const names = (await bot.listTools()).tools.map((tool) => tool.name);
+      for (const tool of RULE_TOOLS) expect(names, `${name} ${tool}`).not.toContain(tool);
+      for (const tool of RULE_TOOLS) {
+        await expect(bot.callTool({ name: tool, arguments: { rule_file: OPENED } }), `${name} ${tool}`).rejects.toThrow(
+          /not found/,
+        );
+      }
+    }
+    // finance and planner are reached only through the owner, and have both.
+    for (const name of ['finance', 'planner'] as const) {
+      const names = (await (await hub.bot(name)).listTools()).tools.map((tool) => tool.name);
+      for (const tool of RULE_TOOLS) expect(names, `${name} ${tool}`).toContain(tool);
+    }
+    expect(await waiting(hub)).toBeNull();
+    expect(hub.rules()).toBe(RULES);
+
+    // It follows the rule file in use: once the owner takes away muse's free
+    // route to calendar, calendar has both tools.
+    const closed = RULES.replace(/^ {2}- \{ from: muse, to: calendar, .*\n/m, '');
+    expect(closed).not.toBe(RULES);
+    expect((await hub.setup('/setup/rules', { method: 'PUT', body: closed })).status).toBe(200);
+    const names = (await (await hub.bot('calendar')).listTools()).tools.map((tool) => tool.name);
+    for (const tool of RULE_TOOLS) expect(names, `calendar ${tool}`).toContain(tool);
   });
 
   it('a suggestion changes nothing until the owner accepts it', async () => {

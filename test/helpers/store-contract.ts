@@ -13,6 +13,7 @@ import {
   type Store,
   type StoredMessage,
 } from '../../src/store/index';
+import { pipelineOnly } from './log';
 
 export const bot = (id: string, keyHash: string): BotRecord => ({
   id,
@@ -201,7 +202,7 @@ export function storeContract(name: string, open: () => Store): void {
       const result = await save(store, stored);
       expect(result).toMatchObject({ saved: true, entry: { seq: 1 } });
       expect(await store.getMessage(stored.id)).toEqual(stored);
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log.map((entry) => entry.event.message_id)).toEqual([stored.id]);
       expect(result).toEqual({ saved: true, entry: log[0] });
       expect((await verifyLog(log)).ok).toBe(true);
@@ -321,7 +322,7 @@ export function storeContract(name: string, open: () => Store): void {
       expect(await save(store, second)).toEqual({ saved: false, why: 'already_replied' });
       expect(await store.getMessage(second.id)).toBeUndefined();
       expect(await store.listInbox('calendar', { limit: 10 })).toEqual([first]);
-      expect(await store.readLog()).toHaveLength(2);
+      expect(pipelineOnly(await store.readLog())).toHaveLength(2);
     });
 
     it('stores one reply when several arrive at the same moment', async () => {
@@ -334,7 +335,7 @@ export function storeContract(name: string, open: () => Store): void {
       const results = await Promise.all(replies.map((reply) => save(store, reply)));
       expect(results.filter((result) => result.saved)).toHaveLength(1);
       expect(await store.listInbox('calendar', { limit: 10 })).toHaveLength(1);
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log).toHaveLength(2);
       expect((await verifyLog(log)).ok).toBe(true);
     });
@@ -346,7 +347,7 @@ export function storeContract(name: string, open: () => Store): void {
       await expect(save(store, stored)).rejects.toThrow();
       await expect(save(store, { ...stored, to: 'assistant', text: 'other' })).rejects.toThrow();
       expect(await store.getMessage(stored.id)).toEqual(stored);
-      expect(await store.readLog()).toHaveLength(1);
+      expect(pipelineOnly(await store.readLog())).toHaveLength(1);
     });
 
     it('hands out copies, not its own records', async () => {
@@ -356,11 +357,11 @@ export function storeContract(name: string, open: () => Store): void {
       const [read] = await store.listInbox('finance', { limit: 10 });
       if (read === undefined) throw new Error('message not stored');
       read.text = 'changed';
-      const [entry] = await store.readLog();
+      const [entry] = pipelineOnly(await store.readLog());
       if (entry === undefined) throw new Error('entry not stored');
       entry.event.outcome = 'block';
       expect((await store.getMessage(stored.id))?.text).toBe('Is there budget left?');
-      expect((await verifyLog(await store.readLog())).ok).toBe(true);
+      expect((await verifyLog(pipelineOnly(await store.readLog()))).ok).toBe(true);
     });
   });
 
@@ -396,7 +397,7 @@ export function storeContract(name: string, open: () => Store): void {
       expect(await store.getMessage(held.id)).toStrictEqual(delivered);
       expect(await store.listPending()).toEqual([]);
 
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log.map((entry) => [entry.event.type, entry.event.outcome])).toEqual([
         ['decision', 'ask'],
         ['approval', 'allow'],
@@ -440,7 +441,7 @@ export function storeContract(name: string, open: () => Store): void {
         expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
         expect(await store.listPending()).toEqual([]);
 
-        const log = await store.readLog();
+        const log = pipelineOnly(await store.readLog());
         expect(log[1]?.event).toStrictEqual(answered(held, code));
         expect(JSON.stringify(log)).not.toContain('card number');
         expect((await verifyLog(log)).ok).toBe(true);
@@ -448,7 +449,7 @@ export function storeContract(name: string, open: () => Store): void {
         // It cannot be allowed afterwards.
         expect(await settle(store, held, 'owner_allowed')).toEqual({ settled: false });
         expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
-        expect(await store.readLog()).toHaveLength(2);
+        expect(pipelineOnly(await store.readLog())).toHaveLength(2);
       });
     }
 
@@ -462,7 +463,7 @@ export function storeContract(name: string, open: () => Store): void {
       }
       expect(await store.getMessage(held.id)).toMatchObject({ state: 'delivered', text: held.text });
       expect(await store.listInbox('finance', { limit: 10 })).toHaveLength(1);
-      expect(await store.readLog()).toHaveLength(2);
+      expect(pipelineOnly(await store.readLog())).toHaveLength(2);
     });
 
     it('settles only a pending message: not an unknown one, and not one that was delivered at once', async () => {
@@ -474,7 +475,7 @@ export function storeContract(name: string, open: () => Store): void {
       expect(await settle(store, delivered, 'owner_denied')).toEqual({ settled: false });
       expect(await store.getMessage(delivered.id)).toEqual(delivered);
       expect(await store.listInbox('finance', { limit: 10 })).toEqual([delivered]);
-      expect(await store.readLog()).toHaveLength(1);
+      expect(pipelineOnly(await store.readLog())).toHaveLength(1);
     });
 
     it('settles a message once when several answers arrive at the same moment', async () => {
@@ -485,7 +486,7 @@ export function storeContract(name: string, open: () => Store): void {
       const results = await Promise.all(codes.map((code) => settle(store, held, code)));
       expect(results.filter((result) => result.settled)).toHaveLength(1);
 
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log).toHaveLength(2);
       expect((await verifyLog(log)).ok).toBe(true);
       const inbox = await store.listInbox('finance', { limit: 10 });
@@ -503,7 +504,7 @@ export function storeContract(name: string, open: () => Store): void {
       );
       expect(results.filter((result) => result.settled)).toHaveLength(1);
       expect(await store.listInbox('finance', { limit: 10 })).toHaveLength(1);
-      expect(await store.readLog()).toHaveLength(2);
+      expect(pipelineOnly(await store.readLog())).toHaveLength(2);
     });
 
     it('holds a reply the same way, and a held reply keeps the one answer whatever becomes of it', async () => {
@@ -573,7 +574,7 @@ export function storeContract(name: string, open: () => Store): void {
         expect(read?.text.length).toBe(text.length);
         expect((await store.listInbox('finance', { limit: 10 }))[0]?.text).toBe(text);
         // The text did not run as a statement: the log is still there.
-        expect(await store.readLog()).toHaveLength(1);
+        expect(pipelineOnly(await store.readLog())).toHaveLength(1);
       });
     }
   });
@@ -585,7 +586,7 @@ export function storeContract(name: string, open: () => Store): void {
       const second = await store.appendLog(blocked(2));
       expect(first.seq).toBe(1);
       expect(second).toMatchObject({ seq: 2, prev: first.hash });
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log).toEqual([first, second]);
       expect(await verifyLog(log)).toEqual({ ok: true, entries: 2, head: second.hash });
     });
@@ -596,7 +597,7 @@ export function storeContract(name: string, open: () => Store): void {
       await save(store, message());
       await store.appendLog(blocked(2));
       await save(store, message({ state: 'pending' }));
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log.map((entry) => entry.seq)).toEqual([1, 2, 3, 4]);
       expect(log.map((entry) => entry.event.outcome)).toEqual(['block', 'allow', 'block', 'ask']);
       expect((await verifyLog(log)).ok).toBe(true);
@@ -608,7 +609,7 @@ export function storeContract(name: string, open: () => Store): void {
         n % 2 === 0 ? store.appendLog(blocked(n)) : save(store, message()),
       );
       await Promise.all(writes);
-      const log = await store.readLog();
+      const log = pipelineOnly(await store.readLog());
       expect(log.map((entry) => entry.seq)).toEqual(Array.from({ length: 40 }, (_, n) => n + 1));
       expect(await verifyLog(log)).toMatchObject({ ok: true, entries: 40 });
       expect(await store.listInbox('finance', { limit: 100 })).toHaveLength(20);
@@ -628,7 +629,7 @@ export function storeContract(name: string, open: () => Store): void {
       };
       const entry = await store.appendLog(event);
       expect(entry.event).toStrictEqual(event);
-      expect((await store.readLog())[0]?.event).toStrictEqual(event);
+      expect((pipelineOnly(await store.readLog()))[0]?.event).toStrictEqual(event);
     });
   });
 
@@ -695,7 +696,7 @@ export function storeContract(name: string, open: () => Store): void {
     it('keeps these records apart from bots, messages and the log', async () => {
       const store = open();
       await store.kvPut('x', 'y');
-      expect(await store.readLog()).toEqual([]);
+      expect(pipelineOnly(await store.readLog())).toEqual([]);
       expect(await store.listBots()).toEqual([]);
       expect(await store.listPending()).toEqual([]);
     });

@@ -138,11 +138,13 @@ The hub adds the page where the owner says yes (`src/hub/connect.ts`, `src/hub/c
 
 | Route | What it does |
 | --- | --- |
-| `GET /authorize` | The library checks the request first. Then the owner, signed in, sees which app asks, whether its name was checked, and where it sends them back to, and picks which of their bots it is. An owner who is not signed in is sent to sign in and brought back. |
+| `GET /authorize` | The library checks the request first. Then the owner, signed in, sees which app asks, whether its name was checked, and where it sends them back to, and picks which of their bots it is. Each bot is offered with what connecting gives away, and with what it has already: a key, other apps. An owner who is not signed in is sent to sign in and brought back. |
 | `POST /authorize` | The owner's answer: connect the app as that bot, or refuse. |
 
 - **The owner is the only one who connects an app.** The page needs the owner's session, and its answer is taken only as a form, from a page of this hub (its `Origin` header), from the browser that opened the page (the library's consent cookie), within the 10 minutes the library allows.
-- **The app becomes one of the bots the rule file lists, and nothing else.** The bot goes into the grant, and every token from it stands for that bot. A bot that signs in only with OAuth is registered when it is first connected, with a key nobody is shown.
+- **The app becomes one of the bots the rule file lists, and nothing else.** The bot goes into the grant, and every token from it stands for that bot. A bot that signs in only with OAuth is registered when it is first connected, with a key nobody is shown. The hub notes that, so it does not count that key as one.
+- **The owner is told what connecting gives away.** For each bot the page says that the app will read that bot's messages and send as it, and whether that bot already has a key someone was shown, or other apps connected as it (counted up to 100).
+- **Every connection is logged.** Before the app gets its code, the hub writes a `connection` entry: the bot, the app's name as the page showed it, the domain that published its details when the library checked one, and where it sends the owner back to. If the connection then fails, the entry stays: a connection the log does not show would be worse.
 - **The library does the protocol.** It requires PKCE with `S256`, accepts only exact redirect URIs that are `https` or on the device itself, binds every code and token to this hub's `/mcp` (RFC 8707), sends `iss` (RFC 9207), rotates refresh tokens, and ends a grant whose code was used twice. Its consent cookie ties the page to the browser that opened it. An app known by a URL has its published details fetched by the library, which needs the `global_fetch_strictly_public` flag: outbound fetches reach public addresses only.
 - **Everything the app says about itself is shown as text.** Its name is escaped, written with its hidden characters shown and cut at 80 characters, and the page says whether anything checked it. A broken request goes back to the app only when the library says the address is safe; otherwise the owner sees one page that says nothing was connected.
 - **The page has no script.** It is served under `default-src 'none'`, and its form may send the browser on only to this hub and to the app's own address.
@@ -153,7 +155,7 @@ The hub adds the page where the owner says yes (`src/hub/connect.ts`, `src/hub/c
 
 Registering an app and opening the connect page are rate limited: see [Rate limits](#rate-limits).
 
-Not done yet: registered apps and connections are not written to the log, and the owner cannot see which apps are connected.
+Not done yet: registering an app is not logged, and the owner cannot list connected apps or end one of them alone.
 
 ### Rate limits
 
@@ -430,7 +432,7 @@ How `SqlStore` keeps the promises:
 
 The log is a hash chain (`src/store/log.ts`). Each entry holds its position, the hash of the entry before it, and its own hash: SHA-256 over the position, the previous hash and the event, written as JSON with sorted keys. The first entry points at 64 zeros.
 
-There are two kinds of event. A `decision` is what the pipeline decided for one submission. An `approval` is how a held message ended: allowed by the owner, denied by the owner, or expired. Both carry the same fields, so the log reads one way, and the `message_id` of an approval is the `message_id` of the decision that held the message.
+There are three kinds of event. A `decision` is what the pipeline decided for one submission. An `approval` is how a held message ended: allowed by the owner, denied by the owner, or expired. Both carry the same fields, so the log reads one way, and the `message_id` of an approval is the `message_id` of the decision that held the message. A `connection` is an app the owner connected as one of their bots, on Workers: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth).
 
 `verifyLog(entries)` recomputes the chain and reports the first entry that does not fit. It catches a changed, removed, added or reordered entry. It cannot by itself catch entries cut from the end, because a shorter chain is still a valid chain: for that, pass the hash of the last entry as you noted it earlier, kept somewhere the hub cannot write.
 

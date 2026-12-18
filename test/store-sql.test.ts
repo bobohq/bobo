@@ -28,6 +28,7 @@ import {
   settle,
   storeContract,
 } from './helpers/store-contract';
+import { pipelineOnly } from './helpers/log';
 
 const opened: TestDatabase[] = [];
 
@@ -73,7 +74,7 @@ describe('SqlStore: a failed write leaves nothing behind', () => {
     expect(broken.failures).toBe(1);
     expect(count(db, 'log')).toBe(0);
     expect(count(db, 'messages')).toBe(0);
-    expect(await store.readLog()).toEqual([]);
+    expect(pipelineOnly(await store.readLog())).toEqual([]);
     expect(await store.getMessage(stored.id)).toBeUndefined();
   });
 
@@ -96,7 +97,7 @@ describe('SqlStore: a failed write leaves nothing behind', () => {
     const store = new SqlStore(db);
     const after = message();
     await save(store, after);
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log.map((entry) => entry.seq)).toEqual([1, 2]);
     expect(log[1]?.event.message_id).toBe(after.id);
     expect(await verifyLog(log)).toMatchObject({ ok: true, entries: 2 });
@@ -141,7 +142,7 @@ describe('SqlStore: an answer to a held message that cannot be written', () => {
       // It can still be answered, and the chain carries on unbroken.
       expect(await settle(store, held, 'owner_allowed')).toMatchObject({ settled: true });
       expect(await store.listInbox('finance', { limit: 10 })).toHaveLength(1);
-      expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true, entries: 2 });
+      expect(await verifyLog(pipelineOnly(await store.readLog()))).toMatchObject({ ok: true, entries: 2 });
     });
   }
 
@@ -459,7 +460,7 @@ describe('SqlStore: a row that is not what the store wrote', () => {
     await store.appendLog(blocked(1));
     await store.appendLog(blocked(2));
     db.query(`UPDATE log SET event_json = replace(event_json, 'block', 'allow') WHERE seq = 1`);
-    expect(await verifyLog(await store.readLog())).toEqual({ ok: false, seq: 1, problem: 'hash' });
+    expect(await verifyLog(pipelineOnly(await store.readLog()))).toEqual({ ok: false, seq: 1, problem: 'hash' });
   });
 });
 
@@ -510,6 +511,6 @@ describe('durableObjectDatabase: the glue to a Durable Object', () => {
     const stored = message({ text: 'before\u0000after 🍜' });
     await save(store, stored);
     expect(await store.listInbox('finance', { limit: 10 })).toEqual([stored]);
-    expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true, entries: 1 });
+    expect(await verifyLog(pipelineOnly(await store.readLog()))).toMatchObject({ ok: true, entries: 1 });
   });
 });

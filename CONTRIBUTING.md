@@ -80,9 +80,9 @@ Then point each bot at `$HUB/mcp` with the header `Authorization: Bearer <key>`,
 
 ## Deploy to your own Cloudflare account
 
-These steps have not been run against Cloudflare yet. They were run against the local Workers runtime, which uses the same `wrangler.jsonc`. The free plan is enough: the Durable Object is SQLite-backed.
+These steps have put a real hub on Cloudflare: the deploy, the secrets, the rule file and the passkey were run on a real account. No one new to bobo has walked them yet, and no hosted app has connected by OAuth yet (step 7). The free plan is enough: the Durable Object is SQLite-backed.
 
-You need a Cloudflare account, this repository checked out, and `npm ci` done. Use a shell that has `curl` (on Windows: Git Bash).
+You need a Cloudflare account, this repository checked out, and `npm ci` done. Use a shell that has `curl` (on Windows: Git Bash). The getting-started page on the site, `/docs/getting-started/#cloudflare`, has the same steps for owners, with each command in Windows PowerShell too.
 
 1. **Sign in.** This opens a browser and asks you to allow wrangler.
 
@@ -270,7 +270,7 @@ The strip on the landing page shows other companies' products. `test/site-works-
 
 - A product is shown as connecting today only if its own current documentation shows it can add an MCP server by its address and send a key in a request header. That is the only sign-in bobo has. Put the link to that documentation in the pull request description.
 - Each product in the working row links to its snippet on the getting-started page: an `h3` with the id `connect-<name>` and the same name as on the strip, and the exact configuration in `<code data-connect="<name>">`, taken from the product's documentation. The two lists must be the same.
-- A product that cannot connect yet goes in the separate row, which says it cannot connect today. Nothing in that row is a link. Leave a product out if its documentation is unclear.
+- A product that has not been tried against bobo yet goes in the separate row, which says so and says what it would need. Nothing in that row is a link. Leave a product out if its documentation is unclear.
 - Each mark is a file in `site/src/marks`, taken from the owner's own brand page or from a well-kept open icon set, and served from the site like any other file. Do not change its shape or proportions. Add its source to `site/src/marks/README.md`, and its rule to `site/src/styles/marks.css`. To remove one, follow that README.
 - The line that says these are other companies' marks and that no partnership is implied stays. Nothing on the site may suggest that another company endorses bobo.
 

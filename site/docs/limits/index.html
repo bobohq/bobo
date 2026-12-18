@@ -28,6 +28,7 @@
       <li>It takes your word for the risk facts.<span>The path check works from the three answers you give for each bot. A wrong answer weakens it.</span></li>
       <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways. A secret written another way passes. Closed lines and fixed answer shapes do the real work.</span></li>
       <li>A key is the bot.<span>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</span></li>
+      <li>Taking a bot out of the rule file does not take its key.<span>It can send to no one and receive from no one, but it can still read what reached it before. You cannot give it a new key until it is back in the file.</span></li>
       <li>A link is your answer.<span>Whoever has a link to a held message can allow it or deny it, for the 15 minutes the link works. There is no sign-in in front of it.</span></li>
       <li>You allow words, not truth.<span>A held message shows you what the sending bot wrote. A tricked bot's words can mislead you too.</span></li>
       <li>The log shows tampering. It does not prevent it.<span>Entries are chained by hash, so a changed, removed, added or reordered entry is detected. Entries cut from the end are detected only if you kept the last hash somewhere the hub cannot write.</span></li>

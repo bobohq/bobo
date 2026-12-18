@@ -203,6 +203,8 @@ describe('the owner setup page', () => {
       const html = await response.text();
       expect(html).toContain('Your rule file changed since you opened this page, so nothing was put in use.');
       expect(html).toContain('calm:');
+      // The file in use now is shown beside the paste, to compare before a second try.
+      expect(html).toContain('<summary>Your rule file now</summary>\n<pre># the owner&#39;s own note\n');
     }
     expect(state.writes).toBe(0);
     expect(state.text.startsWith("# the owner's own note\n")).toBe(true);

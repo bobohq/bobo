@@ -81,6 +81,11 @@ export interface SetupView {
   notice?: { text: string; warn: boolean };
   /** The problem with a pasted file, if it was not put in use. */
   problem?: RuleFileProblem;
+  /**
+   * The file in use, shown beside a paste that was not put in use because the
+   * file changed since: the owner compares before putting the paste in use.
+   */
+  inUse?: string;
 }
 
 export function setupPage(view: SetupView): string {
@@ -113,7 +118,15 @@ ${
 ${problem}<textarea name="text" rows="16" maxlength="${String(MAX_RULE_FILE_BYTES)}" autocapitalize="off" spellcheck="false" aria-label="Rule file">${escapeHtml(view.text)}</textarea>
 <input type="hidden" name="rules" value="${escapeHtml(view.fingerprint)}">
 <button type="submit" class="allow">Put in use</button>
-</form>`
+</form>${
+        view.inUse === undefined
+          ? ''
+          : `
+<details open>
+<summary>Your rule file now</summary>
+<pre>${escapeHtml(view.inUse)}</pre>
+</details>`
+      }`
     : `<p>This hub reads its rule file from its own disk, so it is changed there, not here.</p>
 <pre>${escapeHtml(view.text)}</pre>`;
   return page(
@@ -174,7 +187,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
 
   const show = async (
     c: Context,
-    more: { notice?: SetupView['notice']; problem?: RuleFileProblem; pasted?: string } = {},
+    more: { notice?: SetupView['notice']; problem?: RuleFileProblem; pasted?: string; showInUse?: boolean } = {},
     status: 200 | 400 | 409 = 200,
   ) => {
     const text = await textInUse();
@@ -188,6 +201,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         canWrite: deps.writeRules !== undefined,
         ...(more.notice === undefined ? {} : { notice: more.notice }),
         ...(more.problem === undefined ? {} : { problem: more.problem }),
+        ...(more.showInUse === true ? { inUse: text ?? '' } : {}),
       }),
       status,
     );
@@ -223,10 +237,11 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         c,
         {
           notice: {
-            text: 'Your rule file changed since you opened this page, so nothing was put in use. Your text is below.',
+            text: 'Your rule file changed since you opened this page, so nothing was put in use. Your text is in the box, and the file in use now is below it. Compare them before you put yours in use: it replaces the whole file.',
             warn: true,
           },
           pasted,
+          showInUse: true,
         },
         409,
       );

@@ -438,6 +438,33 @@ describe('docs pages: honest about what exists', () => {
     for (const route of ['/setup/rules', '/setup/bots/', '/setup/owner-link']) expect(cloudflare).toContain(route);
   });
 
+  it('getting started: what was decided, on the phone, as /owner/log shows it', () => {
+    const html = written['getting-started'];
+    const step = text(html.slice(html.indexOf('<h3 id="cloudflare-check">'), html.indexOf('<h3 id="cloudflare-held">')));
+    const log = read('src/hub/owner-log.ts');
+    // Behind the passkey, and linked from the signed-in page and from Your hub.
+    expect(log).toContain('export const LOG_PAGE_PATH = `${OWNER_PATH}/log`;');
+    expect(log).toContain('if (!(await isOwner(deps.store, c.req.raw, deps.now()))) {');
+    expect(read('src/hub/owner-page.ts')).toContain('<li><a href="/owner/log">What happened</a></li>');
+    expect(read('src/hub/owner-setup.ts')).toContain('<a href="${OWNER_PATH}/log">What happened</a>');
+    expect(log).toContain('<h1>What happened</h1>');
+    expect(step).toContain('On your phone, open What happened: your hub\'s pages link to it.');
+    // Newest first, 25 to a page, an Older link, and the outcomes in these words.
+    expect(log).toContain('export const OWNER_LOG_PAGE = 25;');
+    expect(log).toContain('<p>Newest first.');
+    expect(log).toContain('">Older</a>');
+    expect(log).toContain("allow: 'it went through',");
+    expect(log).toContain("block: 'it was blocked',");
+    expect(step).toContain('It lists the newest first, 25 to a page, with an Older link when there are more: the first message went through, and the second was blocked.');
+    // What a page can prove, and no more.
+    expect(log).toContain("'The entries on this page fit together.'");
+    expect(log).toContain('A page cannot show whether newer entries were cut away.');
+    expect(step).toContain('Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
+    // The terminal way stays.
+    expect(step).toContain('Or read the log from the terminal.');
+    expect(step).toContain('/setup/log');
+  });
+
   it('getting started: what the L1 walk asked for, as the code does it', () => {
     const html = written['getting-started'];
     const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="first-two">')));

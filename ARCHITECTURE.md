@@ -380,7 +380,7 @@ A deployed hub has no dashboard yet, so the owner sets it up over HTTP, through 
 | `GET /setup/rules/proposal` | Returns the rules a bot suggested, with what they would change in the hub's sentences: see [Rules a bot suggests](#rules-a-bot-suggests). |
 | `POST /setup/rules/proposal/:id/accept` | Puts the suggested rule file in use, as `PUT /setup/rules` would. |
 | `POST /setup/rules/proposal/:id/reject` | Drops the suggestion. |
-| `GET /setup/log` | Returns the log and the result of `verifyLog()`. |
+| `GET /setup/log` | Returns the newest 50 entries of the log, oldest first, and the result of `verifyLogPage()` on them. `?limit=` asks for 1 to 100. When there are older entries, the answer has `next_before`: ask again with `?before=` and that number for the page before. Each page is checked on its own. A page that starts after the first entry says where (`check.from`) and the hash it hangs from (`check.anchor`), which must equal the `check.head` of the page before it. One page at a time, a request costs the same on a hub used for years as on a new one, within the 10 ms of CPU a free Workers hub has. |
 | `GET /setup/held` | Returns the messages that wait for the owner, each with a link to allow it and a link to deny it: see [Approvals](#where-the-owner-finds-what-is-waiting). |
 | `POST /setup/owner-link` | Returns a one-time link, for 15 minutes, that adds a passkey for the owner: see [The owner's passkey](#the-owners-passkey). |
 | `POST /setup/bots/:id/disconnect` | Ends every OAuth connection of a bot and says how many there were. Its static key is not touched. Workers only: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth). |

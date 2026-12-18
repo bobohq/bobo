@@ -4,7 +4,8 @@
 //   GET  /setup/rules          -> the rule file in use, as the owner wrote it
 //   PUT  /setup/rules          -> reads a rule file (YAML) and puts it in use
 //   POST /setup/bots/:id/key   -> a new key for a bot the rule file lists, shown once
-//   GET  /setup/log            -> the log, and whether its chain holds
+//   GET  /setup/log            -> the newest page of the log, and whether its chain
+//                                 holds; ?before=<seq> pages back, ?limit= sets its size
 //   GET  /setup/held           -> the messages that wait for the owner, each with
 //                                 a link to allow it and a link to deny it
 //   POST /setup/owner-link     -> a one-time link that adds the owner's passkey
@@ -37,7 +38,7 @@
 import { Hono } from 'hono';
 
 import type { BotId, RuleFile } from '../policy';
-import { sha256Hex, verifyLog, type Store } from '../store';
+import { sha256Hex, verifyLogPage, type Store } from '../store';
 import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from './approvals';
 import { bearerKey, constantTimeEqual, registerBot } from './keys';
 import { isBotId } from './names';
@@ -116,6 +117,19 @@ function terminalSafeJson(value: unknown): string {
     json += risky ? `\\u${code.toString(16).padStart(4, '0')}` : character;
   }
   return json;
+}
+
+/** How many log entries one answer holds, unless the owner asks for another number. */
+export const DEFAULT_LOG_PAGE = 50;
+/** The most one answer holds: each is hashed to check it, at about 0.05 ms each, and a free hub has 10 ms of CPU a request. */
+export const MAX_LOG_PAGE = 100;
+
+/** A whole number from 1 to `most`, from a query; the default if absent; `undefined` if not one. */
+function pageNumber(given: string | undefined, fallback: number | undefined, most: number): number | undefined {
+  if (given === undefined) return fallback;
+  if (!/^[1-9][0-9]{0,15}$/.test(given)) return undefined;
+  const value = Number(given);
+  return value <= most ? value : undefined;
 }
 
 /** A token shorter than this could be guessed, so it switches setup off rather than on. */
@@ -281,9 +295,22 @@ export function createSetup(options: SetupOptions): Hono {
     return answer({ ok: true, rejected: proposal.id });
   });
 
-  app.get('/setup/log', async () => {
-    const entries = await store.readLog();
-    return answer({ check: await verifyLog(entries), entries });
+  // One page of the log, newest page first, so reading it costs the same on
+  // a hub used for years as on a new one. Each page is checked on its own; the
+  // pages fit together where one page's `anchor` is the next older page's `head`.
+  app.get('/setup/log', async (c) => {
+    const limit = pageNumber(c.req.query('limit'), DEFAULT_LOG_PAGE, MAX_LOG_PAGE);
+    const before = c.req.query('before');
+    const from = before === undefined ? undefined : pageNumber(before, undefined, Number.MAX_SAFE_INTEGER);
+    if (limit === undefined || (before !== undefined && from === undefined)) return refusal(400, 'bad page');
+    const newestFirst = await store.readLogBackward({ limit, ...(from === undefined ? {} : { before: from }) });
+    const entries = [...newestFirst].reverse();
+    const oldest = entries[0]?.seq;
+    return answer({
+      check: await verifyLogPage(entries),
+      entries,
+      ...(oldest !== undefined && oldest > 1 ? { next_before: oldest } : {}),
+    });
   });
 
   // Where the owner finds what is waiting, until there is a dashboard and a

@@ -54,6 +54,9 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 $T | npx wrangler secret put SETUP_TOKEN
 $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) | npx wrangler secret put APPROVAL_SECRET</code></pre>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
+    <p>Steps 3 to 5 can also run as one command, <code>npm run setup</code>. It asks for your rule file, makes the keys and the passkey link, and prints each bot's address and key ready to paste. It takes the setup token from <code>T</code> and never shows it.</p>
+    <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup</code></pre>
+    <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup</code></pre>
 
     <h3 id="cloudflare-rules">3. Send your rule file</h3>
     <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. Start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or start from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field. Here the file is <code>my-rules.yaml</code>.</p>

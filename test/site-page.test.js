@@ -63,10 +63,15 @@ describe('site page: honest claims', () => {
     expect(html.match(/<!-- launch:hero -->/g)).toHaveLength(1);
   });
 
-  it('labels the times as targets, next to the times and in the footer', () => {
-    expect(html).toContain('The times are targets, not measured yet.');
-    expect(html).toContain('aria-label="Target times from opening this page"');
-    expect(html).toContain('the times are targets to be measured before launch');
+  // The times come from the team's own timed walk of the getting-started page: the commands
+  // were timed, the reading and pasting estimated. The page says so, and promises nothing faster.
+  it('says where the times come from, next to the times and in the footer', () => {
+    expect(html).toContain('<h2>About 15 minutes to your own hub. Once.</h2>');
+    expect(html).toContain('The times come from our own walk through the getting-started page');
+    expect(html).toContain('the rest is reading and pasting, which we estimated. Nobody outside the team has timed it yet.');
+    expect(html).toContain('aria-label="About how long each part took in our own walk-through, from getting the code"');
+    expect(html).toContain("The times on this page come from our own walk-through, not yet from a stranger's.");
+    expect(html).not.toMatch(/Three minutes|targets?, not measured|<b>(?:0:30|3:00|10:00)<\/b>/);
   });
 
   // The docs pages themselves are checked in test/site-docs.test.js.

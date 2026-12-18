@@ -35,7 +35,10 @@ export async function putRulesInUse(
   const registered = new Map((await store.listBots()).map((bot) => [bot.id, bot]));
   const listed = botsInRuleFile(rules);
   // A bot the file no longer lists gets no messages, so its doorbell never rings: forget its key.
-  await forgetDoorbellsNotIn(store, new Set(listed.map(({ id }) => id)), now);
+  const dropped = await forgetDoorbellsNotIn(store, new Set(listed.map(({ id }) => id)), now);
+  for (const bot of dropped) {
+    await store.appendLog({ type: 'doorbell', at: now.toISOString(), bot, change: 'removed' });
+  }
   for (const { id, facts } of listed) {
     const bot = registered.get(id);
     if (bot !== undefined) await store.putBot({ ...bot, facts });

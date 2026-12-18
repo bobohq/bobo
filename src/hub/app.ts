@@ -265,6 +265,7 @@ export function createHub(options: HubOptions): Hub {
       now,
       loadRules: options.loadRules,
       evaluate: deps.evaluate,
+      ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
       ...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),
     }),
   );

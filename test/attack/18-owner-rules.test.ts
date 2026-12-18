@@ -69,6 +69,17 @@ function post(hub: AttackHub, path: string, fields: Record<string, string>, opti
 
 const TRY = { from: 'muse', to: 'finance', topic: 'payments', text: 'Pay 900.' };
 
+/**
+ * The fingerprint of the rules in use, as the owner's page puts it in its
+ * form. Read from the page, never worked out here.
+ */
+async function fingerprint(hub: AttackHub, owner: string): Promise<string> {
+  const page = await (await hub.open('/owner/rules', { headers: { cookie: `${SESSION_COOKIE}=${owner}` } })).text();
+  const value = /<input type="hidden" name="rules" value="([^"]+)">/.exec(page)?.[1];
+  expect(value, 'the page carries a fingerprint').toBeTruthy();
+  return value ?? '';
+}
+
 /** Everything the hub keeps or sends, to compare before and after. */
 async function everything(hub: AttackHub): Promise<string> {
   await hub.settle();
@@ -86,6 +97,7 @@ describe('the owner’s answer to suggested rules', () => {
     const hub = await startAttackHub();
     const owner = await hub.signInOwner();
     const id = await suggest(hub);
+    const rules = await fingerprint(hub, owner);
     const before = await everything(hub);
 
     const refusals: [string, Post][] = [
@@ -104,7 +116,7 @@ describe('the owner’s answer to suggested rules', () => {
     ];
     for (const [what, options] of refusals) {
       for (const path of ROUTES) {
-        const fields = path.endsWith('/try') ? TRY : { id, decision: 'accept' };
+        const fields = path.endsWith('/try') ? TRY : { id, decision: 'accept', rules };
         const response = await post(hub, path, fields, { ...options, owner });
         expect(response.status, `${path}: ${what}`).toBe(403);
         expect(response.headers.get('set-cookie'), `${path}: ${what}`).toBeNull();
@@ -118,7 +130,7 @@ describe('the owner’s answer to suggested rules', () => {
     const kept = await hub.snapshot();
     hub.clock.now += SESSION_MS + 1;
     for (const path of ROUTES) {
-      const fields = path.endsWith('/try') ? TRY : { id, decision: 'accept' };
+      const fields = path.endsWith('/try') ? TRY : { id, decision: 'accept', rules };
       expect((await post(hub, path, fields, { owner })).status, `${path}: an expired session`).toBe(403);
     }
     expect(await hub.snapshot()).toBe(kept);
@@ -137,7 +149,7 @@ describe('the owner’s answer to suggested rules', () => {
     const wrong = [stale, `${id}x`, id.slice(0, -1), id.toUpperCase() === id ? id.toLowerCase() : id.toUpperCase(), '', 'x'.repeat(129)];
     for (const answer of wrong) {
       for (const decision of ['accept', 'reject']) {
-        const response = await post(hub, '/owner/rules/answer', { id: answer, decision }, { owner });
+        const response = await post(hub, '/owner/rules/answer', { id: answer, decision, rules: await fingerprint(hub, owner) }, { owner });
         expect(response.status, `${decision} ${answer.slice(0, 12)}`).toBe(400);
       }
     }
@@ -148,14 +160,62 @@ describe('the owner’s answer to suggested rules', () => {
     expect(hub.rules()).toBe(RULES);
 
     // The owner accepts it once. The second answer, either way, gets 400.
-    expect((await post(hub, '/owner/rules/answer', { id, decision: 'accept' }, { owner })).status).toBe(200);
+    const rules = await fingerprint(hub, owner);
+    expect((await post(hub, '/owner/rules/answer', { id, decision: 'accept', rules }, { owner })).status).toBe(200);
     expect(hub.rules()).toBe(`${OPENED}# newer\n`);
     const after = await everything(hub);
     for (const decision of ['accept', 'reject']) {
+      expect((await post(hub, '/owner/rules/answer', { id, decision, rules }, { owner })).status, decision).toBe(400);
       expect((await post(hub, '/owner/rules/answer', { id, decision }, { owner })).status, decision).toBe(400);
     }
     expect(await everything(hub)).toBe(after);
     expect(await waiting(hub)).toBeNull();
+  });
+
+  it('accepts only beside the rules the owner saw, and writes nothing otherwise', async () => {
+    const hub = await startAttackHub();
+    const owner = await hub.signInOwner();
+    const id = await suggest(hub);
+    const seen = await fingerprint(hub, owner);
+    const before = await everything(hub);
+
+    // No fingerprint, an empty one, or a forged one: 409, the page made
+    // again against the rules in use, and nothing written.
+    const forged = [undefined, '', seen.replace(/.$/, (last) => (last === '0' ? '1' : '0')), '0'.repeat(64), seen.toUpperCase(), `${seen} `];
+    for (const rules of forged) {
+      const fields: Record<string, string> = { id, decision: 'accept', ...(rules === undefined ? {} : { rules }) };
+      const response = await post(hub, '/owner/rules/answer', fields, { owner });
+      expect(response.status, String(rules)).toBe(409);
+      const page = await response.text();
+      expect(page).toContain('Your rules changed since you opened this page, so nothing was put in use.');
+      expect(page).toContain(`name="rules" value="${seen}"`);
+    }
+    expect(await everything(hub)).toBe(before);
+    expect(hub.rules()).toBe(RULES);
+    expect((await waiting(hub))?.id).toBe(id);
+
+    // The owner takes a rule away through setup after the page was read. The
+    // page's answer would quietly put it back: 409, and the rules stay as
+    // setup left them.
+    const changed = RULES.replace(/^ {2}- \{ from: muse, to: calendar, .*\n/m, '');
+    expect(changed).not.toBe(RULES);
+    expect((await hub.setup('/setup/rules', { method: 'PUT', body: changed })).status).toBe(200);
+    const afterSetup = await everything(hub);
+    const stale = await post(hub, '/owner/rules/answer', { id, decision: 'accept', rules: seen }, { owner });
+    expect(stale.status).toBe(409);
+    const fresh = /<input type="hidden" name="rules" value="([^"]+)">/.exec(await stale.text())?.[1];
+    expect(fresh).toBeTruthy();
+    expect(fresh).not.toBe(seen);
+    expect(await everything(hub)).toBe(afterSetup);
+    expect(hub.rules()).toBe(changed);
+    expect((await waiting(hub))?.id).toBe(id);
+
+    // Reject needs no fingerprint. Then nothing waits, and a late accept
+    // with the fresh fingerprint gets 400.
+    expect((await post(hub, '/owner/rules/answer', { id, decision: 'reject' }, { owner })).status).toBe(200);
+    expect(await waiting(hub)).toBeNull();
+    expect((await post(hub, '/owner/rules/answer', { id, decision: 'accept', rules: fresh ?? '' }, { owner })).status).toBe(400);
+    expect(hub.rules()).toBe(changed);
   });
 
   it('trying a message against the suggestion changes nothing and sends nothing', async () => {

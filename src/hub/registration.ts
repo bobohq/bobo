@@ -4,6 +4,7 @@
 
 import { checkRuleFile, type BotId, type RiskFacts, type RuleFile } from '../policy';
 import type { Store } from '../store';
+import { forgetDoorbellsNotIn } from './doorbell-keep';
 
 export function botsInRuleFile(rules: unknown): { id: BotId; facts: RiskFacts }[] {
   const check = checkRuleFile(rules);
@@ -28,10 +29,13 @@ export async function putRulesInUse(
   writeRules: (text: string) => void | Promise<void>,
   text: string,
   rules: RuleFile,
+  now: Date,
 ): Promise<{ ok: true; bots: { id: BotId; has_key: boolean }[] }> {
   await writeRules(text);
   const registered = new Map((await store.listBots()).map((bot) => [bot.id, bot]));
   const listed = botsInRuleFile(rules);
+  // A bot the file no longer lists gets no messages, so its doorbell never rings: forget its key.
+  await forgetDoorbellsNotIn(store, new Set(listed.map(({ id }) => id)), now);
   for (const { id, facts } of listed) {
     const bot = registered.get(id);
     if (bot !== undefined) await store.putBot({ ...bot, facts });

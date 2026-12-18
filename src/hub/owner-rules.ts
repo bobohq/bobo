@@ -197,7 +197,7 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     if (decision === 'reject' || writeRules === undefined) return html(c, rulesAnsweredPage('reject', proposal.from));
     const parsed = parseRuleFile(proposal.text);
     if (!parsed.ok) return html(c, rulesFailedPage(), 400);
-    await putRulesInUse(store, writeRules, proposal.text, parsed.rules);
+    await putRulesInUse(store, writeRules, proposal.text, parsed.rules, deps.now());
     return html(c, rulesAnsweredPage('accept', proposal.from));
   });
 

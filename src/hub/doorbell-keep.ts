@@ -20,6 +20,8 @@ import type { Doorbell } from './doorbell';
 /** What the derived key is for. A new format gets a new name. */
 const INFO = 'bobo doorbell key v1';
 const PREFIX = 'doorbell:';
+/** The bots that have a kept doorbell, so one can be forgotten when the rule file drops its bot. */
+const INDEX = 'doorbells';
 const IV_BYTES = 12;
 const MAX_SECRET_LENGTH = 1024;
 
@@ -83,7 +85,37 @@ function readKept(value: string | undefined): Kept | undefined {
  * The store's doorbells, sealed under a key derived from `secret`.
  * `undefined` without an approval secret of the length the hub takes.
  */
-export function doorbellKeeper(store: Store, secret: string | undefined): DoorbellKeeper | undefined {
+async function readIndex(store: Store, now: number): Promise<string[]> {
+  try {
+    const parsed = JSON.parse((await store.kvGet(INDEX, now)) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.filter((bot): bot is string => typeof bot === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function forget(store: Store, bot: string, now: number): Promise<void> {
+  await store.kvDelete(PREFIX + bot);
+  const index = await readIndex(store, now);
+  if (index.includes(bot)) await store.kvPut(INDEX, JSON.stringify(index.filter((each) => each !== bot)));
+}
+
+/**
+ * Forgets the kept doorbell of every bot that `listed` does not name: once
+ * the rule file drops a bot, its sealed key has no reason to stay. Needs no
+ * approval secret. Returns the bots whose doorbell was forgotten.
+ */
+export async function forgetDoorbellsNotIn(store: Store, listed: ReadonlySet<string>, now: Date): Promise<string[]> {
+  const dropped = (await readIndex(store, now.getTime())).filter((bot) => !listed.has(bot));
+  for (const bot of dropped) await forget(store, bot, now.getTime());
+  return dropped;
+}
+
+export function doorbellKeeper(
+  store: Store,
+  secret: string | undefined,
+  now: () => Date = () => new Date(),
+): DoorbellKeeper | undefined {
   if (secret === undefined || secret.length < MIN_APPROVAL_SECRET_LENGTH || secret.length > MAX_SECRET_LENGTH) {
     return undefined;
   }
@@ -101,7 +133,8 @@ export function doorbellKeeper(store: Store, secret: string | undefined): Doorbe
         ),
       ));
 
-  const kept = async (bot: BotId): Promise<Kept | undefined> => readKept(await store.kvGet(PREFIX + bot, Date.now()));
+  const kept = async (bot: BotId): Promise<Kept | undefined> =>
+    readKept(await store.kvGet(PREFIX + bot, now().getTime()));
 
   /** The kept key, or `undefined` if it does not open. Never throws. */
   const open = async (bot: BotId, entry: Kept): Promise<string | undefined> => {
@@ -138,9 +171,11 @@ export function doorbellKeeper(store: Store, secret: string | undefined): Doorbe
       );
       const entry: Kept = { url: doorbell.url, iv: toBase64(iv), sealed: toBase64(new Uint8Array(sealed)) };
       await store.kvPut(PREFIX + bot, JSON.stringify(entry));
+      const index = await readIndex(store, now().getTime());
+      if (!index.includes(bot)) await store.kvPut(INDEX, JSON.stringify([...index, bot]));
     },
     async remove(bot) {
-      await store.kvDelete(PREFIX + bot);
+      await forget(store, bot, now().getTime());
     },
   };
 }

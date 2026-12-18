@@ -440,7 +440,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     // A file with a problem never replaces the one in use.
     const parsed = parseRuleFile(pasted);
     if (!parsed.ok) return show(c, { problem: parsed.problem, pasted }, 400);
-    await putRulesInUse(store, writeRules, pasted, parsed.rules);
+    await putRulesInUse(store, writeRules, pasted, parsed.rules, deps.now());
     return show(c, { notice: { text: 'Your rule file is in use.', warn: false } });
   });
 

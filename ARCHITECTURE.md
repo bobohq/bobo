@@ -349,6 +349,7 @@ Doorbells are configured as JSON, `{"<bot id>": {"url": "https://...", "key": ".
 - **The URL is checked as above**, with `isDoorbellUrl`.
 - **A key that does not open is never sent.** If the approval secret changes, a kept key no longer opens: that bot is not rung, and the page says to set the doorbell again.
 - **`DOORBELLS` wins.** A bot it names rings there, and the page shows "set from the computer" and cannot change it.
+- **A dropped bot's key is forgotten.** When a rule file that no longer lists a bot is put in use, by any route, its kept doorbell is deleted. The hub keeps a list of the bots that have one for this.
 - **Each change is logged** as a `doorbell` entry: the bot, and whether its doorbell was set, replaced or removed. Never the URL or the key.
 
 Without an approval secret the page says doorbells cannot be set there, and `DOORBELLS` still works.

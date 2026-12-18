@@ -12,8 +12,9 @@
 // to be tricked into typing the token, so it is only for the very start. The
 // token itself can still add a passkey from a terminal, through
 // POST /setup/owner-link, which is how an owner adds a new phone or recovers
-// a lost one. So the token stays secret, or the owner removes SETUP_TOKEN once
-// setup is done, which switches every setup route off. A form from any other
+// a lost one: the token can do everything under /setup. It is the hub's
+// master key; removing SETUP_TOKEN once setup is done switches every setup
+// route off. A form from any other
 // page, a wrong token and
 // too many tries are refused, and a wrong token gets the same words whatever
 // was wrong with it. The token is never shown back, kept, or put in an

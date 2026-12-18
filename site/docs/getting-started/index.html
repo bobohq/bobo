@@ -100,14 +100,13 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>. This lists the messages that wait, each with a link to allow it and a link to deny it. Open one on your phone and press Allow or Deny. A link works for 15 minutes: ask for the list again to get new ones.</p>
     <pre tabindex="0"><code>curl -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
     <pre tabindex="0"><code>curl.exe -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
-    <p>To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send <code>/newbot</code>, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Set the token, then pair your chat:</p>
-    <pre tabindex="0"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN
-curl -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN
-curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"</code></pre>
-    <p>Open the <code>url</code> in the answer on your phone, press Start in Telegram, and then finish:</p>
-    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</code></pre>
+    <p>To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send <code>/newbot</code>, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Give your hub the token, from the computer:</p>
+    <pre tabindex="0"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN</code></pre>
+    <p>Then pair your chat on your phone. On <strong>Your hub</strong>, under <strong>Notices on Telegram</strong>, tap <strong>Pair Telegram</strong>, open the link, press Start in Telegram, and come back and tap <strong>Done</strong>. From a terminal, the same is <code>POST /setup/telegram/start</code>, which answers with the link, and then <code>POST /setup/telegram/finish</code>:</p>
+    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"
+curl -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</code></pre>
+    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"
+curl.exe -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</code></pre>
     <p>The bot says hello in your chat. From then on, each held message gets a notice there with Allow and Deny buttons. It names the two bots and the topic, never what the message says.</p>
 
     <h3 id="cloudflare-off">9. Switch setup off</h3>

@@ -107,7 +107,7 @@ What suggestions do not do yet: suggestions and answers are not written to the l
 
 Telling the owner on Telegram (`test/hub-telegram.test.ts`):
 
-- The hub learns the owner's chat only from a one-time code sent from it, through routes behind the setup token. The code works once, for 15 minutes, and only its hash is kept. A code from a group, from a bot, or with other text around it is not taken.
+- The hub learns the owner's chat only from a one-time code sent from it, through routes behind the setup token or the owner's passkey session (`test/hub-owner-telegram.test.ts`). The code works once, for 15 minutes, and only its hash is kept. A code from a group, from a bot, or with other text around it is not taken.
 - A notice carries the sender's and receiver's ids, the topic and the two approval links, and nothing else: never the message text or the reasons it was held.
 - A notice never delays or changes a message. One that fails is not tried again, and the message waits either way.
 - The hub calls Telegram and never listens to it: it reads the bot's messages only while pairing, so nothing a stranger sends the bot reaches the hub. The bot token goes only to `api.telegram.org`.

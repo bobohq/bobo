@@ -1,5 +1,10 @@
-# Copy to .dev.vars (git-ignored) for `npm run dev:worker`.
-# Replace the value with 32 or more random characters: openssl rand -hex 32
+# Copy to .dev.vars (git-ignored) for `npm run dev:worker`. On Cloudflare the
+# same two values are Worker secrets: see getting started on bobo.fyi.
+#
+# Opens the setup routes. Replace the value with 32 or more random characters:
+#   openssl rand -hex 32
+# or, in PowerShell:
+#   $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
 # Left as it is, it is too short to count, and the setup routes stay off.
 SETUP_TOKEN=replace-me
 

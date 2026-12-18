@@ -225,9 +225,10 @@ describe('docs pages: reached from the landing page', () => {
 });
 
 describe('docs pages: honest about what exists', () => {
-  it('getting started says how to run the hub today, and that hosted deploy is not available', () => {
+  it('getting started says how to run the hub on your machine, and that there is no hosted bobo', () => {
     const page = text(written['getting-started']);
-    expect(page).toContain('Hosted deploy is not available yet.');
+    expect(page).toContain('There is no hosted bobo.');
+    expect(page).not.toMatch(/runs only on your own machine|Hosted deploy is not available/i);
     expect(page).toContain('npm run dev');
     expect(page).toContain('http://127.0.0.1:8787/mcp');
     expect(page).toContain('Authorization: Bearer <key>');
@@ -244,6 +245,41 @@ describe('docs pages: honest about what exists', () => {
     expect(serve).toContain("'node/rules.example.yaml'");
     expect(serve).toContain("process.env['HUB_RULES']");
     expect(page).toContain('HUB_RULES');
+  });
+
+  it('getting started puts a hub on Cloudflare with only what the code has', () => {
+    const html = written['getting-started'];
+    const page = text(html);
+    const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="run">')));
+    // The Worker's name, as wrangler.jsonc gives it.
+    expect(read('wrangler.jsonc')).toContain('"name": "bobo",');
+    expect(cloudflare).toContain('https://bobo.<your-subdomain>.workers.dev');
+    expect(cloudflare).toContain('npx wrangler deploy');
+    // Every secret the page sets is one the Worker reads.
+    const env = read('worker/index.ts');
+    const secrets = all(cloudflare, /wrangler secret (?:put|delete) ([A-Z_]+)/g);
+    expect(new Set(secrets)).toEqual(new Set(['SETUP_TOKEN', 'APPROVAL_SECRET', 'TELEGRAM_BOT_TOKEN']));
+    for (const name of secrets) expect(env, name).toContain(`  ${name}?: string;`);
+    // A secret is 32 random bytes, written as 64 characters: enough for setup.
+    expect(read('src/hub/setup.ts')).toContain('export const MIN_SETUP_TOKEN_LENGTH = 32;');
+    expect(cloudflare.match(/openssl rand -hex 32/g)).toHaveLength(2);
+    expect(cloudflare.match(/\[byte\[\]\]::new\(32\)/g)).toHaveLength(2);
+    // Every setup route the page calls is a route of src/hub/setup.ts, with the same method.
+    const routes = read('src/hub/setup.ts');
+    const calls = all(cloudflare, /curl -s (?:-X [A-Z]+ )?"\$HUB(\/setup\/[^"]+)"/g);
+    expect(calls.length).toBeGreaterThanOrEqual(7);
+    for (const [, method = 'GET', path] of cloudflare.matchAll(/curl -s (?:-X ([A-Z]+) )?"\$HUB(\/setup\/[^"]+)"/g)) {
+      const route = path.replace('<bot-id>', ':id');
+      expect(routes, `${method} ${path}`).toContain(`app.${method.toLowerCase()}('${route}'`);
+    }
+    // Each sh command has its Windows twin, in the same order.
+    const sh = all(cloudflare, /curl -s ([^\n]+)/g);
+    const powershell = all(cloudflare, /curl\.exe -s ([^\n]+)/g);
+    expect(powershell.map((line) => line.replace('"@my-rules.yaml"', '@my-rules.yaml'))).toEqual(sh);
+    // OAuth is offered on Cloudflare, and no hosted app is claimed to connect.
+    expect(read('worker/index.ts')).toContain("import { oauthHub, type OAuthHub } from './oauth';");
+    expect(cloudflare).toContain('No hosted app has been tried this way yet');
+    expect(page).toContain('none of these apps has been tried against it yet');
   });
 
   it('getting started lists the tools the hub registers, all of them', () => {

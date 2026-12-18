@@ -76,7 +76,8 @@ curl -s -X PUT "$HUB/setup/rules" -H "$AUTH" --data-binary @node/rules.example.y
 curl -s -X POST "$HUB/setup/bots/calendar/key" -H "$AUTH"
 curl -s -X POST "$HUB/setup/bots/finance/key" -H "$AUTH"
 
-# 3. See every decision so far, and whether the log's chain holds.
+# 3. See the newest 50 decisions, and whether the log's chain holds.
+#    For older ones, add ?before= and the next_before number from the answer.
 curl -s "$HUB/setup/log" -H "$AUTH"
 
 # 4. See the messages that wait for you, each with a link to allow it and a link to deny it.

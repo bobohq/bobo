@@ -358,6 +358,22 @@ describe('docs pages: honest about what exists', () => {
     for (const anchor of all(section, /href="#([^"]+)"/g)) expect(idsIn(html), anchor).toContain(anchor);
   });
 
+  it('getting started says where a suggestion is answered, as the code does it', () => {
+    const page = text(written['getting-started']);
+    expect(page).toContain(
+      "You answer a suggestion on your hub's page /owner/rules, signed in with your passkey: it shows what would change, and on a hub on Cloudflare you accept it or reject it there. A hub on your machine cannot write its rule file, so there you can only reject. With Telegram paired, a notice with an Open button takes you to the page.",
+    );
+    expect(read('src/hub/rules-page.ts')).toContain("export const RULES_PAGE_PATH = '/owner/rules';");
+    // Accepting needs a way to write the rule file: the Worker passes one, Node does not.
+    expect(read('src/hub/rules-page.ts')).toContain('value="accept">');
+    expect(read('src/hub/rules-page.ts')).toContain('value="reject">');
+    expect(read('src/hub/app.ts')).toContain('...(options.writeRules === undefined ? {} : { writeRules: options.writeRules }),');
+    expect(read('worker/index.ts')).toMatch(/createHub\(\{[\s\S]*?\n\s+writeRules,/);
+    expect(read('node/serve.ts')).not.toContain('writeRules');
+    // The Telegram notice opens that page.
+    expect(read('src/hub/telegram.ts')).toContain("[[{ text: 'Open', url: chat.origin + RULES_PAGE_PATH }]]");
+  });
+
   it('getting started lists the tools the hub registers, all of them', () => {
     const registered = all(read('src/hub/mcp.ts'), /server\.registerTool\(\s*'([a-z_]+)'/g);
     expect(registered.length).toBeGreaterThan(0);

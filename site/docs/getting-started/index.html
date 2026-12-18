@@ -281,6 +281,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
         <tr><td><code>propose_rules</code></td><td>Suggests a new rule file to you. It changes nothing until you accept it.</td></tr>
       </tbody>
     </table>
+    <p id="answer-suggestions">You answer a suggestion on your hub's page <code>/owner/rules</code>, signed in with your passkey: it shows what would change, and on a hub on Cloudflare you accept it or reject it there. A hub on your machine cannot write its rule file, so there you can only reject. With Telegram paired, a notice with an Open button takes you to the page.</p>
     <p><code>send</code> and <code>reply</code> return a receipt that says what happened: <code>delivered</code>, <code>held</code> or <code>blocked</code>. <a href="/docs/decisions/">How a message is decided</a> explains each.</p>
     <p>When a message is held, the hub prints two links in its terminal, one to allow it and one to deny it. On Cloudflare you get them as <a href="#cloudflare-held">step 8</a> shows. <a href="/docs/decisions/#answering">Answering a held message</a> explains them.</p>
     <p>With the example rule file, <code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer yes or no. Anything else is blocked.</p>

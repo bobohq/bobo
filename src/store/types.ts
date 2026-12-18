@@ -116,8 +116,20 @@ export interface ConnectionEvent {
   redirect_host: string;
 }
 
+/**
+ * The owner set, replaced or removed a bot's doorbell on the setup page. The
+ * log names the bot and what changed, never the address or the key.
+ */
+export interface DoorbellEvent {
+  type: 'doorbell';
+  /** ISO 8601, set by the hub. */
+  at: string;
+  bot: BotId;
+  change: 'set' | 'replaced' | 'removed';
+}
+
 /** What the log records. More event types join this union as the hub grows. */
-export type LogEvent = DecisionEvent | ApprovalEvent | ConnectionEvent;
+export type LogEvent = DecisionEvent | ApprovalEvent | ConnectionEvent | DoorbellEvent;
 
 /** One link of the hash chain. See log.ts. */
 export interface LogEntry {

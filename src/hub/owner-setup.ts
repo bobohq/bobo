@@ -9,6 +9,8 @@
 //   POST /owner/setup/telegram/start  -> a link that pairs the owner's Telegram chat
 //   POST /owner/setup/telegram/finish -> keeps the chat that pressed Start with it
 //   POST /owner/setup/telegram/stop   -> no more notices, until the owner pairs again
+//   POST /owner/setup/doorbell        -> sets or replaces a bot's doorbell
+//   POST /owner/setup/doorbell/remove -> removes it
 //
 // Every answer needs the owner's session. A form is taken only from a page of
 // this hub (its Origin header), so another site cannot send one. A rule file
@@ -17,15 +19,19 @@
 // the one the page was made with. A key replaces a bot's old key only when the
 // owner ticks that the old one stops working. Telegram is paired as
 // `POST /setup/telegram/start` and `finish` do it, with `telegram.ts`; the
-// routes exist only where the hub has a Telegram bot token.
+// routes exist only where the hub has a Telegram bot token. A doorbell's key is
+// sealed in the store (doorbell-keep.ts) and never shown again; one set with
+// `DOORBELLS` wins and cannot be changed here.
 
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
 import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { compareRuleFiles } from '../policy';
+import { compareRuleFiles, type BotId } from '../policy';
 import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, showHidden } from './approval-page';
+import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH } from './doorbell';
+import type { DoorbellKeeper } from './doorbell-keep';
 import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
 import { isOwner, OWNER_PATH } from './owner';
@@ -45,6 +51,8 @@ export interface OwnerSetupDeps {
   writeRules?: (text: string) => void | Promise<void>;
   /** The hub's Telegram bot. Without it the page says notices are off, and how to turn them on. */
   telegram?: TelegramDeps;
+  /** Doorbells: the bots `DOORBELLS` names, and the keeper of those set here, if the hub can seal keys. */
+  doorbells?: { fromComputer: ReadonlySet<BotId>; keeper?: DoorbellKeeper };
 }
 
 /** A pairing link, as `startPairing` makes it: the owner's bot, and a one-time code. */
@@ -119,6 +127,57 @@ export interface SetupView {
    * `link` is a pairing link the owner has yet to open.
    */
   telegram?: { paired: boolean; link?: string };
+  /**
+   * Doorbells: `on` if doorbells can be set here. For each bot, `computer` if
+   * `DOORBELLS` sets it, or the host it rings and whether its key still opens.
+   */
+  doorbells?: { on: boolean; bots: Record<string, 'computer' | { host: string; opens: boolean }> };
+}
+
+/** The fields of a doorbell, and the button. */
+const doorbellForm = (
+  bot: string,
+  replace: boolean,
+): string => `<form method="post" action="${SETUP_PAGE_PATH}/doorbell">
+<input type="hidden" name="bot" value="${escapeHtml(bot)}">
+<p>Its webhook address</p>
+<input type="url" name="url" required maxlength="${String(MAX_URL_LENGTH)}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Webhook address of ${escapeHtml(bot)}">
+<p>The webhook's key</p>
+<input type="password" name="key" required maxlength="${String(MAX_KEY_LENGTH)}" autocomplete="off" aria-label="Webhook key of ${escapeHtml(bot)}">
+${
+  replace
+    ? `<label><input type="checkbox" name="replace" value="yes" required> The old doorbell stops ringing</label>
+<button type="submit">Replace doorbell</button>`
+    : '<button type="submit">Set doorbell</button>'
+}
+</form>`;
+
+/** The doorbells part of the page. A key is never shown, not even in part. */
+function doorbellPart(doorbells: SetupView['doorbells'], bots: SetupView['bots']): string {
+  if (doorbells === undefined || bots.length === 0) return '';
+  const intro =
+    '<p>A doorbell wakes a bot that runs only when something starts it. When a message reaches the bot, your hub calls its webhook. The call says only that there is mail.</p>';
+  const each = bots.map(({ id }) => {
+    const state = doorbells.bots[id];
+    const head = `<h3>${escapeHtml(id)}</h3>\n`;
+    if (state === 'computer') return `${head}<p>Set from the computer, so it is changed there.</p>`;
+    if (!doorbells.on) return '';
+    if (state === undefined) return `${head}<p>No doorbell.</p>\n${doorbellForm(id, false)}`;
+    const now = state.opens
+      ? `<p>Rings a webhook at ${escapeHtml(state.host)}. A key is set.</p>`
+      : '<p class="warn">Cannot ring: its key no longer opens, as when your hub’s approval secret changed. Set it again.</p>';
+    return `${head}${now}
+${doorbellForm(id, true)}
+<form method="post" action="${SETUP_PAGE_PATH}/doorbell/remove">
+<input type="hidden" name="bot" value="${escapeHtml(id)}">
+<label><input type="checkbox" name="remove" value="yes" required> The doorbell stops ringing</label>
+<button type="submit">Remove doorbell</button>
+</form>`;
+  });
+  const off = doorbells.on
+    ? ''
+    : '<p>Doorbells cannot be set on this page: your hub has no approval secret to seal their keys with.</p>\n';
+  return `<h2>Doorbells</h2>\n${intro}\n${off}${each.filter((part) => part !== '').join('\n')}\n`;
 }
 
 /** The Telegram part of the page: off, on, or half way through pairing. */
@@ -216,7 +275,7 @@ ${view.notice === undefined ? '' : `<p${view.notice.warn ? ' class="warn"' : ''}
 <p>Add it to a bot as a custom connector and sign in with your passkey, or give the bot a key from below.</p>
 <h2>Your bots</h2>
 ${bots}
-<h2>Notices on Telegram</h2>
+${doorbellPart(view.doorbells, view.bots)}<h2>Notices on Telegram</h2>
 ${telegramPart(view.telegram)}
 <p><a href="${OWNER_PATH}/log">What happened</a> · <a href="${RULES_PAGE_PATH}">Rules a bot suggested</a></p>
 <h2>Your rule file</h2>
@@ -267,6 +326,29 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     );
   };
 
+  /** What the page may show of each listed bot's doorbell. */
+  const doorbellsNow = async (bots: { id: string }[]): Promise<NonNullable<SetupView['doorbells']>> => {
+    const { fromComputer, keeper } = deps.doorbells ?? { fromComputer: new Set<BotId>() };
+    const shown: NonNullable<SetupView['doorbells']>['bots'] = {};
+    for (const { id } of bots) {
+      if (!isBotId(id)) continue;
+      if (fromComputer.has(id)) {
+        shown[id] = 'computer';
+        continue;
+      }
+      const kept = await keeper?.shown(id);
+      if (kept !== undefined) shown[id] = { host: new URL(kept.url).host, opens: kept.opens };
+    }
+    return { on: keeper !== undefined, bots: shown };
+  };
+
+  /** A bot the rule file in use lists, by the id a form gave; `undefined` if none. */
+  const listedBot = async (id: string) => {
+    const text = await textInUse();
+    const parsed = text === undefined ? undefined : parseRuleFile(text);
+    return parsed?.ok === true && isBotId(id) ? botsInRuleFile(parsed.rules).find((each) => each.id === id) : undefined;
+  };
+
   const show = async (
     c: Context,
     more: {
@@ -279,12 +361,13 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     status: 200 | 400 | 409 | 413 | 502 = 200,
   ) => {
     const text = await textInUse();
+    const bots = await botsNow(text);
     const changes = more.showInUse === true && more.pasted !== undefined ? changedBy(text, more.pasted) : undefined;
     return html(
       c,
       setupPage({
         origin: new URL(c.req.url).origin,
-        bots: await botsNow(text),
+        bots,
         text: more.pasted ?? text ?? '',
         fingerprint: await fingerprint(text),
         canWrite: deps.writeRules !== undefined,
@@ -292,6 +375,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         ...(more.problem === undefined ? {} : { problem: more.problem }),
         ...(more.showInUse === true ? { inUse: text ?? '' } : {}),
         ...(changes === undefined ? {} : { changes }),
+        ...(deps.doorbells === undefined ? {} : { doorbells: await doorbellsNow(bots) }),
         ...(deps.telegram === undefined
           ? {}
           : {
@@ -380,6 +464,55 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     const key = await registerBot(store, bot);
     return html(c, keyPage(bot.id, key, new URL(c.req.url).origin));
   });
+
+  const keeper = deps.doorbells?.keeper;
+  if (keeper !== undefined) {
+    const fromComputer = deps.doorbells?.fromComputer ?? new Set<BotId>();
+
+    app.post(`${SETUP_PAGE_PATH}/doorbell`, limit, async (c) => {
+      const fields = await form(c);
+      if (fields === undefined) return failed(c);
+      const bot = await listedBot(fields.get('bot') ?? '');
+      if (bot === undefined) return failed(c, 400);
+      const warn = (text: string) => show(c, { notice: { text, warn: true } }, 400);
+      if (fromComputer.has(bot.id))
+        return warn(`The doorbell of ${bot.id} is set from the computer, so it is changed there.`);
+      const before = await keeper.shown(bot.id);
+      // A new doorbell ends the old one: only when the owner said so.
+      if (before !== undefined && fields.get('replace') !== 'yes') {
+        return warn(`${bot.id} has a doorbell. Tick that the old one stops ringing to replace it.`);
+      }
+      const url = (fields.get('url') ?? '').trim();
+      if (!isDoorbellUrl(url)) {
+        return warn('That address cannot get rings: it must start with https:// and lead to a public address.');
+      }
+      const key = fields.get('key') ?? '';
+      if (key.length === 0 || key.length > MAX_KEY_LENGTH) return warn('The webhook needs its key.');
+      await keeper.keep(bot.id, { url, key });
+      await store.appendLog({
+        type: 'doorbell',
+        at: deps.now().toISOString(),
+        bot: bot.id,
+        change: before === undefined ? 'set' : 'replaced',
+      });
+      return show(c, { notice: { text: `The doorbell of ${bot.id} is set.`, warn: false } });
+    });
+
+    app.post(`${SETUP_PAGE_PATH}/doorbell/remove`, limit, async (c) => {
+      const fields = await form(c);
+      if (fields === undefined) return failed(c);
+      const bot = await listedBot(fields.get('bot') ?? '');
+      if (bot === undefined || fromComputer.has(bot.id) || (await keeper.shown(bot.id)) === undefined) {
+        return failed(c, 400);
+      }
+      if (fields.get('remove') !== 'yes') {
+        return show(c, { notice: { text: 'Tick that the doorbell stops ringing to remove it.', warn: true } }, 400);
+      }
+      await keeper.remove(bot.id);
+      await store.appendLog({ type: 'doorbell', at: deps.now().toISOString(), bot: bot.id, change: 'removed' });
+      return show(c, { notice: { text: `The doorbell of ${bot.id} is removed.`, warn: false } });
+    });
+  }
 
   const { telegram } = deps;
   if (telegram !== undefined) {

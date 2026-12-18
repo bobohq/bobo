@@ -115,6 +115,8 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `POST /owner/setup/telegram/start` | Shows a link that pairs the owner's Telegram chat. Only with `TELEGRAM_BOT_TOKEN`. |
 | `POST /owner/setup/telegram/finish` | Keeps the chat that pressed Start with that link as the owner's. |
 | `POST /owner/setup/telegram/stop` | Forgets the owner's chat, once the owner ticks that notices stop. |
+| `POST /owner/setup/doorbell` | Sets or replaces a bot's doorbell, its key sealed. Only with an approval secret: see [Doorbells](#doorbells). |
+| `POST /owner/setup/doorbell/remove` | Removes it, once the owner ticks that it stops ringing. |
 | `GET /owner/log` | What happened, newest first, 25 entries a page (`?before=` for older ones), each in the hub's words. It only reads, a page at a time, with `readLogBackward` and `verifyLogPage`, and says only what a page proves. A page from the first entry fits the chain from the start. A later page fits together within itself. An older page is read with one entry more, the first entry of the newer page the owner came from, and leads on to it only if that entry's `prev` is the page's last hash. No page can show that the newest entries were cut away, and the newest page says so. Names, topics and app names come from bots and apps: they are escaped, with hidden characters written out. |
 
 - **A passkey is added only through an enrollment link.** The link is one-time and works for 15 minutes. On Workers the owner asks for it at `POST /setup/owner-link` with the setup token, or gets one from the first-run page (see [Setup routes](#setup-routes)). On Node it is printed when the hub starts. The store keeps only the SHA-256 hash of the link's token, so of two answers that arrive together, one adds a passkey.
@@ -340,6 +342,17 @@ Many bots run only when something starts them: a message from their owner, a sch
 
 Doorbells are configured as JSON, `{"<bot id>": {"url": "https://...", "key": "..."}}`: in the `DOORBELLS` secret on Workers, and in `HUB_DOORBELLS` on Node. An entry that is not well formed, including one with a refused URL, is left out, and text that is not JSON gives no doorbells: a missing doorbell means only that the bot is not rung.
 
+**From the owner's phone.** On a hub with an approval secret, the owner can also set a bot's doorbell on the setup page, `/owner/setup`, behind the passkey (`src/hub/doorbell-keep.ts`):
+
+- **The key is sealed.** A ring has to send the key, so the hub cannot keep only its hash. It keeps the key encrypted in the store with AES-GCM, under a key derived with HKDF-SHA-256 from the approval secret (info `bobo doorbell key v1`). The seal is bound to the bot and the URL, so an entry moved to another bot, or given another URL in the store, no longer opens. A dump of the store or a backup holds no usable key.
+- **The key is write-only.** The page shows the host a doorbell rings and that a key is set, never the key and never the URL's path, which may carry a secret of its own. Replacing or removing a doorbell needs the owner to tick that the old one stops ringing.
+- **The URL is checked as above**, with `isDoorbellUrl`.
+- **A key that does not open is never sent.** If the approval secret changes, a kept key no longer opens: that bot is not rung, and the page says to set the doorbell again.
+- **`DOORBELLS` wins.** A bot it names rings there, and the page shows "set from the computer" and cannot change it.
+- **Each change is logged** as a `doorbell` entry: the bot, and whether its doorbell was set, replaced or removed. Never the URL or the key.
+
+Without an approval secret the page says doorbells cannot be set there, and `DOORBELLS` still works.
+
 Not done yet: the owner has no doorbell for held messages, and a doorbell is set by the owner, not by the bot.
 
 ### Reading the rule file
@@ -449,7 +462,7 @@ How `SqlStore` keeps the promises:
 
 The log is a hash chain (`src/store/log.ts`). Each entry holds its position, the hash of the entry before it, and its own hash: SHA-256 over the position, the previous hash and the event, written as JSON with sorted keys. The first entry points at 64 zeros.
 
-There are three kinds of event. A `decision` is what the pipeline decided for one submission. An `approval` is how a held message ended: allowed by the owner, denied by the owner, or expired. Both carry the same fields, so the log reads one way, and the `message_id` of an approval is the `message_id` of the decision that held the message. A `connection` is an app the owner connected as one of their bots, on Workers: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth).
+There are four kinds of event. A `decision` is what the pipeline decided for one submission. An `approval` is how a held message ended: allowed by the owner, denied by the owner, or expired. Both carry the same fields, so the log reads one way, and the `message_id` of an approval is the `message_id` of the decision that held the message. A `connection` is an app the owner connected as one of their bots, on Workers: see [Bots that sign in with OAuth](#bots-that-sign-in-with-oauth). A `doorbell` is the owner setting, replacing or removing a bot's doorbell on the setup page: see [Doorbells](#doorbells).
 
 `verifyLog(entries)` recomputes the chain and reports the first entry that does not fit. It catches a changed, removed, added or reordered entry. It cannot by itself catch entries cut from the end, because a shorter chain is still a valid chain: for that, pass the hash of the last entry as you noted it earlier, kept somewhere the hub cannot write.
 

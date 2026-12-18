@@ -28,8 +28,8 @@ export interface Doorbell {
 }
 
 /** Longer than any key a webhook receiver issues. */
-const MAX_KEY_LENGTH = 4096;
-const MAX_URL_LENGTH = 2048;
+export const MAX_KEY_LENGTH = 4096;
+export const MAX_URL_LENGTH = 2048;
 /** A ring that takes longer than this is given up. */
 export const RING_TIMEOUT_MS = 5000;
 /** Rings to one bot are at least this far apart. */
@@ -198,7 +198,10 @@ async function sign(key: string, id: string, timestamp: string, body: string): P
 }
 
 export interface RingerDeps {
+  /** Doorbells set with `DOORBELLS`. A bot named here rings here, whatever else is kept. */
   doorbells: ReadonlyMap<BotId, Doorbell>;
+  /** Doorbells the owner set on the setup page, opened when a ring is due. See doorbell-keep.ts. */
+  kept?: (bot: BotId) => Promise<Doorbell | undefined>;
   now: () => Date;
   /** Only tests pass one. */
   fetch?: typeof fetch;
@@ -225,7 +228,16 @@ export function doorbellRinger(deps: RingerDeps): Ring {
   const last = new Map<BotId, number>();
   const queued = new Set<BotId>();
 
-  const ringNow = async (bot: BotId, doorbell: Doorbell): Promise<void> => {
+  const ringNow = async (bot: BotId): Promise<void> => {
+    let doorbell = deps.doorbells.get(bot);
+    if (doorbell === undefined) {
+      try {
+        doorbell = await deps.kept?.(bot);
+      } catch {
+        return;
+      }
+    }
+    if (doorbell === undefined) return;
     const at = deps.now();
     last.set(bot, at.getTime());
     const id = `ring_${crypto.randomUUID()}`;
@@ -257,11 +269,10 @@ export function doorbellRinger(deps: RingerDeps): Ring {
   };
 
   return (bot) => {
-    const doorbell = deps.doorbells.get(bot);
-    if (doorbell === undefined) return;
+    if (!deps.doorbells.has(bot) && deps.kept === undefined) return;
     const since = deps.now().getTime() - (last.get(bot) ?? Number.NEGATIVE_INFINITY);
     if (since >= QUIET_MS) {
-      keep(ringNow(bot, doorbell));
+      keep(ringNow(bot));
       return;
     }
     if (queued.has(bot)) return;
@@ -269,7 +280,7 @@ export function doorbellRinger(deps: RingerDeps): Ring {
     keep(
       sleep(QUIET_MS - since).then(() => {
         queued.delete(bot);
-        return ringNow(bot, doorbell);
+        return ringNow(bot);
       }),
     );
   };

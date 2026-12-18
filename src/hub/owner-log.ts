@@ -4,6 +4,12 @@
 //   GET /owner/log               -> the newest page
 //   GET /owner/log?before=<seq>  -> the page before that entry
 //
+// What a page can prove, and the page says no more: a page from the first
+// entry fits the chain from the start; a later page fits together within
+// itself, and an older page joins the newer one the owner came from, by one
+// more entry read, the newer page's first, whose `prev` must be this page's
+// last hash. No page can show that the newest entries were cut away.
+//
 // Each page is read with `readLogBackward` and checked with `verifyLogPage`,
 // so a page costs the same on a hub used for years as on a new one. Names,
 // topics and app names come from bots and apps, so all of it is escaped, and
@@ -96,10 +102,26 @@ export function logPage(view: {
   check: Awaited<ReturnType<typeof verifyLogPage>>;
   nextBefore?: number;
   first: boolean;
+  /** Whether this page leads on to the newer page the owner came from. Absent on the newest page. */
+  joins?: boolean;
 }): string {
-  const check = view.check.ok
-    ? '<p>No entry on this page was changed.</p>'
-    : `<p class="warn">This page of the log was changed or is missing entries, at entry ${String(view.check.seq)}. Keep a copy, and do not trust what it says.</p>`;
+  const fits = (): string => {
+    if (!view.check.ok) {
+      return `<p class="warn">This page of the log was changed or is missing entries, at entry ${String(view.check.seq)}. Keep a copy, and do not trust what it says.</p>`;
+    }
+    if (view.entries.length === 0) return '';
+    const within =
+      view.check.from === undefined
+        ? 'Every entry up to here fits the chain from the very first one.'
+        : 'The entries on this page fit together.';
+    if (view.joins === false) {
+      return `<p class="warn">${within} But they do not lead on to the newer page you came from: an entry between them was changed or removed. Keep a copy, and do not trust what it says.</p>`;
+    }
+    const joined = view.joins === true ? ' They lead on to the newer page you came from.' : '';
+    const newest = view.first ? ' A page cannot show whether newer entries were cut away.' : '';
+    return `<p>${within}${joined}${newest}</p>`;
+  };
+  const check = fits();
   const list =
     view.entries.length === 0
       ? `<p>${view.first ? 'Nothing has happened yet.' : 'There is nothing before this.'}</p>`
@@ -137,19 +159,29 @@ export function ownerLogRoutes(deps: OwnerLogDeps): Hono {
         400,
       );
     }
-    const newestFirst = await deps.store.readLogBackward({
-      limit: OWNER_LOG_PAGE,
-      ...(before === undefined ? {} : { before }),
-    });
+    // An older page is read with one entry more: the first entry of the newer
+    // page, to prove that this page leads on to it.
+    const read = await deps.store.readLogBackward(
+      before === undefined ? { limit: OWNER_LOG_PAGE } : { limit: OWNER_LOG_PAGE + 1, before: before + 1 },
+    );
+    const joiner = before !== undefined && read[0]?.seq === before ? read[0] : undefined;
+    const newestFirst = (joiner === undefined ? read : read.slice(1)).slice(0, OWNER_LOG_PAGE);
     const entries = [...newestFirst].reverse();
+    const check = await verifyLogPage(entries);
     const oldest = entries[0]?.seq;
+    const last = entries.at(-1);
+    const joins =
+      before === undefined || last === undefined
+        ? undefined
+        : joiner !== undefined && last.seq === before - 1 && check.ok && joiner.prev === check.head;
     return html(
       c,
       logPage({
         entries,
-        check: await verifyLogPage(entries),
+        check,
         ...(oldest !== undefined && oldest > 1 ? { nextBefore: oldest } : {}),
         first: before === undefined,
+        ...(joins === undefined ? {} : { joins }),
       }),
     );
   });

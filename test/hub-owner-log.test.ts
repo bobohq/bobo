@@ -97,7 +97,9 @@ describe('the owner log page', () => {
     expect(status).toBe(200);
     expect(headers.get('cache-control')).toBe('no-store');
     expect(headers.get('content-security-policy')).toContain("default-src 'none'");
-    expect(html).toContain('<p>No entry on this page was changed.</p>');
+    expect(html).toContain(
+      '<p>Every entry up to here fits the chain from the very first one. A page cannot show whether newer entries were cut away.</p>',
+    );
     expect(html).toContain('A message from duet to muse on &quot;topic-1&quot;: it was blocked.');
     expect(html).toContain(
       'A message from duet to muse on &quot;topic-2&quot;: it waited for you.</p>\n<ul><li>Rule 1 of your rule file covers it.</li></ul>',
@@ -139,7 +141,9 @@ describe('the owner log page', () => {
     expect(older).toBe(String(count - OWNER_LOG_PAGE + 1));
     const second = await page(`?before=${older ?? ''}`);
     expect(second.html).toContain(`topic-${String(count - OWNER_LOG_PAGE)}&`);
-    expect(second.html).toContain('<p>No entry on this page was changed.</p>');
+    expect(second.html).toContain(
+      '<p>The entries on this page fit together. They lead on to the newer page you came from.</p>',
+    );
     const last = await page('?before=6');
     expect(last.html).toContain('topic-1&');
     expect(last.html).not.toContain('Older');
@@ -157,7 +161,28 @@ describe('the owner log page', () => {
     store.readLogBackward = () => Promise.resolve([...forged].reverse());
     const { html } = await page();
     expect(html).toContain('<p class="warn">This page of the log was changed or is missing entries, at entry 2.');
-    expect(html).not.toContain('No entry on this page was changed.');
+    expect(html).not.toContain('fits the chain');
+  });
+
+  it('says when an older page does not lead on to the newer one, though it fits together', async () => {
+    const count = OWNER_LOG_PAGE * 2 + 5;
+    const { page, store, written } = await world(Array.from({ length: count }, (_, i) => decision(i + 1)));
+    // A whole older page rewritten, its hashes recomputed: it fits together, but no longer joins.
+    const other = new MemoryStore();
+    const rewritten: LogEntry[] = [];
+    for (let n = 1; n <= count; n += 1)
+      rewritten.push(await other.appendLog(decision(n, { outcome: 'allow', reasons: [] })));
+    const before = count - OWNER_LOG_PAGE + 1;
+    store.readLogBackward = ({ limit, before: below }) => {
+      const real = written.filter((entry) => entry.seq < (below ?? Infinity) && entry.seq >= before);
+      const forged = rewritten.filter((entry) => entry.seq < Math.min(below ?? Infinity, before));
+      return Promise.resolve([...forged, ...real].reverse().slice(0, limit));
+    };
+    const { html } = await page(`?before=${String(before)}`);
+    expect(html).toContain(
+      '<p class="warn">The entries on this page fit together. But they do not lead on to the newer page you came from:',
+    );
+    expect(html).not.toContain('They lead on to');
   });
 
   it('says when nothing has happened yet, and links from the owner’s pages', async () => {

@@ -389,9 +389,12 @@ describe('OAuth on the Workers runtime: staying connected, and ending it', () =>
     const calendar = await bot(key);
     expect(await call(calendar, 'whoami')).toMatchObject({ id: 'calendar' });
     await calendar.close();
+    // The real key with its last character changed: always a different key, of the same length.
+    const wrongKey = `${key.slice(0, -1)}${key.endsWith('0') ? '1' : '0'}`;
+    expect(wrongKey).not.toBe(key);
     const wrong = await workers.fetch('/mcp', {
       method: 'POST',
-      headers: { authorization: `Bearer ${key.slice(0, -1)}0`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${wrongKey}`, 'content-type': 'application/json' },
       body: '{}',
     });
     expect(wrong.status).toBe(401);

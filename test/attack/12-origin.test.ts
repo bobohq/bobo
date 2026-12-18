@@ -6,9 +6,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { newEnrollLink, OWNER_PATH, SESSION_COOKIE } from '../../src/hub/index';
-import { softPasskey } from '../helpers/passkey';
-import { ORIGIN, SETUP_TOKEN, startAttackHub, type AttackHub } from './harness';
+import { OWNER_PATH, SESSION_COOKIE } from '../../src/hub/index';
+import { ORIGIN, SETUP_TOKEN, startAttackHub } from './harness';
 
 const ORIGINS = ['https://evil.example', 'null', 'http://hub.test', 'https://hub.test.evil.example', 'file://'];
 
@@ -64,34 +63,10 @@ describe('the Origin header', () => {
   });
 });
 
-/** Adds a passkey through a one-time link, as the owner does, and signs in with it. */
-async function signedInOwner(hub: AttackHub): Promise<string> {
-  const passkey = await softPasskey(new URL(ORIGIN).hostname);
-  const post = (path: string, body: unknown) =>
-    hub.open(path, {
-      method: 'POST',
-      headers: { origin: ORIGIN, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  const link = await newEnrollLink(hub.store, new Date(hub.clock.now));
-  const enrollOptions = (await (await post(`${link.path}/options`, {})).json()) as {
-    options: { challenge: string; rp: { id?: string } };
-  };
-  expect((await post(link.path, { credential: await passkey.register(enrollOptions.options, ORIGIN) })).status).toBe(200);
-
-  const signInOptions = (await (await post(`${OWNER_PATH}/sign-in/options`, {})).json()) as {
-    options: { challenge: string };
-  };
-  const done = await post(`${OWNER_PATH}/sign-in`, { credential: await passkey.signIn(signInOptions.options, ORIGIN) });
-  const cookie = /__Host-bobo-owner=([^;]*)/.exec(done.headers.get('set-cookie') ?? '')?.[1];
-  expect(cookie).toBeTruthy();
-  return cookie ?? '';
-}
-
 describe('signing the owner out', () => {
   it('only a page of this hub can do it', async () => {
     const hub = await startAttackHub();
-    const cookie = await signedInOwner(hub);
+    const cookie = await hub.signInOwner();
     const signedIn = async () =>
       (await hub.open(OWNER_PATH, { headers: { cookie: `${SESSION_COOKIE}=${cookie}` }, redirect: 'manual' })).status;
     expect(await signedIn()).toBe(200);

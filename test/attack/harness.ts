@@ -17,6 +17,8 @@ import { Hono } from 'hono';
 import {
   botsInRuleFile,
   createHub,
+  newEnrollLink,
+  OWNER_PATH,
   parseDoorbells,
   parseRuleFile,
   registerBot,
@@ -24,9 +26,10 @@ import {
   type HubOptions,
 } from '../../src/hub/index';
 import { createSetup } from '../../src/hub/setup';
-import { telegramNotifier, type TelegramDeps } from '../../src/hub/telegram';
+import { telegramNotifier, telegramProposalNotifier, type TelegramDeps } from '../../src/hub/telegram';
 import { MemoryStore } from '../../src/store/index';
 import { call, HUB_URL } from '../helpers/hub';
+import { softPasskey } from '../helpers/passkey';
 
 export const ORIGIN = new URL(HUB_URL).origin;
 export const APPROVAL_SECRET = 'attack-suite-approval-secret-0123456789abcdef';
@@ -140,6 +143,11 @@ export interface AttackHub {
   settle(): Promise<void>;
   /** Everything a request could have changed, as one string, to compare before and after. */
   snapshot(): Promise<string>;
+  /**
+   * Adds a passkey through a one-time link and signs in with it, as the owner
+   * does on a phone. Returns the session cookie's value.
+   */
+  signInOwner(): Promise<string>;
 }
 
 export interface AttackOptions {
@@ -232,6 +240,10 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
     },
     clientAddress: (request) => request.headers.get('cf-connecting-ip') ?? undefined,
     readRulesText: () => text,
+    writeRules: (next) => {
+      text = next;
+    },
+    ...(telegram === undefined ? {} : { onProposal: telegramProposalNotifier(telegram) }),
     ...options.hub,
   });
   const setupApp = createSetup({
@@ -329,6 +341,30 @@ export async function startAttackHub(options: AttackOptions = {}): Promise<Attac
         await store.listBots(),
         text,
       ]),
+    signInOwner: async () => {
+      const passkey = await softPasskey(new URL(ORIGIN).hostname);
+      const post = async (path: string, body: unknown) =>
+        fetch(
+          new Request(`${ORIGIN}${path}`, {
+            method: 'POST',
+            headers: { origin: ORIGIN, 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+        );
+      const link = await newEnrollLink(store, now());
+      const enroll = (await (await post(`${link.path}/options`, {})).json()) as {
+        options: { challenge: string; rp: { id?: string } };
+      };
+      const added = await post(link.path, { credential: await passkey.register(enroll.options, ORIGIN) });
+      if (added.status !== 200) throw new Error('adding the passkey failed');
+      const asked = (await (await post(`${OWNER_PATH}/sign-in/options`, {})).json()) as {
+        options: { challenge: string };
+      };
+      const done = await post(`${OWNER_PATH}/sign-in`, { credential: await passkey.signIn(asked.options, ORIGIN) });
+      const cookie = /__Host-bobo-owner=([^;]*)/.exec(done.headers.get('set-cookie') ?? '')?.[1];
+      if (cookie === undefined || cookie === '') throw new Error('signing in failed');
+      return cookie;
+    },
   };
 }
 

@@ -97,8 +97,27 @@ export interface ApprovalEvent {
   in_reply_to?: string;
 }
 
+/**
+ * The owner connected an app as one of their bots. From then on the app's
+ * tokens stand for that bot, so the log says which app, by what it called
+ * itself and where it sends the owner back to.
+ */
+export interface ConnectionEvent {
+  type: 'connection';
+  /** ISO 8601, set by the hub. */
+  at: string;
+  /** The bot the app now is. */
+  bot: BotId;
+  /** The app's name, as the connect page showed it. The app's own words unless `client_domain` is set. */
+  client: string;
+  /** The domain that published the app's details, when the library checked it. */
+  client_domain: string | null;
+  /** Where the owner was sent back to. */
+  redirect_host: string;
+}
+
 /** What the log records. More event types join this union as the hub grows. */
-export type LogEvent = DecisionEvent | ApprovalEvent;
+export type LogEvent = DecisionEvent | ApprovalEvent | ConnectionEvent;
 
 /** One link of the hash chain. See log.ts. */
 export interface LogEntry {

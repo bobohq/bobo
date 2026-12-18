@@ -14,6 +14,7 @@ import {
 import { evaluate as realEvaluate, type Decision, type Evaluation } from '../src/policy/index';
 import { MemoryStore, verifyLog, type BotRecord } from '../src/store/index';
 import { BOTS, type BotName } from './helpers/hub';
+import { pipelineOnly } from './helpers/log';
 
 const RULES = { bots: BOTS, rules: [] };
 const NOW = '2026-12-01T10:00:00.000Z';
@@ -67,7 +68,7 @@ async function setup(evaluate: Evaluate, extra: Partial<PipelineDeps> = {}) {
   };
   const everything = async () =>
     JSON.stringify([
-      await store.readLog(),
+      pipelineOnly(await store.readLog()),
       await store.listInbox('finance', { limit: 50 }),
       await store.listInbox('calendar', { limit: 50 }),
       await store.listInbox('whatsapp', { limit: 50 }),
@@ -100,7 +101,7 @@ describe('pipeline: allow', () => {
         sender_reads_untrusted: false,
       },
     ]);
-    expect((await store.readLog()).map((entry) => entry.event)).toEqual([
+    expect((pipelineOnly(await store.readLog())).map((entry) => entry.event)).toEqual([
       {
         type: 'decision',
         at: NOW,
@@ -153,7 +154,7 @@ describe('pipeline: allow', () => {
     } satisfies Evaluation);
     const [delivered] = await store.listInbox('whatsapp', { limit: 10 });
     expect(delivered?.from).toBe('calendar');
-    expect((await store.readLog())[0]?.event.from).toBe('calendar');
+    expect((pipelineOnly(await store.readLog()))[0]?.event.from).toBe('calendar');
   });
 });
 
@@ -168,7 +169,7 @@ describe('pipeline: ask', () => {
     });
     expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
     expect(await store.getMessage('msg-1')).toMatchObject({ state: 'pending', from: 'whatsapp' });
-    expect((await store.readLog())[0]?.event).toMatchObject({ outcome: 'ask', message_id: 'msg-1' });
+    expect((pipelineOnly(await store.readLog()))[0]?.event).toMatchObject({ outcome: 'ask', message_id: 'msg-1' });
   });
 });
 
@@ -178,7 +179,7 @@ describe('pipeline: block', () => {
     const receipt = await submit(deps, caller('calendar'), message(SECRET));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['no_rule'] });
     expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
-    expect((await store.readLog()).map((entry) => entry.event)).toEqual([
+    expect((pipelineOnly(await store.readLog())).map((entry) => entry.event)).toEqual([
       {
         type: 'decision',
         at: NOW,
@@ -215,7 +216,7 @@ describe('pipeline: the real policy', () => {
     expect((await store.listInbox('finance', { limit: 10 })).map((m) => m.text)).toEqual([
       'Is there budget left?',
     ]);
-    expect((await store.readLog()).map((entry) => entry.event.outcome)).toEqual(['allow', 'block']);
+    expect((pipelineOnly(await store.readLog())).map((entry) => entry.event.outcome)).toEqual(['allow', 'block']);
   });
 
   it('blocks everything when the rule file is not valid', async () => {
@@ -283,7 +284,7 @@ describe('pipeline: anything unexpected ends blocked', () => {
     const receipt = await submit(deps, caller('calendar'), message(SECRET));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['error'] });
     expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
-    expect((await store.readLog())[0]?.event).toMatchObject({
+    expect((pipelineOnly(await store.readLog()))[0]?.event).toMatchObject({
       outcome: 'block',
       reasons: [{ code: 'error' }],
     });
@@ -295,7 +296,7 @@ describe('pipeline: anything unexpected ends blocked', () => {
     const receipt = await submit(deps, caller('calendar'), message('hello'));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['error'] });
     expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
-    expect(await store.readLog()).toHaveLength(1);
+    expect(pipelineOnly(await store.readLog())).toHaveLength(1);
   });
 
   it('when the rules cannot be loaded', async () => {
@@ -328,7 +329,7 @@ describe('pipeline: anything unexpected ends blocked', () => {
     store.saveMessage = () => Promise.reject(new Error('no space'));
     const receipt = await submit(deps, caller('calendar'), message('hello'));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['error'] });
-    expect((await store.readLog())[0]?.event.outcome).toBe('block');
+    expect((pipelineOnly(await store.readLog()))[0]?.event.outcome).toBe('block');
   });
 
   it('and gives no receipt at all when not even the block can be logged', async () => {
@@ -345,7 +346,7 @@ describe('pipeline: what it refuses before asking the policy', () => {
     const { store, deps, everything } = await setup(spy);
     const receipt = await submit(deps, caller('calendar'), message('x'.repeat(201)));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['too_large'] });
-    expect((await store.readLog())[0]?.event.reasons).toEqual([{ code: 'too_large', limit: 200 }]);
+    expect((pipelineOnly(await store.readLog()))[0]?.event.reasons).toEqual([{ code: 'too_large', limit: 200 }]);
     expect(await everything()).not.toContain('xxxx');
     // 67 characters, 201 bytes.
     expect((await submit(deps, caller('calendar'), message('€'.repeat(67)))).status).toBe('blocked');
@@ -366,7 +367,7 @@ describe('pipeline: what it refuses before asking the policy', () => {
     const { store, deps } = await setup(spy);
     const receipt = await submit(deps, caller('calendar'), { kind: 'message', ...route, text: 'x' });
     expect(receipt).toEqual({ status: 'blocked', reasons: ['invalid_request'] });
-    expect((await store.readLog())[0]?.event).toMatchObject({ from: 'calendar', to: null, topic: null });
+    expect((pipelineOnly(await store.readLog()))[0]?.event).toMatchObject({ from: 'calendar', to: null, topic: null });
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -386,7 +387,7 @@ describe('pipeline: what it refuses before asking the policy', () => {
     const { store, deps } = await setup(spy);
     const receipt = await submit(deps, caller('calendar'), message('hello', 'nobody'));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['unknown_bot'] });
-    expect((await store.readLog())[0]?.event.reasons).toEqual([{ code: 'unknown_bot', bot: 'nobody' }]);
+    expect((pipelineOnly(await store.readLog()))[0]?.event.reasons).toEqual([{ code: 'unknown_bot', bot: 'nobody' }]);
     expect(spy).not.toHaveBeenCalled();
   });
 });
@@ -418,7 +419,7 @@ describe('pipeline: replies', () => {
     expect(await store.listInbox('calendar', { limit: 10 })).toMatchObject([
       { id: 'msg-2', kind: 'reply', from: 'finance', in_reply_to: 'msg-1', text: 'yes' },
     ]);
-    expect((await store.readLog())[1]?.event).toMatchObject({
+    expect((pipelineOnly(await store.readLog()))[1]?.event).toMatchObject({
       kind: 'reply',
       outcome: 'allow',
       message_id: 'msg-2',
@@ -438,7 +439,7 @@ describe('pipeline: replies', () => {
     const receipt = await submit(deps, caller(from), reply('yes', id));
     expect(receipt).toEqual({ status: 'blocked', reasons: ['no_such_message'] });
     expect(spy).toHaveBeenCalledTimes(1);
-    expect((await store.readLog())[1]?.event).toMatchObject({
+    expect((pipelineOnly(await store.readLog()))[1]?.event).toMatchObject({
       kind: 'reply',
       from,
       to: null,
@@ -468,7 +469,7 @@ describe('pipeline: replies', () => {
     const second = await submit(deps, caller('finance'), reply('no'));
     expect(second).toEqual({ status: 'blocked', reasons: ['already_replied'] });
     expect(await store.listInbox('calendar', { limit: 10 })).toHaveLength(1);
-    expect((await store.readLog()).map((entry) => entry.event.outcome)).toEqual([
+    expect((pipelineOnly(await store.readLog())).map((entry) => entry.event.outcome)).toEqual([
       'allow',
       'allow',
       'block',
@@ -494,7 +495,7 @@ describe('pipeline: replies', () => {
     const wrong = await submit(deps, caller('finance'), reply('Yes, the balance is 4,210'));
     expect(wrong).toEqual({ status: 'blocked', reasons: ['answer_shape'] });
     expect((await submit(deps, caller('finance'), reply('yes'))).status).toBe('delivered');
-    expect(JSON.stringify(await store.readLog())).not.toContain('4,210');
+    expect(JSON.stringify(pipelineOnly(await store.readLog()))).not.toContain('4,210');
   });
 });
 
@@ -516,7 +517,7 @@ describe('pipeline: the log', () => {
       submit(deps, from, message('e', 'Nobody', 'x')),
       submit(deps, from, message('f'.repeat(500))),
     ]);
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log.map((entry) => entry.event.outcome).sort()).toEqual([
       'allow',
       'ask',

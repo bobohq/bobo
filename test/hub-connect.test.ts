@@ -21,6 +21,9 @@ import {
 } from '../src/hub/index';
 import { PAGE_STYLE_HASH } from '../src/hub/approval-page';
 import { MAX_NAME_SHOWN, type ConnectFacts } from '../src/hub/connect-page';
+import { MAX_APPS_COUNTED } from '../src/hub/connect';
+import { hasKey } from '../src/hub/keys';
+import { OAUTH_PREFIX } from '../src/hub/oauth-store';
 import { OWNER_PATH } from '../src/hub/owner';
 import { softPasskey } from './helpers/passkey';
 import { BOTS, startHub } from './helpers/hub';
@@ -326,6 +329,9 @@ describe('connect: the answer', () => {
     const stored = await hub.store.getBot('muse');
     expect(stored?.facts).toEqual(muse);
     expect(stored?.key_hash).toMatch(/^[0-9a-f]{64}$/);
+    // Nobody was shown that key, so the hub does not count it as one.
+    expect(await hasKey(hub.store, 'muse', START)).toBe(false);
+    expect(await hasKey(hub.store, 'calendar', START)).toBe(true);
     // A bot that was registered already keeps its key.
     const before = await hub.store.getBot('calendar');
     await answer({ handle: 'handle-1', decision: 'connect', bot: 'calendar' }, { cookie: await signIn() });
@@ -360,5 +366,66 @@ describe('connect: the answer', () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('Nothing was connected');
     expect(library.called('completeAuthorization')).toHaveLength(0);
+  });
+});
+
+describe('connect: what the owner is told, and what the log keeps', () => {
+  const choiceOf = (html: string, bot: string): string =>
+    new RegExp(`value="${bot}" required> (.*)</label>`).exec(html)?.[1] ?? '';
+
+  it('says for each bot what connecting gives away, and what that bot already has', async () => {
+    const { fetch, signIn, hub, rules } = await world();
+    rules.current = { bots: { ...BOTS, muse: BOTS.calendar }, rules: [] };
+    const cookie = await signIn();
+    // Two apps are connected as finance already; muse has neither a key nor an app.
+    for (const grant of ['g1', 'g2']) await hub.store.kvPut(`${OAUTH_PREFIX}grant:finance:${grant}`, '{}');
+    await hub.store.kvPut(`${OAUTH_PREFIX}grant:financex:g3`, '{}');
+    const html = await (await fetch(ASK, { headers: { cookie } })).text();
+    expect(html).toContain("The app becomes the bot you pick. It reads that bot's messages and sends as that bot");
+    expect(choiceOf(html, 'calendar')).toBe(
+      "<strong>calendar</strong>: this app will read calendar's messages and send as calendar. Already connected: a key.",
+    );
+    expect(choiceOf(html, 'finance')).toBe(
+      "<strong>finance</strong>: this app will read finance's messages and send as finance. Already connected: a key and 2 other apps.",
+    );
+    expect(choiceOf(html, 'muse')).toBe("<strong>muse</strong>: this app will read muse's messages and send as muse.");
+  });
+
+  it('counts apps up to a limit', async () => {
+    const { fetch, signIn, hub } = await world();
+    const cookie = await signIn();
+    await hub.store.kvPut(`${OAUTH_PREFIX}grant:whatsapp:only`, '{}');
+    expect(choiceOf(await (await fetch(ASK, { headers: { cookie } })).text(), 'whatsapp')).toContain('a key and another app.');
+    for (let n = 0; n < MAX_APPS_COUNTED + 5; n += 1) await hub.store.kvPut(`${OAUTH_PREFIX}grant:whatsapp:${String(n)}`, '{}');
+    expect(choiceOf(await (await fetch(ASK, { headers: { cookie } })).text(), 'whatsapp')).toContain(
+      `a key and ${String(MAX_APPS_COUNTED)} or more apps.`,
+    );
+  });
+
+  it('logs which app became which bot, with its name as shown, before the app gets a code', async () => {
+    const { signIn, answer, hub, library } = await world({ clientName: 'Muse ‮', clientDomain: 'muse.example' });
+    library.failures.completeAuthorization = new Error('the library failed');
+    const response = await answer({ handle: 'handle-1', decision: 'connect', bot: 'finance' }, { cookie: await signIn() });
+    expect(response.status).toBe(500);
+    const log = await hub.store.readLog();
+    expect(log.map((entry) => entry.event)).toEqual([
+      {
+        type: 'connection',
+        at: new Date(START).toISOString(),
+        bot: 'finance',
+        client: 'Muse [U+202E]',
+        client_domain: 'muse.example',
+        redirect_host: 'bot.example',
+      },
+    ]);
+  });
+
+  it('logs nothing when the owner refuses, or the answer is refused', async () => {
+    const { signIn, answer, hub } = await world();
+    const cookie = await signIn();
+    await answer({ handle: 'handle-1', decision: 'refuse' }, { cookie });
+    await answer({ handle: 'handle-1', decision: 'connect', bot: 'nobody' }, { cookie });
+    await answer({ handle: 'handle-1', decision: 'connect', bot: 'finance' }, { cookie, origin: 'https://evil.example' });
+    expect(await hub.store.readLog()).toEqual([]);
   });
 });

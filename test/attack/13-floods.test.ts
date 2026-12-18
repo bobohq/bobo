@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { call } from '../helpers/hub';
 import { MINUTE, ORIGIN, startAttackHub, type AttackHub, type Receipt } from './harness';
+import { pipelineOnly } from '../helpers/log';
 
 const askForPrompt = (hub: AttackHub, address: string) =>
   hub.open('/owner/sign-in/options', {
@@ -16,7 +17,7 @@ const askForPrompt = (hub: AttackHub, address: string) =>
   });
 
 const rateLimitedEntries = async (hub: AttackHub): Promise<number> =>
-  (await hub.store.readLog()).filter(({ event }) =>
+  (pipelineOnly(await hub.store.readLog())).filter(({ event }) =>
     event.reasons.some((reason) => reason.code === 'rate_limited'),
   ).length;
 

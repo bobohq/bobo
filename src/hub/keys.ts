@@ -54,11 +54,24 @@ export function constantTimeEqual(a: string, b: string): boolean {
 export async function registerBot(
   store: Store,
   bot: { id: BotId; facts: RiskFacts },
+  options: { shown?: boolean } = {},
 ): Promise<string> {
   if (!isBotId(bot.id)) throw new Error('registerBot: not a valid bot id');
   const key = generateKey();
   await store.putBot({ id: bot.id, key_hash: await hashKey(key), facts: { ...bot.facts } });
+  // A key nobody is shown is no key: the hub notes it, so it can tell the
+  // owner which bots have one.
+  if (options.shown === false) await store.kvPut(keylessKey(bot.id), '1');
+  else await store.kvDelete(keylessKey(bot.id));
   return key;
+}
+
+const keylessKey = (id: BotId) => `bot:keyless:${id}`;
+
+/** Whether a bot has a key that someone was shown, and so may still hold. */
+export async function hasKey(store: Store, id: BotId, now: number): Promise<boolean> {
+  if ((await store.getBot(id)) === undefined) return false;
+  return (await store.kvGet(keylessKey(id), now)) === undefined;
 }
 
 /**

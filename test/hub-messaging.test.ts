@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { generateKey, INBOX_NOTICE } from '../src/hub/index';
 import { verifyLog } from '../src/store/index';
 import { BOTS, call, connect, HUB_URL, startHub, tablePolicy } from './helpers/hub';
+import { pipelineOnly } from './helpers/log';
 
 /** calendar may ask finance about the budget; whatsapp's requests to finance are held. */
 const evaluate = tablePolicy({
@@ -80,7 +81,7 @@ describe('two bots exchange a message', () => {
     expect(receipt).toEqual({ status: 'blocked', reasons: ['no_rule'] });
     expect((await inbox(finance)).messages).toEqual([]);
 
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log.map((entry) => entry.event)).toMatchObject([
       {
         type: 'decision',
@@ -101,7 +102,7 @@ describe('two bots exchange a message', () => {
       { status: 'blocked', reasons: ['no_rule'] },
     );
     expect((await inbox(calendar)).messages).toEqual([]);
-    expect(await store.readLog()).toHaveLength(1);
+    expect(pipelineOnly(await store.readLog())).toHaveLength(1);
   });
 
   it('a message under an "ask" rule is held, not delivered', async () => {
@@ -113,7 +114,7 @@ describe('two bots exchange a message', () => {
     });
     expect(receipt).toMatchObject({ status: 'held' });
     expect((await inbox(finance)).messages).toEqual([]);
-    expect((await store.readLog())[0]?.event).toMatchObject({ outcome: 'ask', from: 'whatsapp' });
+    expect((pipelineOnly(await store.readLog()))[0]?.event).toMatchObject({ outcome: 'ask', from: 'whatsapp' });
   });
 
   it('the envelope says when the sender reads untrusted content', async () => {
@@ -182,7 +183,7 @@ describe('a key is the only identity', () => {
       );
       expect(response.status).toBe(401);
     }
-    expect(await store.readLog()).toEqual([]);
+    expect(pipelineOnly(await store.readLog())).toEqual([]);
     expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
   });
 
@@ -194,7 +195,7 @@ describe('a key is the only identity', () => {
     await call(calendar, 'send', { ...budgetQuestion, text });
     const [received] = (await inbox(finance)).messages;
     expect(received).toMatchObject({ from: 'calendar', sender_reads_untrusted: false, text });
-    expect((await store.readLog())[0]?.event.from).toBe('calendar');
+    expect((pipelineOnly(await store.readLog()))[0]?.event.from).toBe('calendar');
   });
 
   it('a name in the arguments does not change the sender either', async () => {
@@ -207,7 +208,7 @@ describe('a key is the only identity', () => {
     // fine. What must never happen is a message from "whatsapp".
     const delivered = (await inbox(finance)).messages;
     expect(delivered.every((m) => m.from === 'calendar')).toBe(true);
-    expect((await store.readLog()).every((entry) => entry.event.from === 'calendar')).toBe(true);
+    expect((pipelineOnly(await store.readLog())).every((entry) => entry.event.from === 'calendar')).toBe(true);
     expect(JSON.stringify(result)).not.toContain('"from":"whatsapp"');
   });
 
@@ -235,7 +236,7 @@ describe('a key is the only identity', () => {
     const answer = await call(whatsapp, 'reply', { message_id: sent['message_id'], text: 'yes' });
     expect(answer).toEqual({ status: 'blocked', reasons: ['no_such_message'] });
     expect((await inbox(calendar)).messages).toEqual([]);
-    expect((await store.readLog())[1]?.event).toMatchObject({ from: 'whatsapp', outcome: 'block' });
+    expect((pipelineOnly(await store.readLog()))[1]?.event).toMatchObject({ from: 'whatsapp', outcome: 'block' });
   });
 });
 
@@ -271,7 +272,7 @@ describe('text from a bot is data', () => {
       reasons: ['too_large'],
     });
     expect((await inbox(finance)).messages).toEqual([]);
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log[0]?.event.reasons).toEqual([{ code: 'too_large', limit: 64 }]);
     expect(JSON.stringify(log)).not.toContain(text);
   });
@@ -313,11 +314,11 @@ describe('tools', () => {
   it('reading the inbox changes nothing', async () => {
     const { calendar, finance, store, inbox } = await world();
     await call(calendar, 'send', budgetQuestion);
-    const before = JSON.stringify(await store.readLog());
+    const before = JSON.stringify(pipelineOnly(await store.readLog()));
     const first = await inbox(finance);
     const second = await inbox(finance);
     expect(second).toEqual(first);
-    expect(JSON.stringify(await store.readLog())).toBe(before);
+    expect(JSON.stringify(pipelineOnly(await store.readLog()))).toBe(before);
   });
 
   it('serves a 2025-era client the same way', async () => {
@@ -391,7 +392,7 @@ describe('the real policy', () => {
     expect((await inbox(finance)).messages).toHaveLength(1);
     expect((await inbox(calendar)).messages).toHaveLength(1);
 
-    const log = await store.readLog();
+    const log = pipelineOnly(await store.readLog());
     expect(log.map((entry) => [entry.event.kind, entry.event.from, entry.event.outcome])).toEqual([
       ['message', 'calendar', 'allow'],
       ['reply', 'finance', 'allow'],
@@ -410,7 +411,7 @@ describe('the real policy', () => {
     });
     expect(answer).toEqual({ status: 'blocked', reasons: ['answer_shape'] });
     expect((await inbox(calendar)).messages).toEqual([]);
-    expect(JSON.stringify(await store.readLog())).not.toContain('4,210');
+    expect(JSON.stringify(pipelineOnly(await store.readLog()))).not.toContain('4,210');
   });
 
   it('a card number is redacted on the way, and blocked when it must never leave the sender', async () => {
@@ -425,7 +426,7 @@ describe('the real policy', () => {
     const leak = await call(finance, 'reply', { message_id: sent['message_id'], text: card });
     expect(leak['status']).toBe('blocked');
     expect((await inbox(calendar)).messages).toHaveLength(1);
-    expect(JSON.stringify(await store.readLog())).not.toContain('4111');
+    expect(JSON.stringify(pipelineOnly(await store.readLog()))).not.toContain('4111');
   });
 
   it('holds a bot that strangers reach through another bot, and its envelope says so', async () => {

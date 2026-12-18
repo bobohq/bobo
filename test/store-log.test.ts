@@ -11,6 +11,7 @@ import {
   type DecisionEvent,
   type LogEntry,
 } from '../src/store/index';
+import { pipelineOnly, type PipelineEntry } from './helpers/log';
 
 const event = (n: number, extra: Partial<DecisionEvent> = {}): DecisionEvent => ({
   type: 'decision',
@@ -24,13 +25,13 @@ const event = (n: number, extra: Partial<DecisionEvent> = {}): DecisionEvent => 
   ...extra,
 });
 
-async function logOf(count: number): Promise<LogEntry[]> {
+async function logOf(count: number): Promise<PipelineEntry[]> {
   const store = new MemoryStore();
   for (let n = 0; n < count; n += 1) await store.appendLog(event(n));
-  return store.readLog();
+  return pipelineOnly(await store.readLog());
 }
 
-const at = (entries: LogEntry[], index: number): LogEntry => {
+const at = (entries: PipelineEntry[], index: number): PipelineEntry => {
   const entry = entries[index];
   if (entry === undefined) throw new Error(`no entry at ${String(index)}`);
   return entry;
@@ -98,7 +99,7 @@ describe('hash-chained log', () => {
       const entries = await logOf(3);
       const forger = new MemoryStore();
       await forger.appendLog(event(0));
-      entries[1] = await forger.appendLog(event(1, { outcome: 'allow' }));
+      entries[1] = pipelineOnly([await forger.appendLog(event(1, { outcome: 'allow' }))])[0] ?? at(entries, 1);
       expect(await verifyLog(entries)).toEqual({ ok: false, seq: 3, problem: 'prev' });
     });
 

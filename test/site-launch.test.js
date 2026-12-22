@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
 import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
 import { withoutLaunchLinks } from './site-launch-links';
-import { LAUNCH_LINKS, LAUNCH_STATE, OPENS, SITE_ORIGIN, withLaunch } from '../site/src/launch';
+import { DEPLOY_PATH, LAUNCH_LINKS, LAUNCH_STATE, OPENS, SITE_ORIGIN, withLaunch } from '../site/src/launch';
 
 const root = path.resolve(import.meta.dirname, '..');
 const site = path.join(root, 'site');
@@ -52,9 +52,9 @@ const metaOf = (html, key) =>
   decode(new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)">`).exec(html)?.[1] ?? '');
 
 describe('site launch: the state', () => {
-  // The pull request that opens bobo changes this line together with the state.
-  it('is pre-launch', () => {
-    expect(LAUNCH_STATE).toBe('pre-launch');
+  // The pull request that opened bobo changed this line together with the state.
+  it('is launched', () => {
+    expect(LAUNCH_STATE).toBe('launched');
   });
 
   it('names the repository in one file of the site and nowhere else', () => {
@@ -102,11 +102,11 @@ describe('site launch: what the two states write', () => {
     const out = [...landing.matchAll(/<a\b[^>]*href="(https:[^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[2], match[1]]);
     expect(out).toEqual([
       ['GitHub', LAUNCH_LINKS.github],
-      ['Deploy yours', LAUNCH_LINKS.deploy],
       ['Read the code', LAUNCH_LINKS.code],
-      ['Deploy yours', LAUNCH_LINKS.deploy],
       ['Read the threat model', LAUNCH_LINKS.threatModel],
     ]);
+    // "Deploy yours" stays on the site: it leads to the steps, which start on a computer and end on a phone.
+    expect(all(landing, /<a class="btn primary" href="([^"]+)">Deploy yours<\/a>/g)).toEqual([DEPLOY_PATH, DEPLOY_PATH]);
   });
 
   it('refuses a marker it does not know', () => {

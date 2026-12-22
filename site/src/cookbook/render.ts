@@ -188,7 +188,7 @@ export const renderIndex = (): string => `<main class="recipe wrap">
       <p>Where a recipe says ask, or the path check holds a message, the hub holds it and gives you a link to allow it and a link to deny it. A hub on Cloudflare can tell you on Telegram that a message waits; on your own machine, you have to look. On the maps of these pages you can answer a held message yourself, to see both ways it can end.</p>
     </div>
 
-    <p>The bots are named by what they do, not by product. bobo is not released yet, so nobody runs these recipes: they are starting points we wrote, and each claim a page makes is checked against the policy engine.</p>
+    <p>The bots are named by what they do, not by product. bobo is new, so nobody runs these recipes yet: they are starting points we wrote, and each claim a page makes is checked against the policy engine.</p>
   </div>
 
   <ul class="recipes">

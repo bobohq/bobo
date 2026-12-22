@@ -64,14 +64,27 @@ describe('site page: honest claims', () => {
   });
 
   // The times come from the team's own timed walk of the getting-started page: the commands
-  // were timed, the reading and pasting estimated. The page says so, and promises nothing faster.
+  // were timed, the reading and pasting estimated. The page says so next to the times, says
+  // once at the end that nobody outside the team has used it, and promises nothing faster.
   it('says where the times come from, next to the times and in the footer', () => {
     expect(html).toContain('<h2>About 15 minutes to your own hub. Once.</h2>');
     expect(html).toContain('The times come from our own walk through the getting-started page');
-    expect(html).toContain('the rest is reading and pasting, which we estimated. Nobody outside the team has timed it yet.');
+    expect(html).toContain('the commands ran in under two minutes, and the reading and pasting we estimated.');
     expect(html).toContain('aria-label="About how long each part took in our own walk-through, from getting the code"');
-    expect(html).toContain("The times on this page come from our own walk-through, not yet from a stranger's.");
+    const footer = html.slice(html.indexOf('<footer'));
+    expect(footer).toContain('bobo is new: nobody outside the team has used it yet, so the times and the examples on this page are our own.');
     expect(html).not.toMatch(/Three minutes|targets?, not measured|<b>(?:0:30|3:00|10:00)<\/b>/);
+  });
+
+  // The setup needs a computer once, and the phone does the rest: as far as the getting-started page says, no further.
+  it('says up front what needs a computer and what the phone does, as the getting-started page does', () => {
+    const start = html.slice(html.indexOf('id="start"'), html.indexOf('id="limits"'));
+    expect(start).toContain('You need a computer once, to set it up');
+    expect(start).toContain('with Telegram, the messages that wait for you');
+    const gettingStarted = readFileSync(path.join(site, 'docs', 'getting-started', 'index.html'), 'utf8');
+    expect(gettingStarted).toContain('You need a computer once, to set it up.');
+    expect(gettingStarted).toContain('Your phone can do the rest');
+    expect(gettingStarted).toContain('each held message gets a notice there with Allow and Deny buttons');
   });
 
   // The docs pages themselves are checked in test/site-docs.test.js.

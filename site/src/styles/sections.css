@@ -79,20 +79,20 @@
 .works li{display:grid}
 .works li > *{display:grid;justify-items:center;align-content:start;gap:12px;padding:20px 10px 14px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);font-weight:600;font-size:15px;line-height:1.25;text-align:center;text-decoration:none}
 .works a:hover{border-color:var(--ink)}
-/* Not able to connect yet: a row of its own, dashed and dimmer, and nothing in it is a link. */
-.works-soon{margin-top:40px;padding-top:22px;border-top:1px solid var(--rule)}
-.works-soon h3{font:800 19px/1.2 var(--font-display);letter-spacing:-.01em}
-.works-soon .works{margin-top:16px}
+/* First the apps people chat with, which are not tried yet: dashed and dimmer, and nothing in that row is a link. Then what connects today. */
+.works-soon{margin-top:28px}
+.works-now{margin-top:40px;padding-top:22px;border-top:1px solid var(--rule)}
+.works-soon h3,.works-now h3{font:800 19px/1.2 var(--font-display);letter-spacing:-.01em}
+.works-soon .works,.works-now .works{margin-top:16px}
 .works-soon .works li > *{border-style:dashed;background:transparent;color:var(--muted)}
-.works-soon p{max-width:56ch;margin-top:14px;color:var(--muted)}
+.works-soon p,.works-now p{max-width:56ch;margin-top:14px;color:var(--muted)}
 /* A product shown by name alone, until its mark is taken from its owner's brand page. */
 .works li > .no-mark{align-content:center}
 .sec > p.marks-note{max-width:none;margin-top:28px;font-size:14.5px}
 
-/* Example use cases. Each card is an example written by bobo, and says so. */
+/* Example use cases. Each card is an example written by bobo: the section's intro says so. */
 .cases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:26px}
 .case{min-width:0;display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px 20px 20px}
-.case-kind{font-size:13px;color:var(--muted)}
 .case h3{font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
 .case-bots{display:flex;flex-wrap:wrap;gap:8px}
 .case-bots li{border:1px solid var(--rule);border-radius:9px;padding:8px 11px 6px;font-weight:600;font-size:15px;line-height:1.25}

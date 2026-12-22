@@ -89,10 +89,13 @@ const snippets = Object.fromEntries(
 describe('works-with strip: what connects today', () => {
   const items = itemsIn(today);
 
-  it('sits under the playground, with the heading that says why these work', () => {
-    expect(landing.indexOf('id="works-with"')).toBeGreaterThan(landing.indexOf('id="demo"'));
-    expect(landing.indexOf('id="works-with"')).toBeLessThan(landing.indexOf('id="why"'));
-    expect(section).toContain('<h2>Speaks MCP, so it works with the agents you already run.</h2>');
+  it('sits after the playground and the reason to care, and says once what MCP is', () => {
+    expect(landing.indexOf('id="why"')).toBeGreaterThan(landing.indexOf('id="demo"'));
+    expect(landing.indexOf('id="works-with"')).toBeGreaterThan(landing.indexOf('id="why"'));
+    expect(section).toContain('<h2>The apps you chat with, and the agents that connect today.</h2>');
+    expect(text(section)).toContain('bobo speaks MCP, the open standard AI apps use to plug in tools.');
+    // Above the playground the page does not lean on the word.
+    expect(landing.slice(0, landing.indexOf('id="demo"'))).not.toMatch(/\bMCP\b/);
   });
 
   it('shows each product with its mark and its name, and links it to its own snippet', () => {
@@ -149,9 +152,10 @@ describe('works-with strip: what connects today', () => {
 describe('works-with strip: what cannot connect yet', () => {
   const items = itemsIn(soon);
 
-  it('is a row of its own, after the working row, labelled as not tried yet', () => {
-    expect(section.indexOf('id="works-soon"')).toBeGreaterThan(section.indexOf('id="works-today"'));
-    expect(soon).toContain('<h3>Not tried yet</h3>');
+  // The apps a phone-first owner chats with come first, and say plainly that they are not tried.
+  it('is a row of its own, before the working row, labelled as not tried yet', () => {
+    expect(section.indexOf('id="works-soon"')).toBeLessThan(section.indexOf('id="works-today"'));
+    expect(soon).toContain('<h3>Everyday apps: not tried yet</h3>');
     // Why they need a hub on the internet, what two of them sign in with, and that none has been tried.
     expect(text(soon)).toContain('they can reach only a hub on the internet, such as one in your own Cloudflare account');
     expect(text(soon)).toContain('The Claude apps and ChatGPT sign in with OAuth, which a hub on Cloudflare offers.');
@@ -300,12 +304,11 @@ describe('use cases: examples, not reviews', () => {
 
   it('says plainly that these are examples and that there are no reviews', () => {
     expect(examples).toContain('<h2>How this could look.</h2>');
-    const words = text(examples);
-    expect(words).toContain('nobody has used it and there are no reviews to show');
-    expect(words).toContain('These are examples we wrote.');
+    // The intro says it once for every card, and the footer says once that nobody outside the team has used bobo.
+    expect(text(examples).startsWith('How this could look. These are examples we wrote.')).toBe(true);
+    expect(text(landing.slice(landing.indexOf('<footer')))).toContain('nobody outside the team has used it yet');
     expect(cards.length).toBeGreaterThanOrEqual(3);
     expect(cards.length).toBeLessThanOrEqual(4);
-    for (const each of cards) expect(each.markup, each.id).toContain('<span class="case-kind">Example</span>');
   });
 
   it('ships no quote, no name of a person or company, no rating and no count of users', () => {
@@ -385,8 +388,10 @@ describe('use cases: examples, not reviews', () => {
     expect(decision.outcome).toBe('ask');
   });
 
-  it('says how a held message is answered, and that nothing tells the owner', () => {
-    expect(text(examples)).toContain('You answer a held message through a link the hub gives you, to allow it or to deny it. A hub on Cloudflare can tell you on Telegram that a message waits; on your own machine, you have to look.');
+  it('says once, in the reason to care, how a held message is answered and when nothing tells the owner', () => {
+    const answering = 'You answer a held message through a link the hub gives you, to allow it or to deny it. A hub on Cloudflare can tell you on Telegram that a message waits; on your own machine, you have to look.';
+    expect(text(landing.slice(landing.indexOf('id="why"'), landing.indexOf('id="works-with"')))).toContain(answering);
+    expect(text(landing).split(answering)).toHaveLength(2);
     expect(text(examples)).not.toContain('not built yet');
     expect(text(read('site/docs/decisions/index.html'))).toContain('You answer a held message through a link.');
     expect(examples).toContain('href="/docs/decisions/"');
@@ -394,8 +399,8 @@ describe('use cases: examples, not reviews', () => {
 });
 
 // "Safe alone. Risky together." shows the same two bots the map leads with.
-describe('landing page: the pair of bots above the examples', () => {
-  const why = landing.slice(landing.indexOf('id="why"'), landing.indexOf('id="examples"'));
+describe('landing page: the pair of bots, straight after the playground', () => {
+  const why = landing.slice(landing.indexOf('id="why"'), landing.indexOf('id="works-with"'));
   const LAMPS = { 'Reads strangers': 'reads_untrusted', 'Holds secrets': 'holds_sensitive', 'Acts for you': 'acts_outside' };
   const plates = [...why.matchAll(/<div class="plate">\s*<h3>([^<]+)<\/h3>\s*<ul class="lamps">([\s\S]*?)<\/ul>/g)].map(
     ([, name, lamps]) => ({
@@ -415,7 +420,7 @@ describe('landing page: the pair of bots above the examples', () => {
   it('has no bot with all three, and a pair with all three', () => {
     for (const plate of plates) expect(Object.values(plate.lamps).filter(Boolean).length).toBeLessThan(3);
     for (const fact of Object.values(LAMPS)) expect(plates.some((plate) => plate.lamps[fact]), fact).toBe(true);
-    expect(read('site/src/sections.ts')).toContain("apart: 'Neither bot holds all three. Neither can leak on its own.'");
+    expect(read('site/src/sections.ts')).toContain("apart: 'Neither bot has all three risk facts. Neither can leak on its own.'");
   });
 
   it('says what the map does with that pair: held, unless a rule lets a few yes-or-no questions a day through', () => {

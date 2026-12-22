@@ -957,7 +957,14 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       expect(html).toContain('<a href="/docs/decisions/#answering">answering a held message</a>');
       expect(text(html)).not.toContain('approving a held message is not built');
       // No bot, signal, ready-made message or outcome is written into the page: the script draws them.
-      expect(html).not.toMatch(/class="node"|class="signal"|data-ready=|class="stamp/);
+      // The one exception is the legend, which pairs each signal with the stamp it gives, the same three on every page.
+      const key = /<ul class="key"[^>]*>[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '';
+      expect([...key.matchAll(/([A-Z][a-z]+(?: you)?)<span class="stamp s-([a-z]+)">([A-Za-z]+)<\/span>/g)].map((match) => match.slice(1))).toEqual([
+        ['Allow', 'passed', 'Passed'],
+        ['Ask you', 'held', 'Held'],
+        ['Block', 'refused', 'Refused'],
+      ]);
+      expect(html.replace(key, '')).not.toMatch(/class="node"|class="signal"|data-ready=|class="stamp/);
       expect(html).toContain('<ul class="ready-list" id="readyList"></ul>');
     });
 

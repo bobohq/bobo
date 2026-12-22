@@ -343,7 +343,7 @@ export const approvalOf = (hop: Hop): Approval | undefined => {
   const text = `${nameIn(names, message.from)} ${verb} ${nameIn(names, message.to)}: “${decision.text}”`;
 
   if (!hasReason(decision, 'path_check')) {
-    return { text, why: 'Your rule says ask.', caption: `Held. ${PRODUCT_NAME} is asking you.` };
+    return { text, why: 'The rule is set to Ask you.', caption: `Held. ${PRODUCT_NAME} is asking you.` };
   }
 
   // The rule lets a few questions a day past the path check, and today's have passed.
@@ -361,13 +361,13 @@ export const approvalOf = (hop: Hop): Approval | undefined => {
   if (ruleSays(hop) === 'allow') {
     return {
       text,
-      why: `This line is open, but ${risk}`,
-      caption: `Held. The line is open, but together these two hold all three powers. ${PRODUCT_NAME} asks you first.`,
+      why: `The rule is set to Allow, but ${risk}`,
+      caption: `Held. The rule is set to Allow, but together these two have all three risk facts, so ${PRODUCT_NAME} asks you first.`,
     };
   }
   return {
     text,
-    why: `Your rule says ask. ${risk}`,
+    why: `The rule is set to Ask you. ${risk}`,
     caption: `Held. ${PRODUCT_NAME} is asking you.`,
   };
 };
@@ -434,7 +434,7 @@ export const settle = (hop: Hop, answer: Answer = 'timeout'): Shown => {
     if (hasReason(decision, 'answer_shape')) {
       return refused('Answer does not fit', 'Refused. The answer is not in the form the rule allows.');
     }
-    if (hasReason(decision, 'rule')) return refused('Line closed', 'Refused. That line is closed.');
+    if (hasReason(decision, 'rule')) return refused('Set to Block', 'Refused. The rule is set to Block.');
     return refused('No rule allows it', 'Refused. Nothing passes without a rule.');
   }
 
@@ -453,7 +453,7 @@ export const settle = (hop: Hop, answer: Answer = 'timeout'): Shown => {
   const approved = decision.outcome === 'ask';
   const base = approved
     ? { note: 'You allowed it', caption: 'Passed. You allowed it.' }
-    : (waived(hop) ?? { note: 'Line open', caption: 'Passed. That line is open.' });
+    : (waived(hop) ?? { note: 'Set to Allow', caption: 'Passed. The rule is set to Allow.' });
   if (removed.length === 0) return { stamp: 'passed', ...base, delivered: true, redacted: false };
   const what = removed.join(', ');
   return {

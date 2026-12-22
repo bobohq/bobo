@@ -42,7 +42,8 @@ type Point = readonly [number, number];
 
 const SVG = 'http://www.w3.org/2000/svg';
 const CYCLE: readonly Outcome[] = ['allow', 'ask', 'block'];
-const WORDS: Record<Outcome, string> = { allow: 'open', ask: 'asks you first', block: 'closed' };
+/** A rule's decision in the legend's words. The stamps (Passed, Held, Refused) name what became of a message. */
+const WORDS: Record<Outcome, string> = { allow: 'Allow', ask: 'Ask you', block: 'Block' };
 const STAMP_WORDS: Record<Stamp, string> = { passed: 'Passed', held: 'Held', refused: 'Refused' };
 const LOG_LENGTH = 5;
 /** How many of the newest log rows a phone shows before "Show the whole log". */
@@ -207,8 +208,8 @@ export const startPlayground = (
   const nameOf = (id: string): string => names[id] ?? 'A bot';
   const idle = (): string =>
     scenario.trick === undefined
-      ? 'Click a signal to change its rule, or send one of the messages.'
-      : 'Click a signal to change its rule, or send a trick message.';
+      ? 'Tap a signal to change its rule, or send one of the messages.'
+      : 'Tap a signal to change its rule, or play the stranger.';
 
   /* ---------- Geometry ---------- */
 
@@ -342,12 +343,12 @@ export const startPlayground = (
     return topics === undefined ? 'every topic' : topics.join(', ');
   };
 
-  /** What a line's rule says, in words: open, asks you first or closed, and how many a day pass without you. */
+  /** What a line's rule is set to, in the legend's words, and how many a day pass without you. */
   const stateOf = (line: Line): string => {
     const rule = rules.rules[line.rule];
     const words = WORDS[rule?.decision ?? 'block'];
     const perDay = rule?.without_approval?.per_day;
-    return perDay === undefined ? words : `${words}, ${String(perDay)} a day without approval`;
+    return perDay === undefined ? `set to ${words}` : `set to ${words}, ${String(perDay)} a day without approval`;
   };
 
   const paint = (): void => {

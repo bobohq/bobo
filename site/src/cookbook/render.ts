@@ -39,10 +39,10 @@ const items = (list: readonly string[], indent: string): string =>
 const claims = (list: readonly Claim[], indent: string): string =>
   list.map(({ id, text }) => `${indent}<li data-claim="${id}">${escapeHtml(text)}</li>`).join('\n');
 
-const SIGNAL_KEY = `<ul class="key" aria-label="What each signal means">
-          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="allow" x1="2" y1="7" x2="36" y2="7"/></svg>Allow</li>
-          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="ask" x1="2" y1="7" x2="36" y2="7"/></svg>Ask you</li>
-          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="block" x1="2" y1="7" x2="36" y2="7"/><line class="bar" data-state="block" x1="19" y1="1" x2="19" y2="13"/></svg>Block</li>
+const SIGNAL_KEY = `<ul class="key" aria-label="Each signal, and the stamp it gives a message">
+          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="allow" x1="2" y1="7" x2="36" y2="7"/></svg>Allow<span class="stamp s-passed">Passed</span></li>
+          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="ask" x1="2" y1="7" x2="36" y2="7"/></svg>Ask you<span class="stamp s-held">Held</span></li>
+          <li><svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="block" x1="2" y1="7" x2="36" y2="7"/><line class="bar" data-state="block" x1="19" y1="1" x2="19" y2="13"/></svg>Block<span class="stamp s-refused">Refused</span></li>
         </ul>`;
 
 /**
@@ -52,7 +52,7 @@ const SIGNAL_KEY = `<ul class="key" aria-label="What each signal means">
  */
 const panel = (recipe: Recipe): string => `<div class="panel" id="demo" data-recipe="${recipe.slug}">
       <div class="panel-head">
-        <p class="panel-note">Simulated bots. Click a signal to change its rule.</p>
+        <p class="panel-note">Simulated bots. Tap a signal to change its rule.</p>
         ${SIGNAL_KEY}
       </div>
 
@@ -66,7 +66,7 @@ const panel = (recipe: Recipe): string => `<div class="panel" id="demo" data-rec
           <div class="panel-foot">
             <p class="caption" id="caption" aria-live="polite">The map needs JavaScript. The rule file below does not.</p>
             <div class="panel-actions">
-              <button type="button" class="btn on-panel" id="trick" hidden>Send a trick message</button>
+              <button type="button" class="btn on-panel" id="trick" hidden>Play the stranger</button>
               <button type="button" class="btn ghost" id="reset">Reset</button>
             </div>
           </div>
@@ -95,7 +95,7 @@ const panel = (recipe: Recipe): string => `<div class="panel" id="demo" data-rec
 
       <div class="ready" id="ready" hidden>
         <h3 class="side-title">Ready-made messages</h3>
-        <p class="panel-note">Each one shows what the policy engine decides for it now: under the signals as they are, after the messages already sent. Click one to send it. Reset starts the day again.</p>
+        <p class="panel-note">Each one shows what the policy engine decides for it now: under the signals as they are, after the messages already sent. Tap one to send it. Reset starts the day again.</p>
         <ul class="ready-list" id="readyList"></ul>
       </div>
 

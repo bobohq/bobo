@@ -25,8 +25,8 @@ export const startPreviewButtons = (): void => {
 type Mode = 'apart' | 'direct' | 'hub';
 
 const VERDICTS: Record<Mode, string> = {
-  apart: 'Neither bot holds all three. Neither can leak on its own.',
-  direct: 'Together they hold all three. A stranger’s message can now reach your secrets.',
+  apart: 'Neither bot has all three risk facts. Neither can leak on its own.',
+  direct: 'Together they have all three risk facts. A stranger’s message can now reach your secrets.',
   hub: `${PRODUCT_NAME} sees the whole path and asks you first, unless your rule lets a yes or no through.`,
 };
 

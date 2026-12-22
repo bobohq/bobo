@@ -59,7 +59,7 @@ const MARKUP: Record<LaunchState, Record<Slot, string>> = {
     github: closed('GitHub'),
     hero: `${closed('Deploy yours', 'btn primary')}\n        <span class="opens">${OPENS}</span>`,
     foot: `${closed('Deploy yours', 'btn primary')}\n    <span class="opens">${OPENS}</span>`,
-    status: `bobo is not released yet. ${OPENS.replace('Opens', 'It opens')}, and until then the GitHub and Deploy buttons lead nowhere.`,
+    status: `bobo is not released yet. ${OPENS.replace('Opens', 'It opens')}.`,
   },
   launched: {
     github: open('GitHub', LAUNCH_LINKS.github),

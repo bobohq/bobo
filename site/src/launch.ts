@@ -54,15 +54,17 @@ const deploy = `<a class="btn primary" href="${DEPLOY_PATH}">Deploy yours</a>`;
 const open = (label: string, href: string, classes = ''): string =>
   `<a${classes === '' ? '' : ` class="${classes}"`} href="${href}" rel="noopener">${label}</a>`;
 
+// The GitHub item in the top bar steps aside on the narrowest phones (hide-xs in page.css), where
+// Getting started and Cookbook fill the bar. "Read the code" stands under the headline after the launch.
 const MARKUP: Record<LaunchState, Record<Slot, string>> = {
   'pre-launch': {
-    github: closed('GitHub'),
+    github: closed('GitHub', 'hide-xs'),
     hero: `${closed('Deploy yours', 'btn primary')}\n        <span class="opens">${OPENS}</span>`,
     foot: `${closed('Deploy yours', 'btn primary')}\n    <span class="opens">${OPENS}</span>`,
     status: `bobo is not released yet. ${OPENS.replace('Opens', 'It opens')}.`,
   },
   launched: {
-    github: open('GitHub', LAUNCH_LINKS.github),
+    github: open('GitHub', LAUNCH_LINKS.github, 'hide-xs'),
     hero: `${deploy}\n        ${open('Read the code', LAUNCH_LINKS.code, 'textlink')}`,
     foot: `${deploy}\n    ${open('Read the threat model', LAUNCH_LINKS.threatModel, 'textlink')}`,
     status: 'The code is on GitHub.',

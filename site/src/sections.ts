@@ -4,19 +4,25 @@
 import { PRODUCT_NAME } from '../../src/hub/brand';
 import { all, one } from './dom';
 
+let toastTimer: number | undefined;
+
+/** Says a few words in the toast at the foot of the screen, for a moment. */
+export const showToast = (words: string): void => {
+  const toast = one('#toast');
+  toast.textContent = words;
+  toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.hidden = true;
+  }, 2600);
+};
+
 /** Buttons that lead nowhere yet say so, instead of pretending to work. */
 export const startPreviewButtons = (): void => {
-  const toast = one('#toast');
-  let timer: number | undefined;
   for (const button of all('[data-preview]')) {
     button.addEventListener('click', () => {
       // The build writes what to say on the button itself (see launch.ts).
-      toast.textContent = button.dataset['preview'] || `Not live yet. ${PRODUCT_NAME} is not released.`;
-      toast.hidden = false;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        toast.hidden = true;
-      }, 2600);
+      showToast(button.dataset['preview'] || `Not live yet. ${PRODUCT_NAME} is not released.`);
     });
   }
 };

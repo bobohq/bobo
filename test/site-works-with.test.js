@@ -173,6 +173,8 @@ describe('works-with strip: what cannot connect yet', () => {
   it('never links a product that cannot connect, and never shows it in the working row', () => {
     expect(items.length).toBeGreaterThan(0);
     expect(soon).not.toMatch(/<a\b/);
+    // Names only: a mark stands for a product that connects today, and an empty slot would read as a missing picture.
+    expect(soon).not.toMatch(/class="mark\b|mark-slot/);
     const working = itemsIn(today).map((item) => item.name);
     for (const item of items) {
       expect(item.name).not.toBe('');

@@ -26,14 +26,11 @@
 .hero-scene .near{stroke-width:2.2}
 .hero-scene .tie{stroke-width:1}
 .hero-scene .post{stroke:var(--scene-post);stroke-width:3}
-.lamp{--sig:var(--ask)}
-.lamp[data-state="allow"]{--sig:var(--go)}
-.lamp[data-state="block"]{--sig:var(--stop)}
-.lamp .head{fill:var(--housing);stroke:var(--sig);stroke-width:2.5;transition:stroke .8s}
-.lamp .glow{stroke:color-mix(in srgb,var(--sig) 22%,transparent);stroke-width:6;transition:stroke .8s}
-.lamp .i-allow,.lamp .i-ask,.lamp .i-block{stroke:var(--sig);stroke-width:2.4;stroke-linejoin:round;opacity:0;transition:opacity .5s}
-.lamp .i-ask circle{fill:var(--sig);stroke:none}
-.lamp[data-state="allow"] .i-allow,.lamp[data-state="ask"] .i-ask,.lamp[data-state="block"] .i-block{opacity:1}
+/* The signal at the junction, held at ask: risky messages wait for a yes. It never changes by itself. */
+.lamp .head{fill:var(--housing);stroke:var(--ask);stroke-width:2.5}
+.lamp .glow{stroke:color-mix(in srgb,var(--ask) 22%,transparent);stroke-width:6}
+.lamp .i-ask{stroke:var(--ask);stroke-width:2.4;stroke-linejoin:round}
+.lamp .i-ask circle{fill:var(--ask);stroke:none}
 
 /* Buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;padding:12px 22px 10px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.2}
@@ -87,6 +84,11 @@
   .nav .hide-s{display:none}
   .hero-scene{inset-inline:-16px}
   .sec{padding-top:64px}
+}
+/* On the narrowest phones Getting started and Cookbook fill the bar: GitHub steps aside, so the
+   bar keeps the page's gutter on the right as on the left. */
+@media (max-width:419px){
+  .nav .hide-xs{display:none}
 }
 /* The signal stands where the headline leaves room: beside its last line, which moves as the
    headline wraps to three or four lines. With two, it stands beside the buttons. */

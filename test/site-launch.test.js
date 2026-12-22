@@ -76,7 +76,7 @@ describe('site launch: what the two states write', () => {
       expect(page, name).not.toMatch(/<!-- launch:/);
       expect(page, name).not.toMatch(REPOSITORY);
       expect(page, name).not.toMatch(/href="https?:/);
-      expect(page, name).toContain(`data-preview="${OPENS}. bobo is not released yet.">GitHub</button>`);
+      expect(page, name).toContain(`<button type="button" class="hide-xs" data-preview="${OPENS}. bobo is not released yet.">GitHub</button>`);
       expect(page, name).toContain('bobo is not released yet. It opens on');
     }
     const landing = withLaunch(sources['index.html'], 'pre-launch');
@@ -96,7 +96,7 @@ describe('site launch: what the two states write', () => {
       expect(page, name).not.toContain('data-preview');
       expect(page, name).not.toContain(OPENS);
       expect(page, name).not.toContain('It opens on');
-      expect(page, name).toContain(`<a href="${LAUNCH_LINKS.github}" rel="noopener">GitHub</a>`);
+      expect(page, name).toContain(`<a class="hide-xs" href="${LAUNCH_LINKS.github}" rel="noopener">GitHub</a>`);
     }
     const landing = withLaunch(sources['index.html'], 'launched');
     const out = [...landing.matchAll(/<a\b[^>]*href="(https:[^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[2], match[1]]);

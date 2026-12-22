@@ -63,6 +63,18 @@
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:11px 18px 9px;border-radius:999px;font-size:15px;font-weight:600;z-index:10;max-width:calc(100vw - 32px);text-align:center}
 .toast[hidden]{display:none}
 
+/* On a touch screen the top bar, the buttons and every link that stands on a line of its own
+   are --hit tall. The links take the height back with a negative margin, so nothing moves and
+   nothing looks different: only the place a finger can land grows. A link inside a sentence
+   keeps the height of its line. */
+@media (pointer:coarse){
+  .brand{min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+  .nav a,.nav button{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2);padding-inline:7px;margin-inline:-7px}
+  .nav > :last-child{padding-right:0;margin-right:0}
+  .more .textlink,.case-more .textlink,.panel-tools .textlink{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+  .btn{min-height:var(--hit)}
+}
+
 @media (max-width:880px){
   .hero-row{grid-template-columns:minmax(0,1fr);align-items:start}
   .hero-scene .layer{top:163px;right:9px;width:420px}

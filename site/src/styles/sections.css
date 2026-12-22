@@ -54,8 +54,9 @@
 .works-soon .works,.works-now .works{margin-top:16px}
 .works-soon .works li > *{border-style:dashed;background:transparent;color:var(--muted)}
 .works-soon p,.works-now p{max-width:56ch;margin-top:14px;color:var(--muted)}
-/* A product shown by name alone, until its mark is taken from its owner's brand page. */
-.works li > .no-mark{align-content:center}
+/* A product with no mark yet: an empty dashed slot where its mark would stand, the size of the
+   others, so the row keeps one shape. It is not a mark and stands for no one's logo. */
+.mark-slot{display:block;flex:none;width:34px;height:34px;border:2px dashed currentColor;border-radius:9px;opacity:.55}
 .sec > p.marks-note{max-width:none;margin-top:28px;font-size:14.5px}
 
 /* Example use cases. Each card is an example written by bobo: the section's intro says so. */
@@ -64,7 +65,7 @@
 .case h3{font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
 .case-bots{display:flex;flex-wrap:wrap;gap:8px}
 .case-bots li{border:1px solid var(--rule);border-radius:9px;padding:8px 11px 6px;font-weight:600;font-size:15px;line-height:1.25}
-.case-bots span{display:block;font-weight:400;font-size:13.5px;color:var(--muted)}
+.case-bots span{display:block;font-weight:400;font-size:14px;color:var(--muted)}
 .case p{color:var(--muted)}
 .case-rule{margin-top:auto;border-radius:9px;background:var(--paper);border:1px solid var(--rule);padding:12px 14px;font:14px/1.5 var(--font-code);overflow-x:auto}
 .case-rule code{font:inherit}
@@ -82,6 +83,9 @@
   .clock li,.clock li:last-child{position:relative;left:auto;transform:none;text-align:left;padding-top:0}
   .clock li::before,.clock li:last-child::before{left:-34px;right:auto;top:2px}
   .clock span{white-space:normal}
+}
+@media (pointer:coarse){
+  .seg button{min-height:var(--hit)}
 }
 @media (max-width:640px){
   .works{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -34,24 +34,30 @@
   /* Commands and rule files, on the docs pages. The visitor's own monospace face: no second font is downloaded. */
   --font-code:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   --wrap:1120px;
+  /* The longest line of running text on a docs page: about 70 characters of Overpass, whose figures run wide, so in em. */
+  --measure:34em;
+  /* The least a fingertip needs. On a touch screen, every control that stands on its own is this tall. */
+  --hit:44px;
   /* The hero's backdrop of tracks. Faint enough that the lede keeps 4.5:1 where a rail runs behind it. */
   --scene-rail:color-mix(in srgb,var(--rule) 60%,var(--paper));
   --scene-far:color-mix(in srgb,var(--rule) 42%,var(--paper));
   --scene-post:color-mix(in srgb,var(--muted) 60%,var(--paper));
   color-scheme:light;
 }
+/* Dark: the paper goes near black with only a trace of green, so the panel stays the one green
+   thing on the page, as it is in light. The panel keeps the red stamp at 4.5:1. */
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --paper:#0A1E19; --surface:#11302A; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#234840;
-    --panel:#113A30; --plate:#1A5245; --housing:#06221C;
+    --paper:#090F0D; --surface:#121917; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#2B3A35;
+    --panel:#0F3E31; --plate:#1A5245; --housing:#06221C;
     --go-ink:#46E08A; --ask-ink:#FFC94A; --stop-ink:#FF7468;
     --scene-rail:var(--rule); --scene-far:color-mix(in srgb,var(--rule) 70%,var(--paper)); --scene-post:color-mix(in srgb,var(--muted) 45%,var(--paper));
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --paper:#0A1E19; --surface:#11302A; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#234840;
-  --panel:#113A30; --plate:#1A5245; --housing:#06221C;
+  --paper:#090F0D; --surface:#121917; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#2B3A35;
+  --panel:#0F3E31; --plate:#1A5245; --housing:#06221C;
   --go-ink:#46E08A; --ask-ink:#FFC94A; --stop-ink:#FF7468;
   --scene-rail:var(--rule); --scene-far:color-mix(in srgb,var(--rule) 70%,var(--paper)); --scene-post:color-mix(in srgb,var(--muted) 45%,var(--paper));
   color-scheme:dark;

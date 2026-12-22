@@ -28,6 +28,10 @@
 .recipes p{color:var(--muted)}
 .recipes .recipe-bots{margin-top:auto;padding-top:6px;font-weight:600;font-size:14.5px;color:var(--ink)}
 
+/* The way back to the cookbook takes a finger's height without moving the text. */
+@media (pointer:coarse){
+  .crumb a{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+}
 @media (max-width:880px){
   .recipes{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

@@ -58,5 +58,5 @@ eslint-rules/   the local lint rule that keeps src/policy pure
 - A new dependency needs a one-line reason in the pull request description.
 - Commit `package-lock.json` whenever it changes.
 - The product name is "bobo", in lowercase. The `hub` module keeps its name. Display strings read `PRODUCT_NAME` from `src/hub/brand.ts`.
-- There is no LICENSE file yet. Do not add one until the license is decided.
+- The license is Apache-2.0 (`LICENSE`). Do not change it, or add another, without the owner.
 - Only contributor-facing docs belong in this repository. No planning notes or internal decision records.

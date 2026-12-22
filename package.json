@@ -2,6 +2,7 @@
   "name": "bobo",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Self-hosted hub that lets one owner's personal bots exchange messages through a single MCP server, under rules the owner writes.",
   "type": "module",
   "engines": {

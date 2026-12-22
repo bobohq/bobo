@@ -11,6 +11,7 @@ import './styles/marks.css';
 import './styles/motion.css';
 
 import { one, oneOf } from './dom';
+import { startHeroParallax } from './hero-parallax';
 import { DEMO } from './playground/demo';
 import { startPlayground } from './playground/map';
 import { startPairbox, startPreviewButtons } from './sections';
@@ -18,6 +19,7 @@ import { startPairbox, startPreviewButtons } from './sections';
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 startPreviewButtons();
+startHeroParallax();
 const playground = startPlayground(reduce, DEMO, { autoplay: true });
 
 // "Try a recipe": the same map, loaded with a cookbook recipe's rule file. The

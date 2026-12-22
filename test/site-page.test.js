@@ -102,6 +102,18 @@ describe('site page: honest claims', () => {
   });
 });
 
+// The tracks behind the headline are decoration. They show no decision: no stamp, no words,
+// nothing a screen reader reads. Every outcome on the page comes from the playground.
+describe('site page: the scene behind the headline', () => {
+  const scene = html.slice(html.indexOf('<div class="hero-scene"'), html.indexOf('<h1>'));
+
+  it('is hidden from assistive technology and holds no words and no stamp', () => {
+    expect(scene).toMatch(/^<div class="hero-scene" aria-hidden="true">/);
+    expect(scene.replace(/<[^>]+>/g, '').trim()).toBe('');
+    expect(scene).not.toMatch(/stamp|Passed|Held|Refused/);
+  });
+});
+
 describe('site page: few words', () => {
   // The budget is 40 words above the fold. Counted: everything before the
   // playground, which is the top bar, the headline, the lede and the buttons.

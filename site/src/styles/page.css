@@ -15,6 +15,26 @@
 .lede{max-width:50ch;font-size:19px;color:var(--muted)}
 .cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
 
+/* Behind the headline: tracks receding to one junction and its signal, in three depths that
+   drift apart as the page scrolls (hero-parallax.ts). It takes no room: the box is laid over
+   the headline and runs down to the panel, where the nearest rails go under it. */
+.hero-head{position:relative;isolation:isolate}
+.hero-scene{position:absolute;z-index:-1;inset:-36px -24px -30px;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(to right,transparent,black 34%,black 94%,transparent);mask-image:linear-gradient(to right,transparent,black 34%,black 94%,transparent)}
+.hero-scene .layer{position:absolute;top:-16px;right:15px;width:690px;height:auto;overflow:visible;will-change:transform;fill:none;stroke:var(--scene-rail);stroke-linecap:round}
+.hero-scene .far{stroke:var(--scene-far);stroke-width:1}
+.hero-scene .mid{stroke-width:1.5}
+.hero-scene .near{stroke-width:2.2}
+.hero-scene .tie{stroke-width:1}
+.hero-scene .post{stroke:var(--scene-post);stroke-width:3}
+.lamp{--sig:var(--ask)}
+.lamp[data-state="allow"]{--sig:var(--go)}
+.lamp[data-state="block"]{--sig:var(--stop)}
+.lamp .head{fill:var(--housing);stroke:var(--sig);stroke-width:2.5;transition:stroke .8s}
+.lamp .glow{stroke:color-mix(in srgb,var(--sig) 22%,transparent);stroke-width:6;transition:stroke .8s}
+.lamp .i-allow,.lamp .i-ask,.lamp .i-block{stroke:var(--sig);stroke-width:2.4;stroke-linejoin:round;opacity:0;transition:opacity .5s}
+.lamp .i-ask circle{fill:var(--sig);stroke:none}
+.lamp[data-state="allow"] .i-allow,.lamp[data-state="ask"] .i-ask,.lamp[data-state="block"] .i-block{opacity:1}
+
 /* Buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;padding:12px 22px 10px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.2}
 .btn.primary{background:var(--ink);color:var(--paper)}
@@ -45,6 +65,7 @@
 
 @media (max-width:880px){
   .hero-row{grid-template-columns:minmax(0,1fr);align-items:start}
+  .hero-scene .layer{top:163px;right:9px;width:420px}
   .limits{grid-template-columns:minmax(0,1fr)}
   .limits li{padding-bottom:6px}
   .limits li + li{border-top:1px solid var(--rule)}
@@ -52,5 +73,14 @@
 @media (max-width:640px){
   .nav{gap:16px;font-size:15px}
   .nav .hide-s{display:none}
+  .hero-scene{inset-inline:-16px}
   .sec{padding-top:64px}
+}
+/* The signal stands where the headline leaves room: beside its last line, which moves as the
+   headline wraps to three or four lines. With two, it stands beside the buttons. */
+@media (max-width:457px){
+  .hero-scene .layer{top:62px}
+}
+@media (max-width:338px){
+  .hero-scene .layer{top:99px}
 }

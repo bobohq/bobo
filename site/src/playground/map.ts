@@ -45,7 +45,10 @@ const CYCLE: readonly Outcome[] = ['allow', 'ask', 'block'];
 const WORDS: Record<Outcome, string> = { allow: 'open', ask: 'asks you first', block: 'closed' };
 const STAMP_WORDS: Record<Stamp, string> = { passed: 'Passed', held: 'Held', refused: 'Refused' };
 const LOG_LENGTH = 5;
-const ASK_SECONDS = 9;
+/** How many of the newest log rows a phone shows before "Show the whole log". */
+const LOG_PEEK = 2;
+/** How long a held message waits for an answer. The clock stops while the card is pointed at, touched or focused. */
+const ASK_SECONDS = 12;
 /** How far apart two rules between the same two bots run, in pixels. */
 const LANE_GAP = 50;
 /** The least room between the "Stranger" label and a bot's plate, in pixels. */
@@ -158,12 +161,14 @@ export const startPlayground = (
   const msg = one('#msg');
   const caption = one('#caption');
   const logEl = one('#log');
+  const askSlot = one('#askSlot');
   const askCard = one('#askCard');
   const askIdle = one('#askIdle');
   const askText = one('#askText');
   const askWhy = one('#askWhy');
   const askTimer = one('#askTimer');
   const trickBtn = button('#trick');
+  const logMore = button('#logMore');
   const strangerEl = one('#stranger');
   const rulesToggle = button('#rulesToggle');
   const rulesEl = one('#rules');
@@ -187,6 +192,17 @@ export const startPlayground = (
   let busy = false;
   let askResolve: ((answer: Answer | 'stop') => void) | undefined;
   let askClock: number | undefined;
+  /** What is left of the approval card's time, and when its clock last started. */
+  let askLeft = 0;
+  let askFrom = 0;
+  /** Whether the card is pointed at or touched, and whether it holds the focus. Either one stops its clock. */
+  let askPointed = false;
+  let askFocused = false;
+  /**
+   * The front page plays its lead message a moment after it opens. Until then
+   * the log leaves the lead out, so the opening log shows that exchange once.
+   */
+  let leadToPlay = options.autoplay && !reduce;
 
   const nameOf = (id: string): string => names[id] ?? 'A bot';
   const idle = (): string =>
@@ -416,6 +432,18 @@ export const startPlayground = (
     li.append(mark, route, small);
     logEl.prepend(li);
     while (logEl.children.length > LOG_LENGTH) logEl.lastElementChild?.remove();
+    peekLog();
+  };
+
+  /** A phone shows the newest rows of the log. The button shows the rest, when there is more. */
+  const peekLog = (): void => {
+    logMore.hidden = logEl.children.length <= LOG_PEEK;
+  };
+
+  const openLog = (open: boolean): void => {
+    logEl.classList.toggle('open', open);
+    logMore.setAttribute('aria-expanded', String(open));
+    logMore.textContent = open ? 'Show only the newest' : 'Show the whole log';
   };
 
   /** Puts one message through the engine and keeps the decision in the day. */
@@ -437,11 +465,36 @@ export const startPlayground = (
 
   /* ---------- Approval card ---------- */
 
+  const startClock = (): void => {
+    askFrom = performance.now();
+    askClock = window.setTimeout(() => {
+      closeAsk('timeout');
+    }, askLeft);
+    askTimer.classList.remove('paused');
+  };
+
+  const stopClock = (): void => {
+    if (askClock === undefined) return;
+    window.clearTimeout(askClock);
+    askClock = undefined;
+    askLeft = Math.max(0, askLeft - (performance.now() - askFrom));
+    askTimer.classList.add('paused');
+  };
+
+  /** The card's clock runs only while nobody is pointing at it, touching it or tabbing through it. */
+  const holdClock = (): void => {
+    if (askResolve === undefined || reduce) return;
+    if (askPointed || askFocused) stopClock();
+    else if (askClock === undefined) startClock();
+  };
+
   const closeAsk = (answer: Answer | 'stop'): void => {
     window.clearTimeout(askClock);
+    askClock = undefined;
     askCard.hidden = true;
     askIdle.hidden = false;
-    askTimer.classList.remove('run');
+    askSlot.removeAttribute('data-open');
+    askTimer.classList.remove('run', 'paused');
     const resolve = askResolve;
     askResolve = undefined;
     resolve?.(answer);
@@ -452,17 +505,25 @@ export const startPlayground = (
     askWhy.textContent = approval.why;
     askIdle.hidden = true;
     askCard.hidden = false;
-    askTimer.classList.remove('run');
+    askSlot.setAttribute('data-open', '');
+    askTimer.classList.remove('run', 'paused');
+    // A ready-made message is sent from below the map. The card it opens is brought into view.
+    const box = askSlot.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      askSlot.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    }
+    const answered = new Promise<Answer | 'stop'>((resolve) => {
+      askResolve = resolve;
+    });
     if (!reduce) {
       askTimer.getBoundingClientRect(); // forces a reflow, so the timer bar restarts
       askTimer.classList.add('run');
-      askClock = window.setTimeout(() => {
-        closeAsk('timeout');
-      }, ASK_SECONDS * 1000);
+      askLeft = ASK_SECONDS * 1000;
+      askPointed = false;
+      askFocused = askCard.contains(document.activeElement);
+      holdClock();
     }
-    return new Promise((resolve) => {
-      askResolve = resolve;
-    });
+    return answered;
   };
 
   /* ---------- One message along one line ---------- */
@@ -596,6 +657,11 @@ export const startPlayground = (
     setBusy(false);
   };
 
+  /** The lead message in the log, with its answer if the lead got through. */
+  const seedLead = (lead: Ready): void => {
+    if (seed(lead.message).delivered && lead.answer !== undefined) seed(lead.answer);
+  };
+
   const reset = (): void => {
     run += 1;
     for (const animation of msg.getAnimations()) animation.cancel();
@@ -608,10 +674,14 @@ export const startPlayground = (
     if (scenario.trick !== undefined) {
       // The demo opens with its log filled in: its second question, then its lead
       // on top, with the lead's answer if the lead got through.
+      // When the page is about to play the lead, it is left out here: it goes
+      // in the log once, when it has been played.
       const [lead, second] = scenario.messages;
       if (second !== undefined) seed(second.message);
-      if (lead !== undefined && seed(lead.message).delivered && lead.answer !== undefined) seed(lead.answer);
+      if (lead !== undefined && !leadToPlay) seedLead(lead);
     }
+    leadToPlay = false;
+    peekLog();
     paint();
     say(idle());
     setBusy(false);
@@ -718,6 +788,28 @@ export const startPlayground = (
     void trick();
   });
   one('#reset').addEventListener('click', reset);
+  // The bar under the card drains in the card's own time, and stops when its clock stops.
+  askTimer.style.setProperty('--ask-time', `${String(ASK_SECONDS)}s`);
+  logMore.addEventListener('click', () => {
+    openLog(!logEl.classList.contains('open'));
+  });
+  // A careful reader keeps the card: pointing at it, touching it or tabbing into it stops its clock.
+  askCard.addEventListener('pointerenter', () => {
+    askPointed = true;
+    holdClock();
+  });
+  askCard.addEventListener('pointerleave', () => {
+    askPointed = false;
+    holdClock();
+  });
+  askCard.addEventListener('focusin', () => {
+    askFocused = true;
+    holdClock();
+  });
+  askCard.addEventListener('focusout', (event) => {
+    askFocused = event.relatedTarget instanceof Node && askCard.contains(event.relatedTarget);
+    holdClock();
+  });
   rulesToggle.addEventListener('click', () => {
     const open = rulesEl.hidden;
     rulesEl.hidden = !open;
@@ -727,13 +819,29 @@ export const startPlayground = (
 
   draw();
   new ResizeObserver(layout).observe(map);
+  // On a phone the approval card opens over the lower part of the map and the
+  // caption strip under it. The strip grows with its words, so its height is kept.
+  const body = map.closest('.panel-body');
+  if (body instanceof HTMLElement) {
+    new ResizeObserver(() => {
+      body.style.setProperty('--caption-h', `${String(caption.offsetHeight)}px`);
+    }).observe(caption);
+  }
 
   // The front page opens by playing its lead message once. With no motion, the
   // log already shows where that message ends under the starting rules.
+  // The log left the lead out for this; if it cannot be played now, it is put in the log as it ends.
   const [lead] = scenario.messages;
+  const opened = run;
   if (options.autoplay && !reduce && lead !== undefined) {
     window.setTimeout(() => {
-      if (scenario === first && document.visibilityState !== 'hidden') play(lead);
+      if (scenario !== first || run !== opened || busy) return;
+      if (document.visibilityState === 'hidden') {
+        seedLead(lead);
+        paint();
+      } else {
+        play(lead);
+      }
     }, 1100);
   }
 

@@ -45,14 +45,23 @@
       </div>
 
       <div class="panel-body">
-        <div class="map" id="map">
-          <svg class="tracks" aria-hidden="true"></svg>
-          <div class="stranger" id="stranger">Stranger</div>
-          <div class="msg" id="msg" hidden></div>
+        <div class="stage">
+          <div class="map" id="map">
+            <svg class="tracks" aria-hidden="true"></svg>
+            <div class="stranger" id="stranger">Stranger</div>
+            <div class="msg" id="msg" hidden></div>
+          </div>
+          <div class="panel-foot">
+            <p class="caption" id="caption" aria-live="polite">Click a signal to change its rule, or send a trick message.</p>
+            <div class="panel-actions">
+              <button type="button" class="btn on-panel" id="trick">Send a trick message</button>
+              <button type="button" class="btn ghost" id="reset">Reset</button>
+            </div>
+          </div>
         </div>
 
         <aside class="side" aria-label="Approvals and log">
-          <div class="ask-slot">
+          <div class="ask-slot" id="askSlot">
             <p class="ask-idle" id="askIdle">Nothing is waiting for you.</p>
             <div class="ask-card" id="askCard" hidden>
               <p id="askText"></p>
@@ -64,17 +73,12 @@
               <div class="ask-timer" id="askTimer"><i></i></div>
             </div>
           </div>
-          <h2 class="side-title">Log</h2>
+          <div class="log-head">
+            <h2 class="side-title">Log</h2>
+            <button type="button" class="textlink log-more" id="logMore" aria-expanded="false" aria-controls="log" hidden>Show the whole log</button>
+          </div>
           <ol class="log" id="log"></ol>
         </aside>
-      </div>
-
-      <div class="panel-foot">
-        <p class="caption" id="caption" aria-live="polite">Click a signal to change its rule, or send a trick message.</p>
-        <div class="panel-actions">
-          <button type="button" class="btn on-panel" id="trick">Send a trick message</button>
-          <button type="button" class="btn ghost" id="reset">Reset</button>
-        </div>
       </div>
 
       <div class="ready" id="ready" hidden>

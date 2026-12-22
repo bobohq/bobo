@@ -1,6 +1,5 @@
 // The parts of the page below the playground that respond to a click: the
-// "not live yet" toast, the Apart / Connected / Through switch, and the pager
-// of the first-run screens.
+// "not live yet" toast and the Apart / Connected / Through switch.
 
 import { PRODUCT_NAME } from '../../src/hub/brand';
 import { all, one } from './dom';
@@ -47,30 +46,4 @@ export const startPairbox = (): void => {
       verdict.textContent = VERDICTS[mode];
     });
   }
-};
-
-/** The first-run screens scroll sideways, by the pager or the arrow keys. */
-export const startScreens = (reduce: boolean): void => {
-  const screens = one('#screens');
-  const step = (direction: 1 | -1): void => {
-    const first = screens.querySelector('.screen');
-    const width = first === null ? 266 : first.getBoundingClientRect().width + 16;
-    screens.scrollBy({ left: direction * width, behavior: reduce ? 'auto' : 'smooth' });
-  };
-  one('#prev').addEventListener('click', () => {
-    step(-1);
-  });
-  one('#next').addEventListener('click', () => {
-    step(1);
-  });
-  screens.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      step(1);
-    }
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      step(-1);
-    }
-  });
 };

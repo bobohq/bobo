@@ -1070,7 +1070,7 @@ describe('cookbook: reached from the rest of the site', () => {
 
   it('is where each use case on the front page leads, and the card shows its recipe\'s bots and one of its rules', () => {
     const cards = [...landing.matchAll(/<article class="case" data-case="([a-z-]+)">([\s\S]*?)<\/article>/g)];
-    expect(cards.length).toBeGreaterThanOrEqual(3);
+    expect(cards.length).toBeGreaterThanOrEqual(2);
     for (const [, slug, markup] of cards) {
       expect(SLUGS, slug).toContain(slug);
       const rules = load(slug);

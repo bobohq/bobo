@@ -305,10 +305,11 @@ describe('use cases: examples, not reviews', () => {
   it('says plainly that these are examples and that there are no reviews', () => {
     expect(examples).toContain('<h2>How this could look.</h2>');
     // The intro says it once for every card, and the footer says once that nobody outside the team has used bobo.
-    expect(text(examples).startsWith('How this could look. These are examples we wrote.')).toBe(true);
+    expect(text(examples).startsWith('How this could look. Two examples we wrote.')).toBe(true);
     expect(text(landing.slice(landing.indexOf('<footer')))).toContain('nobody outside the team has used it yet');
-    expect(cards.length).toBeGreaterThanOrEqual(3);
-    expect(cards.length).toBeLessThanOrEqual(4);
+    // Two cards. The bot you talk to and the bot you trust is the playground itself, and the rest are in the cookbook.
+    expect(cards.map((each) => each.id)).toEqual(['inbox-reader', 'household']);
+    expect(examples).toContain('href="/cookbook/"');
   });
 
   it('ships no quote, no name of a person or company, no rating and no count of users', () => {
@@ -342,8 +343,9 @@ describe('use cases: examples, not reviews', () => {
     }
   });
 
+  // The card for this pair left the page: the playground leads with it, and "Safe alone. Risky together." says the same. Its claims are asked of the playground's own rules.
   it('the bot you talk to and the bot you trust: three questions a day pass without the owner, the fourth is held, only yes or no can come back, and any other answer is blocked', () => {
-    const rules = load(card('talk-and-trust'));
+    const rules = DEMO.rules;
     expect(rules.rules[0]).toMatchObject({ decision: 'allow', without_approval: { per_day: 3 } });
     expect(rules.bots.money.acts_outside).toBe(false);
     const ask = { kind: 'message', from: 'everyday', to: 'money', topic: 'budget-check', text: 'Does dinner for 80 fit this month?' };
@@ -382,10 +384,13 @@ describe('use cases: examples, not reviews', () => {
     expect(codes(send('payment'))).toContain('no_rule');
   });
 
-  it('code and deploy: every deploy request is held', () => {
-    const rules = load(card('code-and-deploy'));
-    const decision = evaluate(rules, { kind: 'message', from: 'coder', to: 'deploy', topic: 'deploy-request', text: 'Deploy main.' });
-    expect(decision.outcome).toBe('ask');
+  // The planned first-run screens are not built, so the front page does not draw them. The limits page names them in words.
+  it('draws no screen that is not built, and the limits page names the guided setup as not built', () => {
+    expect(landing).not.toMatch(/id="screens"|class="screen"|fake-btn|Planned, not built yet/);
+    const limits = read('site/docs/limits/index.html');
+    const notBuilt = text(limits.slice(limits.indexOf('<h2 id="not-built">'), limits.indexOf('<h2 id="tested">')));
+    expect(notBuilt).toContain('A guided setup.');
+    expect(notBuilt).not.toContain('The front page shows');
   });
 
   it('says once, in the reason to care, how a held message is answered and when nothing tells the owner', () => {

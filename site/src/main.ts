@@ -13,7 +13,7 @@ import './styles/motion.css';
 import { one, oneOf } from './dom';
 import { DEMO } from './playground/demo';
 import { startPlayground } from './playground/map';
-import { startPairbox, startPreviewButtons, startScreens } from './sections';
+import { startPairbox, startPreviewButtons } from './sections';
 
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -46,4 +46,3 @@ picker.addEventListener('change', () => {
   });
 });
 startPairbox();
-startScreens(reduce);

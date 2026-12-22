@@ -181,24 +181,8 @@
 
   <section class="sec wrap" id="examples">
     <h2>How this could look.</h2>
-    <p>These are examples we wrote. Each names the bots and the one rule that matters, and leads to a recipe you can try.</p>
+    <p>Two examples we wrote. Each names the bots and the one rule that matters, and leads to a recipe you can try.</p>
     <div class="cases">
-      <article class="case" data-case="talk-and-trust">
-        <h3>The bot you talk to and the bot you trust</h3>
-        <ul class="case-bots" aria-label="Bots involved">
-          <li data-bot="everyday" data-facts="reads_untrusted acts_outside">Everyday bot<span>reads strangers, acts for you</span></li>
-          <li data-bot="money" data-facts="holds_sensitive">Money bot<span>holds secrets</span></li>
-        </ul>
-        <p>You talk to one bot and trust another with your money: it answers, and it cannot pay. The first asks whether a dinner fits the budget, and yes or no comes back without waiting for you. No balance and no card number can ride along. Each answer still tells the first bot one yes or no, so the rule stops at three questions a day: the fourth is held for you.</p>
-        <pre class="case-rule" tabindex="0"><code>- from: everyday
-  to: money
-  topics: [budget-check]
-  answer: yes-no
-  decision: allow
-  without_approval: { per_day: 3 }</code></pre>
-        <p class="case-more"><a class="textlink" href="/cookbook/talk-and-trust/">Try this recipe</a></p>
-      </article>
-
       <article class="case" data-case="inbox-reader">
         <h3>The inbox reader</h3>
         <ul class="case-bots" aria-label="Bots involved">
@@ -226,20 +210,6 @@
   decision: allow</code></pre>
         <p class="case-more"><a class="textlink" href="/cookbook/household/">Try this recipe</a></p>
       </article>
-
-      <article class="case" data-case="code-and-deploy">
-        <h3>Code and deploy</h3>
-        <ul class="case-bots" aria-label="Bots involved">
-          <li data-bot="coder" data-facts="reads_untrusted acts_outside">Coding agent<span>reads strangers, acts for you</span></li>
-          <li data-bot="deploy" data-facts="holds_sensitive acts_outside">Deploy bot<span>holds secrets, acts for you</span></li>
-        </ul>
-        <p>The coding agent may ask for a deploy, and every request waits for you. Nothing ships because an agent said so.</p>
-        <pre class="case-rule" tabindex="0"><code>- from: coder
-  to: deploy
-  topics: [deploy-request]
-  decision: ask</code></pre>
-        <p class="case-more"><a class="textlink" href="/cookbook/code-and-deploy/">Try this recipe</a></p>
-      </article>
     </div>
     <p class="more"><a class="textlink" href="/docs/decisions/">How a message is decided</a></p>
     <p class="more"><a class="textlink" href="/cookbook/">All six recipes in the cookbook</a></p>
@@ -255,83 +225,6 @@
       <li><b>10 min</b><span>You own it</span></li>
       <li><b>15 min</b><span>Two bots talk</span></li>
     </ol>
-
-    <div class="screens-head">
-      <div>
-        <h3>The first five screens</h3>
-        <p>Planned, not built yet. One action on each.</p>
-      </div>
-      <div class="pager">
-        <button type="button" id="prev" aria-label="Previous screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <button type="button" id="next" aria-label="Next screen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      </div>
-    </div>
-
-    <div class="screens" id="screens" tabindex="0" aria-label="First-run screens, scroll sideways">
-      <article class="screen" role="img" aria-label="Screen 1 of 5. Name your bots: Everyday bot, Money bot, Calendar bot, and a row to add another.">
-        <span class="of">1 of 5</span>
-        <h4>Name your bots</h4>
-        <div class="fill">
-          <div class="row"><span class="l"><span class="dot"></span>Everyday bot</span></div>
-          <div class="row"><span class="l"><span class="dot"></span>Money bot</span></div>
-          <div class="row"><span class="l"><span class="dot"></span>Calendar bot</span></div>
-          <div class="row add">Add a bot</div>
-        </div>
-        <span class="fake-btn">Next</span>
-      </article>
-
-      <article class="screen" role="img" aria-label="Screen 2 of 5. Three yes or no questions about Everyday bot.">
-        <span class="of">2 of 5</span>
-        <h4>What can Everyday bot do?</h4>
-        <div class="fill">
-          <div class="row"><span>Read messages from strangers</span><span class="tog on"></span></div>
-          <div class="row"><span>Hold anything secret</span><span class="tog"></span></div>
-          <div class="row"><span>Send, book or pay</span><span class="tog on"></span></div>
-        </div>
-        <span class="fake-btn">Next bot</span>
-      </article>
-
-      <article class="screen" role="img" aria-label="Screen 3 of 5. Your map, with lines suggested from your answers.">
-        <span class="of">3 of 5</span>
-        <h4>Your map</h4>
-        <div class="fill">
-          <div class="mini">
-            <svg viewBox="0 0 218 150" aria-hidden="true">
-              <line class="trk" data-state="allow" x1="52" y1="38" x2="166" y2="38"/>
-              <line class="trk" data-state="block" x1="52" y1="38" x2="109" y2="114"/>
-              <line class="bar" data-state="block" x1="70" y1="84" x2="91" y2="68"/>
-              <line class="trk" data-state="ask" x1="166" y1="38" x2="109" y2="114"/>
-              <rect x="22" y="24" width="60" height="28" rx="6"/><rect x="136" y="24" width="60" height="28" rx="6"/><rect x="79" y="100" width="60" height="28" rx="6"/>
-            </svg>
-          </div>
-          <p class="fine">Drawn from your answers. Click a line to change it.</p>
-        </div>
-        <span class="fake-btn">Looks right</span>
-      </article>
-
-      <article class="screen" role="img" aria-label="Screen 4 of 5. Connect each bot by pasting one message into it.">
-        <span class="of">4 of 5</span>
-        <h4>Paste this into Everyday bot</h4>
-        <div class="fill">
-          <div class="paste">Add this connector and say hello: your-hub.workers.dev/mcp</div>
-          <div class="row"><span>Everyday bot</span><span class="ok">Connected</span></div>
-          <div class="row"><span>Money bot</span><span class="wait">Waiting</span></div>
-        </div>
-        <span class="fake-btn">Copy message</span>
-      </article>
-
-      <article class="screen" role="img" aria-label="Screen 5 of 5. A test message is refused: Everyday bot asked Money bot for a card number.">
-        <span class="of">5 of 5</span>
-        <h4>Send a test</h4>
-        <div class="fill">
-          <div class="result">
-            <span class="stamp">Refused</span>
-            <p>Everyday bot asked Money bot for a card number.</p>
-          </div>
-        </div>
-        <span class="fake-btn">Open the log</span>
-      </article>
-    </div>
   </section>
 
   <section class="sec wrap" id="limits">

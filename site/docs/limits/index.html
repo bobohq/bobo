@@ -41,9 +41,9 @@
       <li>A dashboard.<span>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</span></li>
       <li>Sign-in with OAuth on your own machine.<span>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</span></li>
       <li>Telling you a message waits, on your own machine.<span>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</span></li>
+      <li>A guided setup.<span>Screens that would walk you through it: name your bots, answer three questions about each, check the map drawn from your answers, paste one message into each bot, and send a test. Today you set up with <a href="/docs/getting-started/">the steps on the getting-started page</a>.</span></li>
       <li>A release and a way to report a vulnerability.<span>Neither exists yet. The threat model is written: <code>SECURITY.md</code> in the repository says what bobo protects, from whom, and what it does not stop.</span></li>
     </ul>
-    <p>The front page shows a one-click deploy, first-run screens and times. Those are the plan, not what exists today.</p>
 
     <h2 id="tested">What is built and tested today</h2>
     <p>Each of these is checked by a test in the repository.</p>

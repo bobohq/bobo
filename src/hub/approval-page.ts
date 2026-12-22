@@ -121,16 +121,32 @@ export function showHidden(text: string): { text: string; found: boolean } {
 
 const NAME = /^[a-z0-9_]{1,40}$/;
 
+/** What each detector finds, in words. A detector not named here is "data". */
+const FOUND: Readonly<Record<string, string>> = {
+  card_number: 'a card number',
+  bank_account: 'a bank account number',
+  api_key: 'an API key',
+  one_time_code: 'a one-time code',
+  id_number: 'an ID number',
+};
+
+const count = (value: unknown): string =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? String(value) : '';
+
 /**
  * One reason in plain words. The words are the hub's; a detail is placed in
  * them only if it is a number or a plain name. `outcome` is what was decided:
  * when no rule covers a message, the rule file's `unlisted_pair` blocks it or
- * holds it for the owner, and the words say which.
+ * holds it for the owner, and the words say which. A code the hub does not
+ * know is shown as itself, if it is a plain name.
  */
 export function reasonInWords(reason: LogReason, outcome?: string): string {
   const rule = reason['rule'];
   const number = typeof rule === 'number' && Number.isSafeInteger(rule) ? String(rule + 1) : '';
   const detector = reason['detector'];
+  const found = typeof detector === 'string' ? FOUND[detector] : undefined;
+  const bot = reason['bot'];
+  const named = typeof bot === 'string' && NAME.test(bot) ? bot : '';
   switch (reason.code) {
     case 'rule':
       return number === '' ? 'A rule of yours covers it.' : `Rule ${number} of your rule file covers it.`;
@@ -142,10 +158,49 @@ export function reasonInWords(reason: LogReason, outcome?: string): string {
       return 'Together, these two bots read strangers, hold secrets and act outside.';
     case 'daily_cap':
       return 'The questions that may pass without you today are used up.';
+    case 'without_approval':
+      return number === ''
+        ? 'A rule of yours lets it pass without you, a few times a day.'
+        : `Rule ${number} of your rule file lets it pass without you, a few times a day.`;
     case 'redacted':
       return typeof detector === 'string' && NAME.test(detector)
         ? `Part of the text was replaced: [${detector}].`
         : 'Part of the text was replaced.';
+    case 'never_leaves': {
+      const what = found ?? 'data';
+      return named === ''
+        ? `It carried ${what}, which your rule file says never leaves the sender.`
+        : `It carried ${what}, which your rule file says never leaves ${named}.`;
+    }
+    case 'answer_shape':
+      return number === ''
+        ? 'The answer did not fit the shape your rule file allows.'
+        : `The answer did not fit the shape rule ${number} of your rule file allows.`;
+    case 'unknown_bot':
+      return named === '' ? 'It names a bot this hub does not have.' : `This hub has no bot named ${named}.`;
+    case 'invalid_topic':
+      return 'Its topic is not a plain name.';
+    case 'invalid_rules':
+      return 'Your rule file could not be read, so nothing goes through.';
+    case 'invalid_request':
+      return 'The bot sent something that is not a message.';
+    case 'too_large': {
+      const limit = count(reason['limit']);
+      return limit === '' ? 'The text is too long.' : `The text is longer than ${limit} bytes.`;
+    }
+    case 'rate_limited': {
+      const limit = count(reason['limit']);
+      const seconds = count(reason['window_seconds']);
+      return limit === '' || seconds === ''
+        ? 'The bot sent too many in a short time.'
+        : `The bot sent more than ${limit} in ${seconds} seconds.`;
+    }
+    case 'no_such_message':
+      return 'It answers a message this bot did not receive.';
+    case 'already_replied':
+      return 'That message already has a reply.';
+    case 'error':
+      return 'Something went wrong while it was checked.';
     default:
       return NAME.test(reason.code) ? `Reason: ${reason.code}.` : 'Another reason.';
   }

@@ -260,8 +260,8 @@ ${state.text}`;
     );
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>it is blocked\. Reason: error\.<\/dd>/);
-    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>it is blocked\. Reason: error\.<\/dd>/);
+    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>it is blocked\. Something went wrong while it was checked\.<\/dd>/);
+    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>it is blocked\. Something went wrong while it was checked\.<\/dd>/);
   });
 
   it('takes an answer only from the owner, signed in, on a page of this hub, as a form', async () => {

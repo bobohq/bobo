@@ -220,8 +220,8 @@ describe('docs pages: reached from the landing page', () => {
   it('the top bar of the landing page names the two pages', () => {
     const landing = read('site/index.html');
     const nav = landing.slice(landing.indexOf('<nav class="nav"'), landing.indexOf('</nav>'));
-    expect(nav).toContain(`<a href="${docsPath('getting-started')}" class="hide-s">Getting started</a>`);
-    expect(nav).toContain(`<a href="${docsPath('limits')}">Limits</a>`);
+    expect(nav).toContain(`<a href="${docsPath('getting-started')}">Getting started</a>`);
+    expect(nav).toContain(`<a href="${docsPath('limits')}" class="hide-s">Limits</a>`);
   });
 });
 

@@ -6,7 +6,7 @@
 .brand svg{width:34px;height:20px}
 .brand-ring{fill:var(--paper)}
 .nav{display:flex;gap:22px;font-size:16px}
-.nav a{text-underline-offset:4px}
+.nav a{text-underline-offset:4px;white-space:nowrap}
 .nav button{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 
 /* Hero */

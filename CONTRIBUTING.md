@@ -190,7 +190,7 @@ npx wrangler secret put DOORBELLS
 
 The hub reads it when it starts. An entry with a URL that is not https, or that names this machine or a private network, is left out.
 
-To change the rules or replace a key later, set a new setup token (step 3), make the change, and delete the token again. To deploy new code, run `npx wrangler deploy` again: the data, the rule file and the keys stay.
+To change the rules or replace a key later, use Your hub (`/owner/setup`), signed in with your passkey: it needs no setup token. To do it from the terminal instead, set a new setup token (step 3), make the change, and delete the token again. To deploy new code, run `npx wrangler deploy` again: the data, the rule file and the keys stay.
 
 What to know before relying on it:
 

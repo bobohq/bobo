@@ -27,9 +27,9 @@ export const siteHeader = (): string => `<header class="top wrap">
   </a>
   <nav class="nav" aria-label="Site">
     <a href="/#why" class="hide-s">Why</a>
-    <a href="${docsPath('getting-started')}" class="hide-s">Getting started</a>
+    <a href="${docsPath('getting-started')}">Getting started</a>
     <a href="/cookbook/">Cookbook</a>
-    <a href="${docsPath('limits')}">Limits</a>
+    <a href="${docsPath('limits')}" class="hide-s">Limits</a>
     <!-- launch:github -->
   </nav>
 </header>`;

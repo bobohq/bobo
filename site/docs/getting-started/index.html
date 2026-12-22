@@ -31,7 +31,11 @@
     </ul>
 
     <h2 id="cloudflare">Put your hub on Cloudflare</h2>
-    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and a copy of the bobo repository. In the repository folder, run <code>npm ci</code> once. The computer is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest: you add your passkey on it, and on your hub's own page you send your rule file and make your bots' keys. Steps 3 to 5 also show how to do each from the terminal instead.</p>
+    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and Git. Get the code and install it once:</p>
+    <pre tabindex="0"><code>git clone https://github.com/bobohq/bobo
+cd bobo
+npm ci</code></pre>
+    <p>The computer is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest: you add your passkey on it, and on your hub's own page you send your rule file and make your bots' keys. Steps 3 to 5 also show how to do each from the terminal instead.</p>
     <p>Each step shows the commands for macOS and Linux, then for Windows PowerShell. Keep the same terminal open from step 2 to the end: it holds your hub's address and your setup token. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
 
     <h3 id="cloudflare-deploy">1. Sign in and deploy</h3>
@@ -42,7 +46,7 @@ npx wrangler deploy</code></pre>
     <p>The Worker is named <code>bobo</code>. If your account already has a Worker of that name, add <code>--name</code> and a name of your own to every <code>wrangler</code> command on this page.</p>
 
     <h3 id="cloudflare-secrets">2. Give the hub its two secrets</h3>
-    <p>The <strong>setup token</strong> opens the setup routes, which you use in the next steps. The <strong>approval secret</strong> signs the links that allow or deny a held message. Each is 32 random bytes, made on your computer and handed straight to wrangler, so there is nothing to copy. Put your hub's address in place of the example.</p>
+    <p>The <strong>setup token</strong> opens the setup routes, which you use in the next steps. The <strong>approval secret</strong> signs the links that allow or deny a held message. Each is 32 random bytes, made on your computer and handed straight to wrangler. You never see the approval secret. You copy the setup token once, in step 3. Put your hub's address in place of the example.</p>
     <p>macOS and Linux:</p>
     <pre tabindex="0"><code>HUB=https://bobo.&lt;your-subdomain&gt;.workers.dev
 T=$(openssl rand -hex 32)

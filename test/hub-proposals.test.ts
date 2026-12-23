@@ -94,7 +94,7 @@ bots:
   muse: { reads_untrusted: true, holds_sensitive: true, acts_outside: true }
   duet: { reads_untrusted: false, holds_sensitive: false, acts_outside: false }
 `);
-    expect(compareRuleFiles(base, reordered)).toEqual({ added: [], removed: [], widens: false });
+    expect(compareRuleFiles(base, reordered)).toEqual({ added: [], removed: [], widens: false, warnings: [] });
 
     const oneTopicMore = parsed(RULES.replace('[compare-quotes, post-update]', '[compare-quotes, post-update, send-email]'));
     const changes = compareRuleFiles(base, oneTopicMore);

@@ -7,6 +7,7 @@
 // back to) comes from the app itself, and is escaped where it is placed.
 
 import { PRODUCT_NAME } from './brand';
+import { withName } from '../policy';
 import { escapeHtml, page, PAGE_STYLE_HASH, showHidden } from './page';
 
 /** The longest app name shown, in characters. Past it, the name is cut. */
@@ -27,6 +28,8 @@ export function shownName(name: string): string {
 /** One of the owner's bots, as the page offers it. */
 export interface BotChoice {
   id: string;
+  /** What the owner calls it, shown after the id. */
+  name?: string;
   /** Someone was shown a key for this bot, and may still hold it. */
   hasKey: boolean;
   /** How many apps are connected as this bot already, up to the count the hub makes. */
@@ -106,7 +109,7 @@ export function connectPage(
 ${bots
   .map((bot) => {
     const id = escapeHtml(bot.id);
-    return `<label class="tick"><input type="radio" name="bot" value="${id}" required> <strong>${id}</strong>${alreadyHas(bot, most)}</label>`;
+    return `<label class="tick"><input type="radio" name="bot" value="${id}" required> <strong>${escapeHtml(withName(bot.id, bot.name))}</strong>${alreadyHas(bot, most)}</label>`;
   })
   .join('\n')}
 </fieldset>

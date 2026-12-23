@@ -24,6 +24,16 @@ export interface RiskFacts {
   acts_outside: boolean;
 }
 
+/** One bot in the rule file: its risk facts, and what the owner calls it. */
+export interface BotEntry extends RiskFacts {
+  /**
+   * What the owner calls the bot, in any script: 1 to 40 characters. Only for
+   * people to read. The id stays the identity, and no decision looks at this.
+   * It may not read like another bot's name or id: see `bot-name.ts`.
+   */
+  name?: string;
+}
+
 /** The detectors that run on every message and reply. */
 export type DetectorName =
   | 'card_number'
@@ -78,7 +88,7 @@ export interface Defaults {
 export interface RuleFile {
   /** `1` if absent. Any other value makes the file invalid. */
   version?: 1;
-  bots: Record<BotId, RiskFacts>;
+  bots: Record<BotId, BotEntry>;
   rules: Rule[];
   /** Per bot: the kinds of data that must never leave it. A hit blocks what that bot sends. */
   never_leaves?: Record<BotId, DetectorName[]>;
@@ -145,6 +155,8 @@ export interface Decision {
 /** A bot that another bot may contact: one entry of what `list_peers` shows. */
 export interface Peer {
   bot: BotId;
+  /** What the owner calls it, if the rule file says. */
+  name?: string;
   /** The named topics a rule opens, in alphabetical order. */
   topics: Topic[];
   /** Whether a rule without `topics` opens every topic. A stricter rule can still block one. */

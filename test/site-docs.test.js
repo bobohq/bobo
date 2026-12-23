@@ -20,9 +20,18 @@ import { teamMap } from '../site/src/docs/team-map';
 import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 import { approvalLinks, linkPair } from '../src/hub/approvals';
-import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, MAX_WAIT_SECONDS, parseRuleFile } from '../src/hub/index';
+import { nameForm, renameBot } from '../src/hub/bot-names';
+import {
+  APPROVALS_PATH,
+  botsInRuleFile,
+  DEFAULT_HOLD_MS,
+  DEFAULT_LINK_MS,
+  MAX_WAIT_SECONDS,
+  parseRuleFile,
+  withName,
+} from '../src/hub/index';
 import { LOG_PAGE_PATH } from '../src/hub/owner-log';
-import { checkRuleFile, evaluate, exposedOf } from '../src/policy/index';
+import { checkRuleFile, compareRuleFiles, evaluate, exposedOf, MAX_BOT_NAME } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
 const site = path.join(root, 'site');
@@ -417,7 +426,7 @@ describe('docs pages: the drawn parts', () => {
     const topics = all(page, /<details class="topic">\s*<summary><h3 id="([a-z-]+)">/g);
     const after = (id) => all(page.slice(page.indexOf(id)), /<h3 id="(trouble-[a-z-]+)">/g);
     expect(topics.filter((id) => id.startsWith('trouble-'))).toEqual(after('<h2 id="troubleshooting">'));
-    expect(topics.filter((id) => id.startsWith('trouble-'))).toHaveLength(7);
+    expect(topics.filter((id) => id.startsWith('trouble-'))).toHaveLength(8);
     expect(topics).toContain('connect-cursor');
     expect(page.match(/<details\b/g)).toHaveLength(ways.length + topics.length);
     // No other anchor is inside a closed part, where a reader without script would not find it.
@@ -1031,6 +1040,20 @@ describe('docs pages: the rule file on the rule-file page', () => {
   it('is a rule file the loader reads and the policy accepts', () => {
     expect(parseRuleFile(blocks[0])).toMatchObject({ ok: true });
     expect(checkRuleFile(load(blocks[0]))).toEqual({ ok: true });
+  });
+
+  it('says of names what the loader and the hub do', async () => {
+    const page = written['rule-file'];
+    const example = text(/<code data-bot-name>([\s\S]*?)<\/code>/.exec(page)?.[1] ?? '');
+    const file = `bots:\n  ${example}\n  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }\nrules: []\n`;
+    const [bot] = botsInRuleFile(load(file));
+    expect(page).toContain(`<code>${withName(bot.id, bot.name)}</code>`);
+    expect(page).toContain(`up to ${String(MAX_BOT_NAME)} characters`);
+    expect(parseRuleFile(file.replace('Money bot', 'Calendar')).ok).toBe(false);
+    expect(parseRuleFile(file.replace('Money bot', 'Mon\u200bey')).ok).toBe(false);
+    expect(nameForm('/owner/setup/name', bot, '')).toContain('>Change name</button>');
+    expect(renameBot(file, 'finance', undefined)).toMatchObject({ ok: true, text: file.replace(', name: "Money bot"', '') });
+    expect(compareRuleFiles(load(file), load(file.replace('Money bot', 'Purse'))).added).toHaveLength(1);
   });
 
   it('uses every part of a rule file the page explains', () => {

@@ -13,6 +13,7 @@
 
 import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
+import { called, type BotNames } from './names';
 import { botWords, escapeHtml, gettingStarted, page, sign, signal, when, whenLeft } from './page';
 
 const NAME = /^[a-z0-9_]{1,40}$/;
@@ -36,13 +37,13 @@ const count = (value: unknown): string =>
  * holds it for the owner, and the words say which. A code the hub does not
  * know is shown as itself, if it is a plain name.
  */
-export function reasonInWords(reason: LogReason, outcome?: string): string {
+export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNames): string {
   const rule = reason['rule'];
   const number = typeof rule === 'number' && Number.isSafeInteger(rule) ? String(rule + 1) : '';
   const detector = reason['detector'];
   const found = typeof detector === 'string' ? FOUND[detector] : undefined;
   const bot = reason['bot'];
-  const named = typeof bot === 'string' && NAME.test(bot) ? bot : '';
+  const named = typeof bot === 'string' && NAME.test(bot) ? called(bot, names) : '';
   switch (reason.code) {
     case 'rule':
       return number === '' ? 'It matched a rule of yours.' : `It matched rule ${number} of your rule file.`;
@@ -119,11 +120,13 @@ export function askPage(
   /** ISO 8601. Until when this page takes an answer: both links run out then. */
   until: string,
   now: Date,
+  /** What the owner calls each bot now. */
+  names?: BotNames,
 ): string {
   // Which rule it matched says the least about why it waits, so that comes last.
   const reasons = [...message.held.reasons]
     .sort((a, b) => Number(a.code === 'rule') - Number(b.code === 'rule'))
-    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask'))}</li>`)
+    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask', names))}</li>`)
     .join('\n');
   return page(
     `${PRODUCT_NAME}: a message is waiting`,
@@ -131,8 +134,8 @@ export function askPage(
 <div class="panel">
 <div class="route">
 <dl>
-<div><dt>From</dt><dd>${escapeHtml(message.from)}</dd></div>
-<div><dt>To</dt><dd>${escapeHtml(message.to)}</dd></div>
+<div><dt>From</dt><dd>${escapeHtml(called(message.from, names))}</dd></div>
+<div><dt>To</dt><dd>${escapeHtml(called(message.to, names))}</dd></div>
 </dl>
 ${signal('ask')}
 </div>
@@ -165,9 +168,9 @@ ${reasons}
 const ON = '<p><a class="button" href="/owner/setup">Open your hub</a></p>';
 
 /** What became of the message, shown once the answer was taken. */
-export function answeredPage(message: StoredMessage, answer: 'allow' | 'deny'): string {
-  const from = escapeHtml(message.from);
-  const to = escapeHtml(message.to);
+export function answeredPage(message: StoredMessage, answer: 'allow' | 'deny', names?: BotNames): string {
+  const from = escapeHtml(called(message.from, names));
+  const to = escapeHtml(called(message.to, names));
   const [title, body] =
     answer === 'allow'
       ? ['allowed', `${sign('allow')}\n<h1>Allowed</h1>\n<p>The message from ${from} is now in the inbox of ${to}.</p>`]

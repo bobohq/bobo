@@ -5,6 +5,7 @@
 
 import { PRODUCT_NAME } from './brand';
 import { reasonInWords } from './approval-page';
+import { called, type BotNames } from './names';
 import { botWords, escapeHtml, foldedFile, page, sign, when, whenLeft } from './page';
 import type { Proposal } from './proposals';
 import type { Decision } from '../policy';
@@ -27,9 +28,11 @@ export interface RulesPageView {
   /** When the page is made. */
   at: Date;
   /** The hub's sentences. `undefined` when the suggested file can no longer be read. */
-  changes: { added: string[]; removed: string[]; widens: boolean } | undefined;
+  changes: { added: string[]; removed: string[]; widens: boolean; warnings?: string[] } | undefined;
   /** The bots of both files, to try a message between. */
   bots: string[];
+  /** What the owner calls each bot now. A name the suggestion brings shows only among its changes. */
+  names?: BotNames;
   tried?: Tried;
   /** Accepting needs a way to write the rule file. Without one, only rejecting is offered. */
   canAccept: boolean;
@@ -47,25 +50,31 @@ const OUTCOME: Record<Decision['outcome'], string> = {
 
 const list = (items: string[]): string => `<ul>\n${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n')}\n</ul>`;
 
-const decided = (label: string, decision: Decision): string =>
+const decided = (label: string, decision: Decision, names?: BotNames): string =>
   `<div class="card">
 ${sign(decision.outcome)}
 <dl><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(OUTCOME[decision.outcome])}.${
-    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome)).join(' '))}`
+    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome, names)).join(' '))}`
   }</dd></dl>
 </div>`;
 
-const options = (bots: string[], picked: string | undefined): string =>
-  bots.map((bot) => `<option${bot === picked ? ' selected' : ''}>${escapeHtml(bot)}</option>`).join('');
+const options = (bots: string[], picked: string | undefined, names?: BotNames): string =>
+  bots
+    .map((bot) => {
+      const value = names?.has(bot) === true ? ` value="${escapeHtml(bot)}"` : '';
+      return `<option${value}${bot === picked ? ' selected' : ''}>${escapeHtml(called(bot, names))}</option>`;
+    })
+    .join('');
 
 export function rulesPage(view: RulesPageView): string {
-  const { proposal, changes, tried } = view;
+  const { proposal, changes, tried, names } = view;
+  const from = escapeHtml(called(proposal.from, names));
   const what =
     changes === undefined
       ? '<p class="warn">The suggested file can no longer be read. Reject it.</p>\n'
       : changes.added.length === 0 && changes.removed.length === 0
         ? '<p>Nothing would change: your rules already say this.</p>\n'
-        : `${changes.widens ? '<p class="warn">This lets more through than your rules do now.</p>\n' : ''}${
+        : `${changes.widens ? '<p class="warn">This lets more through than your rules do now.</p>\n' : ''}${(changes.warnings ?? []).map((text) => `<p class="warn">${escapeHtml(text)}</p>\n`).join('')}${
             changes.added.length === 0 ? '' : `<h2>It adds</h2>\n${list(changes.added)}\n`
           }${changes.removed.length === 0 ? '' : `<h2>It removes</h2>\n${list(changes.removed)}\n`}`;
   const result =
@@ -73,8 +82,8 @@ export function rulesPage(view: RulesPageView): string {
       ? ''
       : `<h3>What happens to it</h3>
 <div class="tried">
-${decided('Your rules now', tried.now)}
-${decided('The suggestion', tried.suggested).replaceAll('your rule file', 'the suggested file')}
+${decided('Your rules now', tried.now, names)}
+${decided('The suggestion', tried.suggested, names).replaceAll('your rule file', 'the suggested file')}
 </div>
 `;
   const accept = view.canAccept
@@ -87,19 +96,19 @@ ${decided('The suggestion', tried.suggested).replaceAll('your rule file', 'the s
     : `<p>This hub cannot put rules in use from this page.</p>\n`;
   return page(
     `${PRODUCT_NAME}: new rules suggested`,
-    `<h1>${escapeHtml(proposal.from)} suggests new rules</h1>
+    `<h1>${from} suggests new rules</h1>
 ${
       view.changedSinceShown === true
         ? '<p class="warn">Your rules changed since you opened this page, so nothing was put in use. Here is the suggestion again, against your rules now.</p>\n'
         : ''
     }<p>Nothing changes until you put them in use. The sentences below are ${PRODUCT_NAME}'s, worked out from your rules and the suggested file.</p>
 <dl class="card facts">
-<div><dt>From</dt><dd>${escapeHtml(proposal.from)}</dd></div>
+<div><dt>From</dt><dd>${from}</dd></div>
 <div><dt>Suggested</dt><dd>${when(proposal.at)}</dd></div>
 <div><dt>Waits until</dt><dd>${whenLeft(proposal.expires_at, view.at)}</dd></div>
 </dl>
 ${what}${
-      proposal.note === undefined ? '' : `<h2>Why, in ${escapeHtml(proposal.from)}'s words</h2>\n${botWords(proposal.note)}`
+      proposal.note === undefined ? '' : `<h2>Why, in ${from}'s words</h2>\n${botWords(proposal.note)}`
     }${foldedFile('The whole suggested file', proposal.text)}
 <div class="answers">
 ${accept}<form method="post" action="${RULES_PAGE_PATH}/answer">
@@ -111,8 +120,8 @@ ${accept}<form method="post" action="${RULES_PAGE_PATH}/answer">
 <h2>Try a message</h2>
 <p>See what your rules now and the suggestion would do with a message. Nothing is sent.</p>
 ${result}<form method="post" action="${RULES_PAGE_PATH}/try#try">
-<label for="from">From</label><select id="from" name="from">${options(view.bots, tried?.from)}</select>
-<label for="to">To</label><select id="to" name="to">${options(view.bots, tried?.to ?? view.bots[1])}</select>
+<label for="from">From</label><select id="from" name="from">${options(view.bots, tried?.from, names)}</select>
+<label for="to">To</label><select id="to" name="to">${options(view.bots, tried?.to ?? view.bots[1], names)}</select>
 <label for="topic">Topic</label><input type="text" id="topic" name="topic" required maxlength="64" value="${escapeHtml(tried?.topic ?? '')}">
 <label for="text">Text</label><textarea id="text" name="text" rows="3" maxlength="2000">${escapeHtml(tried?.text ?? '')}</textarea>
 <button type="submit">Try it</button>

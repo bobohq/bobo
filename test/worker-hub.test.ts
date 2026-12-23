@@ -92,6 +92,7 @@ describe('the hub on the Workers runtime', () => {
     return hub;
   };
   const keys = { calendar: '', finance: '' };
+  let ownerCookie = '';
 
   beforeAll(async () => {
     hub = await start(TOKEN);
@@ -320,9 +321,68 @@ describe('the hub on the Workers runtime', () => {
     });
     expect(signedIn.body).toEqual({ ok: true, next: '/owner' });
     const cookie = /(__Host-bobo-owner=[^;]*)/.exec(signedIn.response.headers.get('set-cookie') ?? '')?.[1];
-    const page = await hub.workers.fetch('/owner', { headers: { cookie: cookie ?? '' } });
+    ownerCookie = cookie ?? '';
+    const page = await hub.workers.fetch('/owner', { headers: { cookie: ownerCookie } });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('knows 1 passkey of yours');
+  });
+
+  it('changes a bot’s name from the setup page, and its key, inbox and rules still work', async () => {
+    const hub = running();
+    const { origin } = new URL(hub.workers.url);
+    const before = await (await hub.owner('/setup/rules')).text();
+    const rename = async (name: string): Promise<string> => {
+      const page = await (await hub.workers.fetch('/owner/setup', { headers: { cookie: ownerCookie } })).text();
+      const rules = /name="rules" value="([0-9a-f]{64})"/.exec(page)?.[1] ?? '';
+      const response = await hub.workers.fetch('/owner/setup/name', {
+        method: 'POST',
+        headers: { origin, cookie: ownerCookie, 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ bot: 'finance', name, rules }).toString(),
+      });
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    const calendar = await hub.bot(keys.calendar);
+    const finance = await hub.bot(keys.finance);
+    const { messages } = await call(finance, 'inbox');
+
+    for (const name of ['בוט הכסף', 'Money bot']) {
+      expect(await rename(name)).toContain(`<h3 id="bot-finance">finance (${name})</h3>`);
+      expect(await call(finance, 'whoami')).toMatchObject({ id: 'finance', name, facts: FACTS.finance });
+      expect(await call(calendar, 'list_peers')).toMatchObject({ peers: [{ bot: 'finance', name }] });
+    }
+    // The same bot: its key, its inbox and its rules are as they were.
+    expect((await call(finance, 'inbox'))['messages']).toEqual(messages);
+    expect(
+      await call(calendar, 'send', { to: 'finance', topic: 'budget-check', text: 'Still you?' }),
+    ).toMatchObject({ status: 'delivered' });
+
+    // Only the name is in the file more, comments and all; without it the file is as it was.
+    const named = before.replace(
+      'finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true }',
+      'finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true, name: "Money bot" }',
+    );
+    expect(named).not.toBe(before);
+    expect(await (await hub.owner('/setup/rules')).text()).toBe(named);
+    await rename('');
+    expect(await (await hub.owner('/setup/rules')).text()).toBe(before);
+
+    // Two names sent together from one page: one is written, and the other is told.
+    const page = await (await hub.workers.fetch('/owner/setup', { headers: { cookie: ownerCookie } })).text();
+    const rules = /name="rules" value="([0-9a-f]{64})"/.exec(page)?.[1] ?? '';
+    const together = await Promise.all(
+      ['calendar', 'finance'].map((bot) =>
+        hub.workers.fetch('/owner/setup/name', {
+          method: 'POST',
+          headers: { origin, cookie: ownerCookie, 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ bot, name: 'Together', rules }).toString(),
+        }),
+      ),
+    );
+    expect(together.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect((await (await hub.owner('/setup/rules')).text()).match(/Together/g)).toHaveLength(1);
+    expect((await hub.owner('/setup/rules', { method: 'PUT', body: before })).status).toBe(200);
+    expect(await call(finance, 'whoami')).not.toHaveProperty('name');
   });
 });
 

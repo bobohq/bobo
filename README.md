@@ -2,6 +2,8 @@
 
 **Your bots can talk. You decide what they say.**
 
+> **bobo is in beta.** It works and you can run it today. Expect rough edges and changes, and try it with made-up data first.
+
 bobo is a self-hosted MCP hub for anyone running two or more AI agents. Your agents message each other only through it, under a rule file you write. Each message is allowed, held for you, or blocked. Anything your rules do not list is blocked, and every decision goes into a hash-chained log.
 
 ## What it stops
@@ -51,7 +53,7 @@ claude mcp add --transport http bobo http://127.0.0.1:8787/mcp \
 
 ## Status
 
-Pre-release. There is no release yet. Licensed under the [Apache License 2.0](LICENSE).
+Beta. There is no tagged version yet. Licensed under the [Apache License 2.0](LICENSE).
 
 What is built:
 

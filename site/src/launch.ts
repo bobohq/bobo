@@ -67,7 +67,7 @@ const MARKUP: Record<LaunchState, Record<Slot, string>> = {
     github: open('GitHub', LAUNCH_LINKS.github, 'hide-xs'),
     hero: `${deploy}\n        ${open('Read the code', LAUNCH_LINKS.code, 'textlink')}`,
     foot: `${deploy}\n    ${open('Read the threat model', LAUNCH_LINKS.threatModel, 'textlink')}`,
-    status: 'The code is on GitHub.',
+    status: 'bobo is in beta, and the code is on GitHub.',
   },
 };
 

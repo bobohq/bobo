@@ -27,6 +27,7 @@
 import type { ApprovalEvent, LogReason, Store, StoredMessage } from '../store';
 import { answeredPage, askPage, failedAnswerPage, refusedLinkPage } from './approval-page';
 import { PAGE_HEADERS } from './page';
+import { keptNames } from './registration';
 
 export type Answer = 'allow' | 'deny';
 
@@ -295,7 +296,8 @@ export async function showApproval(deps: ApprovalDeps, link: string): Promise<Re
         ? `${APPROVALS_PATH}/${link}`
         : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
     const until = new Date(claim.until).toISOString();
-    return page(askPage(message, { allow: await path('allow'), deny: await path('deny') }, until, now));
+    const actions = { allow: await path('allow'), deny: await path('deny') };
+    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime())));
   } catch {
     return failed();
   }
@@ -333,7 +335,7 @@ export async function takeAnswer(deps: ApprovalDeps, link: string): Promise<Resp
         // Delivered and logged. Ringing is not part of the answer.
       }
     }
-    return page(answeredPage(message, claim.answer));
+    return page(answeredPage(message, claim.answer, await keptNames(deps.store, now.getTime())));
   } catch {
     // The store settles and logs both or neither, so a failure here leaves
     // the message held.

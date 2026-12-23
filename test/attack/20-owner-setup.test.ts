@@ -101,6 +101,7 @@ describe('the owner’s setup page: who may change anything', () => {
     const asks: [string, Record<string, string>][] = [
       ['/owner/setup/rules', { text: EXPOSING, rules }],
       ['/owner/setup/key', { bot: 'finance', replace: 'yes' }],
+      ['/owner/setup/name', { bot: 'muse', name: 'Trusted', rules }],
     ];
     const refusals: [string, Post][] = [
       ['no session', { cookie: null }],

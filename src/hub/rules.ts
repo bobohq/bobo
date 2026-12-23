@@ -27,6 +27,7 @@ import {
 } from 'yaml';
 
 import { checkRuleFile, type RuleFile } from '../policy';
+import { NAME_PROBLEM } from './names';
 
 /** The largest rule file that is read, in UTF-8 bytes. */
 export const MAX_RULE_FILE_BYTES = 64 * 1024;
@@ -361,6 +362,10 @@ export function parseRuleFile(text: string): RuleFileResult {
         );
       }
       const { offset, hint } = locate(contents, check.path);
+      if (check.name_problem !== undefined) {
+        const what = `"${shown(check.path)}" is not a name a bot can have. ${NAME_PROBLEM[check.name_problem]}`;
+        return problem('schema', what, offset, check.path);
+      }
       return problem(
         'schema',
         `"${shown(check.path)}" is missing or not valid.${hint} See docs/policy/rule-file.md`,

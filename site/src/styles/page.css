@@ -5,6 +5,12 @@
 .brand{display:flex;align-items:center;gap:10px;font:800 20px/1 var(--font-display);letter-spacing:-.01em;text-decoration:none}
 .brand svg{width:34px;height:20px}
 .brand-ring{fill:var(--paper)}
+.beta{padding:4px 7px 2px;border:1.5px solid var(--rule);border-radius:999px;color:var(--muted);font:700 12px/1 var(--font-display);letter-spacing:.02em}
+/* The bar is full on a narrow phone: there the mark goes under the name. */
+@media (max-width:400px){
+  .brand{position:relative}
+  .beta{position:absolute;left:44px;top:calc(50% + 9px);padding:0;border:0;font-size:11px}
+}
 .nav{display:flex;gap:22px;font-size:16px}
 .nav a{text-underline-offset:4px;white-space:nowrap}
 .nav button{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px}

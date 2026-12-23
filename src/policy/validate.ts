@@ -2,6 +2,7 @@
 // engine reads. Anything unexpected makes the whole file invalid: an unknown
 // field, a wrong type, a rule that names a bot that is not listed.
 
+import { botNameProblem, takenBy, type BotNameProblem } from './bot-name';
 import type { AnswerShape, BotId, DetectorName, Outcome, RiskFacts, Topic } from './schema';
 
 export const DETECTOR_NAMES = [
@@ -44,6 +45,11 @@ export interface CompiledRule {
  */
 export interface CompiledRules {
   bots: ReadonlyMap<BotId, RiskFacts>;
+  /**
+   * What the owner calls each bot that has a name. Kept apart from the facts:
+   * for the views, never for a decision.
+   */
+  names: ReadonlyMap<BotId, string>;
   rules: readonly CompiledRule[];
   neverLeaves: ReadonlyMap<BotId, ReadonlySet<DetectorName>>;
   unlistedPair: 'block' | 'ask';
@@ -52,10 +58,13 @@ export interface CompiledRules {
 /** Thrown for the first problem found. `path` says where, such as `rules.2.to`. */
 export class InvalidRules extends Error {
   readonly path: string;
+  /** For a bot's name that is text, but not one it may have: why. */
+  readonly nameProblem: BotNameProblem | undefined;
 
-  constructor(path: string) {
+  constructor(path: string, nameProblem?: BotNameProblem) {
     super('invalid rule file');
     this.path = path;
+    this.nameProblem = nameProblem;
   }
 }
 
@@ -98,12 +107,13 @@ const idList = (
   return value.map((id, index) => known(id, `${path}.${String(index)}`));
 };
 
-const compileBots = (value: unknown): Map<BotId, RiskFacts> => {
+const compileBots = (value: unknown): { bots: Map<BotId, RiskFacts>; names: Map<BotId, string> } => {
   const bots = new Map<BotId, RiskFacts>();
+  const names = new Map<BotId, string>();
   for (const [id, facts] of Object.entries(record(value, 'bots'))) {
     const path = `bots.${id}`;
     if (!isId(id)) return fail(path);
-    const given = record(facts, path, FACTS);
+    const given = record(facts, path, ['name', ...FACTS]);
     const fact = (name: (typeof FACTS)[number]): boolean => {
       const flag = own(given, name);
       return typeof flag === 'boolean' ? flag : fail(`${path}.${name}`);
@@ -113,8 +123,17 @@ const compileBots = (value: unknown): Map<BotId, RiskFacts> => {
       holds_sensitive: fact('holds_sensitive'),
       acts_outside: fact('acts_outside'),
     });
+    const name = own(given, 'name');
+    if (typeof name === 'string') names.set(id, name);
+    else if (name !== undefined) return fail(`${path}.name`);
   }
-  return bots;
+  // Once every bot is known: a name may not read like any other bot's name or id.
+  const taken = takenBy(bots.keys(), names);
+  for (const [id, name] of names) {
+    const problem = botNameProblem(id, name, taken);
+    if (problem !== undefined) throw new InvalidRules(`bots.${id}.name`, problem);
+  }
+  return { bots, names };
 };
 
 /**
@@ -199,7 +218,7 @@ export const compile = (value: unknown): CompiledRules => {
   const version = own(file, 'version');
   if (version !== undefined && version !== 1) return fail('version');
 
-  const bots = compileBots(own(file, 'bots'));
+  const { bots, names } = compileBots(own(file, 'bots'));
 
   const rules = own(file, 'rules');
   if (!Array.isArray(rules)) return fail('rules');
@@ -212,6 +231,7 @@ export const compile = (value: unknown): CompiledRules => {
 
   return {
     bots,
+    names,
     rules: rules.map((rule, index) => compileRule(rule, index, bots)),
     neverLeaves: compileNeverLeaves(own(file, 'never_leaves'), bots),
     unlistedPair:
@@ -221,8 +241,13 @@ export const compile = (value: unknown): CompiledRules => {
   };
 };
 
-/** The result of checking a rule file: fine, or where the first problem is. */
-export type RuleFileCheck = { ok: true } | { ok: false; path: string };
+/**
+ * The result of checking a rule file: fine, or where the first problem is.
+ * `name_problem` says why a bot's name was refused, when that is the problem.
+ */
+export type RuleFileCheck =
+  | { ok: true }
+  | { ok: false; path: string; name_problem?: BotNameProblem };
 
 /**
  * Checks a parsed rule file without deciding anything, so a loader or an
@@ -233,6 +258,20 @@ export const checkRuleFile = (rules: unknown): RuleFileCheck => {
     compile(rules);
     return { ok: true };
   } catch (error) {
-    return { ok: false, path: error instanceof InvalidRules ? error.path : '' };
+    if (!(error instanceof InvalidRules)) return { ok: false, path: '' };
+    const { path, nameProblem } = error;
+    return { ok: false, path, ...(nameProblem === undefined ? {} : { name_problem: nameProblem }) };
+  }
+};
+
+/**
+ * What the owner calls each bot, by id. Only bots that have a name are in it.
+ * A rule file that is missing or not valid gives no names. Never throws.
+ */
+export const namesOf = (rules: unknown): ReadonlyMap<BotId, string> => {
+  try {
+    return compile(rules).names;
+  } catch {
+    return new Map();
   }
 };

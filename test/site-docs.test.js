@@ -760,7 +760,7 @@ describe('docs pages: honest about what exists', () => {
     // The passkey comes first: the page is behind it, and the signed-in page links to it.
     expect(page).toContain('export const SETUP_PAGE_PATH = `${OWNER_PATH}/setup`;');
     expect(page).toContain('if (!(await isOwner(store, c.req.raw, deps.now()))) {');
-    expect(signedIn).toContain('<li><a href="/owner/setup">Your hub: bots, keys and the rule file</a></li>');
+    expect(signedIn).toContain('href="/owner/setup">Your hub: bots, keys and the rule file</a></li>');
     const order = ['3. Add your passkey', '4. Send your rule file', '5. Get a key for each bot'].map((step) => cloudflare.indexOf(step));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -770,20 +770,24 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('Put in use</button>');
     expect(page).toContain('<h2>Your rule file</h2>');
     expect(page).toContain("text: 'Your rule file is in use.'");
-    expect(page).toContain('Not put in use: ${escapeHtml(view.problem.message)}');
-    expect(page).toContain(' (line ${String(view.problem.line)})');
+    // The page says the problem as the reader of rule files words it, and that names the line.
+    expect(page).toContain('return `Not put in use: ${problem.message.');
+    expect(read('src/hub/rules.ts')).toContain('const where = `Line ${String(found.line)}, column ${String(found.column)}`;');
     expect(page).toContain('so nothing was put in use. Your text is in the box, and the file in use now is below it. Compare them before you put yours in use: it replaces the whole file.');
     expect(cloudflare).toContain('paste the file into the box under Your rule file, and press Put in use.');
-    expect(cloudflare).toContain('the page says what the problem is and on which line, and the file in use stays');
+    expect(cloudflare).toContain('at the top, the page says what the problem is and on which line, and the file in use stays');
     expect(cloudflare).toContain('If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file.');
     // The keys: listed, made once, and an old key replaced only with the tick.
     expect(page).toContain("'Has a key.'");
-    expect(page).toContain("'<button type=\"submit\">Make a key</button>'");
-    expect(page).toContain('The old key stops working</label>');
+    expect(page).toContain('>Make a key</button>');
+    expect(page).toContain('Yes, stop the old key</label>');
     expect(page).toContain('so it is never shown again.');
     expect(page).toContain('Give it to ${escapeHtml(bot)} with the address');
     expect(cloudflare).toContain('Press Make a key under a bot. The key is shown once');
-    expect(cloudflare).toContain('A bot that has a key gets a new one only when you tick The old key stops working');
+    expect(page).toContain("'Replace its key',");
+    expect(cloudflare).toContain('For a new key for a bot that has one, open Replace its key and tick Yes, stop the old key');
+    expect(cloudflare).toContain('Your hub lists each bot in your rule file, and whether it is connected: by a key, or by an app that signs in with your passkey.');
+    expect(page).toContain("'Not connected yet.'");
     // Day to day the page needs no setup token: only the owner's passkey session.
     expect(page).not.toMatch(/SETUP_TOKEN|isSetupToken|setupToken/);
     expect(cloudflare).toContain('use Your hub on your phone: it needs no setup token.');
@@ -798,10 +802,10 @@ describe('docs pages: honest about what exists', () => {
     // Behind the passkey, and linked from the signed-in page and from Your hub.
     expect(log).toContain('export const LOG_PAGE_PATH = `${OWNER_PATH}/log`;');
     expect(log).toContain('if (!(await isOwner(deps.store, c.req.raw, deps.now()))) {');
-    expect(read('src/hub/owner-page.ts')).toContain('<li><a href="/owner/log">What happened</a></li>');
-    expect(read('src/hub/owner-setup.ts')).toContain('<a href="${OWNER_PATH}/log">What happened</a>');
+    expect(read('src/hub/owner-page.ts')).toContain('href="/owner/log">What happened</a></li>');
+    expect(read('src/hub/page.ts')).toContain("{ path: '/owner/log', name: 'What happened' },");
     expect(log).toContain('<h1>What happened</h1>');
-    expect(step).toContain('On your phone, open What happened: your hub\'s pages link to it.');
+    expect(step).toContain('On your phone, open What happened: it is at the top of your hub\'s pages.');
     // Newest first, 25 to a page, an Older link, and the outcomes in these words.
     expect(log).toContain('export const OWNER_LOG_PAGE = 25;');
     expect(log).toContain('<p>Newest first.');
@@ -812,7 +816,7 @@ describe('docs pages: honest about what exists', () => {
     // What a page can prove, and no more.
     expect(log).toContain("'The entries on this page fit together.'");
     expect(log).toContain('A page cannot show whether newer entries were cut away.');
-    expect(step).toContain('Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
+    expect(step).toContain('Below the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
     // The terminal way stays.
     expect(step).toContain('Read the log from the terminal.');
     expect(step).toContain('/setup/log');
@@ -926,7 +930,7 @@ describe('docs pages: honest about what exists', () => {
 
     it('show words the hub really says', () => {
       const hub = ['first-run', 'owner-page', 'owner-setup', 'owner-log', 'approval-page'].map((name) => read(`src/hub/${name}.ts`)).join('\n');
-      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'No key yet.', 'Make a key', 'Has a key.', 'Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
+      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'Not connected yet.', 'Make a key', 'Has a key.', 'Press and hold the key to select all of it, then choose Copy.', 'I copied it. Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
         expect(hub, words).toContain(words);
       }
     });

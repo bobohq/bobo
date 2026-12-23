@@ -25,7 +25,8 @@
 // An approval decides one message. It never changes a rule.
 
 import type { ApprovalEvent, LogReason, Store, StoredMessage } from '../store';
-import { answeredPage, askPage, PAGE_HEADERS } from './approval-page';
+import { answeredPage, askPage, failedAnswerPage, refusedLinkPage } from './approval-page';
+import { PAGE_HEADERS } from './page';
 import { keptNames } from './registration';
 
 export type Answer = 'allow' | 'deny';
@@ -248,31 +249,22 @@ export interface ApprovalDeps {
   onDelivered?: (bot: string) => void;
 }
 
+const page = (html: string, status = 200): Response =>
+  new Response(html, {
+    status,
+    headers: { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8' },
+  });
+
 /**
  * The one refusal. A link that was never issued, one that was altered, one
  * whose time is up, one for a message that was already answered and one for a
  * message that expired all get exactly this, so the answer tells none of them
  * apart.
  */
-export function refusedLink(): Response {
-  return new Response('This link cannot be used.\n', {
-    status: 404,
-    headers: { ...PAGE_HEADERS, 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
+export const refusedLink = (): Response => page(refusedLinkPage(), 404);
 
 /** Something failed after the link was accepted. Nothing was delivered by this request. */
-function failed(): Response {
-  return new Response('Something went wrong. Nothing was delivered.\n', {
-    status: 500,
-    headers: { ...PAGE_HEADERS, 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
-
-const page = (html: string): Response =>
-  new Response(html, {
-    headers: { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8' },
-  });
+const failed = (): Response => page(failedAnswerPage(), 500);
 
 /** The message a link is for, if the link is good and the message still waits. */
 async function waitingFor(
@@ -295,15 +287,17 @@ async function waitingFor(
 export async function showApproval(deps: ApprovalDeps, link: string): Promise<Response> {
   try {
     const { links } = deps;
-    const found = await waitingFor(deps, link, deps.now().getTime());
+    const now = deps.now();
+    const found = await waitingFor(deps, link, now.getTime());
     if (found === undefined || links === undefined) return refusedLink();
     const { claim, message } = found;
     const path = async (answer: Answer): Promise<string> =>
       answer === claim.answer
         ? `${APPROVALS_PATH}/${link}`
         : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
+    const until = new Date(claim.until).toISOString();
     const actions = { allow: await path('allow'), deny: await path('deny') };
-    return page(askPage(message, actions, await keptNames(deps.store, deps.now().getTime())));
+    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime())));
   } catch {
     return failed();
   }

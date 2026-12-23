@@ -12,8 +12,8 @@
 import { isMap, isScalar, parseDocument, type Pair, type Scalar, type YAMLMap } from 'yaml';
 
 import { botNameProblem, namesOf, takenBy, type BotId, type RuleFile } from '../policy';
-import { escapeHtml } from './approval-page';
 import { NAME_PROBLEM } from './names';
+import { escapeHtml } from './page';
 import { parseRuleFile } from './rules';
 
 export type Renamed =
@@ -167,6 +167,8 @@ export const nameForm = (
 ): string => `<form method="post" action="${action}">
 <input type="hidden" name="bot" value="${escapeHtml(bot.id)}">
 <input type="hidden" name="rules" value="${escapeHtml(fingerprint)}">
-<input type="text" name="name" value="${escapeHtml(bot.typed ?? bot.name ?? '')}" dir="auto" autocomplete="off" placeholder="No name yet" aria-label="Name of ${escapeHtml(bot.id)}">
-<button type="submit">Change name</button>
+<label for="name-${escapeHtml(bot.id)}">What you call it</label>
+<p class="hint" id="name-hint-${escapeHtml(bot.id)}">Its id, ${escapeHtml(bot.id)}, stays the same, and so do its key and your rules. Leave this empty for no name.</p>
+<input type="text" id="name-${escapeHtml(bot.id)}" name="name" value="${escapeHtml(bot.typed ?? bot.name ?? '')}" dir="auto" autocomplete="off" aria-label="Name of ${escapeHtml(bot.id)}" aria-describedby="name-hint-${escapeHtml(bot.id)}">
+<button type="submit" aria-label="Change name of ${escapeHtml(bot.id)}">Change name</button>
 </form>`;

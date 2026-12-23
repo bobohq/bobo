@@ -48,6 +48,7 @@ import {
   signedInPage,
   signInPage,
 } from './owner-page';
+import { FORM_PAGE_HEADERS } from './page';
 import { DEFAULT_RATE_LIMITS, takeOpen, tooMany, type RateLimits } from './rate';
 
 export const OWNER_PATH = '/owner';
@@ -261,7 +262,7 @@ export function ownerRoutes(deps: OwnerDeps): Hono {
   app.get(OWNER_PATH, async (c) => {
     const now = deps.now();
     if (!(await isOwner(store, c.req.raw, now))) return c.redirect(`${OWNER_PATH}/sign-in`, 303);
-    return html(c, signedInPage((await passkeys(store, now.getTime())).length, `${OWNER_PATH}/sign-out`));
+    return c.body(signedInPage((await passkeys(store, now.getTime())).length), 200, FORM_PAGE_HEADERS);
   });
 
   // Adding a passkey.
@@ -270,7 +271,7 @@ export function ownerRoutes(deps: OwnerDeps): Hono {
     const until = await enrollUntil(await enrollHash(c));
     if (until === undefined) return html(c, deadLinkPage(), 404);
     const path = `${OWNER_PATH}/enroll/${c.req.param('token')}`;
-    return html(c, enrollPage({ options: `${path}/options`, submit: path }, until));
+    return html(c, enrollPage({ options: `${path}/options`, submit: path }, until, deps.now()));
   });
 
   app.post(`${OWNER_PATH}/enroll/:token/options`, async (c) => {

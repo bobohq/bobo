@@ -1,7 +1,7 @@
 // The docs pages of the site. Every page is built the way `npm run site:build`
 // builds it, and the built page is what gets checked: it has the strict content
-// policy, a title and one h1, the shared top bar, list of pages and footer, and
-// links that lead somewhere. What the pages say is held to the code: the rule
+// policy, a title and one h1, the shared shell (top bar, menu, "On this page",
+// previous and next cards, footer), and links that lead somewhere. What the pages say is held to the code: the rule
 // file they show is loaded by the real loader, and the decisions they describe
 // are the ones the real policy makes.
 
@@ -11,11 +11,17 @@ import path from 'node:path';
 import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { DOCS_PAGES, docsFile, docsPath } from '../site/src/docs/pages';
+import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
+import { withCode } from '../site/src/docs/code';
+import { highlight, LANGUAGES } from '../site/src/docs/highlight';
+import { DOCS_GROUPS, DOCS_HOME, DOCS_PAGES, docsFile, docsPath, MENU } from '../site/src/docs/pages';
+import { withParts } from '../site/src/docs/parts';
+import { teamMap } from '../site/src/docs/team-map';
 import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 import { approvalLinks, linkPair } from '../src/hub/approvals';
 import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, MAX_WAIT_SECONDS, parseRuleFile } from '../src/hub/index';
+import { LOG_PAGE_PATH } from '../src/hub/owner-log';
 import { checkRuleFile, evaluate, exposedOf } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -83,8 +89,11 @@ const namesInTable = (markup, headingId) => {
 
 describe('docs pages: the list', () => {
   it('names every folder under site/docs, and nothing else', () => {
-    const folders = readdirSync(path.join(site, 'docs')).sort();
+    const entries = readdirSync(path.join(site, 'docs'), { withFileTypes: true });
+    const folders = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
     expect(DOCS_PAGES.map((page) => page.slug).sort()).toEqual(folders);
+    // Beside the folders there is only the docs home.
+    expect(entries.filter((entry) => !entry.isDirectory()).map((entry) => `docs/${entry.name}`)).toEqual([DOCS_HOME.file]);
   });
 
   it('has the five pages, in reading order', () => {
@@ -94,6 +103,17 @@ describe('docs pages: the list', () => {
       'rule-file',
       'decisions',
       'limits',
+    ]);
+  });
+
+  it('has a menu that names every page and every recipe once, in groups', () => {
+    expect(MENU.map((group) => group.title)).toEqual([...DOCS_GROUPS, 'Recipes']);
+    for (const group of MENU) expect(group.entries.length, group.title).toBeGreaterThan(0);
+    // The groups, read from top to bottom, are the reading order of the pages and then the cookbook's own list.
+    expect(MENU.flatMap((group) => group.entries).map((entry) => [entry.path, entry.title])).toEqual([
+      ...DOCS_PAGES.map((page) => [docsPath(page.slug), page.title]),
+      [COOKBOOK_PATH, 'Cookbook'],
+      ...RECIPES.map((recipe) => [recipePath(recipe.slug), recipe.title]),
     ]);
   });
 });
@@ -144,13 +164,53 @@ describe.each(DOCS_PAGES)('docs page: $slug', ({ slug, title }) => {
     expect(headings).toEqual([title]);
   });
 
-  it('has the shared top bar, list of pages and footer', () => {
+  it('has the shared top bar, menu and footer', () => {
     const page = builtPage(slug);
-    expect(page.match(/<header class="top wrap">/g)).toHaveLength(1);
+    expect(page.match(/<header class="top docs-top">/g)).toHaveLength(1);
     expect(page.match(/<footer class="foot docs-foot wrap">/g)).toHaveLength(1);
-    const nav = page.slice(page.indexOf('<nav class="docs-nav"'), page.indexOf('</nav>', page.indexOf('<nav class="docs-nav"')));
-    expect(all(nav, /<a href="([^"]+)"/g)).toEqual(DOCS_PAGES.map((each) => docsPath(each.slug)));
-    expect(all(nav, /<a href="([^"]+)" aria-current="page">/g)).toEqual([docsPath(slug)]);
+    // The menu is there twice, beside the text and folded above it. The styles show one of the two.
+    for (const open of ['<nav class="docs-nav"', '<details class="fold docs-pick">']) {
+      expect(page.split(open), open).toHaveLength(2);
+      const nav = page.slice(page.indexOf(open), page.indexOf('</nav>', page.indexOf(open)));
+      expect(all(nav, /<a href="([^"]+)"/g), open).toEqual(MENU.flatMap((group) => group.entries).map((entry) => entry.path));
+      expect(all(nav, /<a href="([^"]+)" aria-current="page">/g), open).toEqual([docsPath(slug)]);
+    }
+    expect(page).toContain(`<span class="fold-now">${title}</span>`);
+  });
+
+  it('lists its own sections under "On this page", all of them and in order', () => {
+    const page = builtPage(slug);
+    const headings = [...written[slug].matchAll(/<h[23]\b([^>]*)>([\s\S]*?)<\/h[23]>/g)].map((match) => [
+      /\sid="([^"]+)"/.exec(match[1])?.[1],
+      text(match[2]),
+    ]);
+    expect(headings.length).toBeGreaterThan(2);
+    // Beside the text on a wide screen, and folded under the masthead on a narrow one. Neither needs a script.
+    for (const open of ['<nav class="docs-toc"', '<details class="fold docs-fold">']) {
+      const list = page.slice(page.indexOf(open), page.indexOf('</nav>', page.indexOf(open)));
+      const links = [...list.matchAll(/<a href="#([^"]+)">([\s\S]*?)<\/a>/g)].map((match) => [match[1], text(match[2])]);
+      expect(links, open).toEqual(headings);
+    }
+    expect(page).not.toMatch(/<details[^>]*\sopen/);
+    expect(new Set(headings.map(([id]) => id)).size).toBe(headings.length);
+  });
+
+  it('ends with a card to the page before it and one to the page after it', () => {
+    const page = builtPage(slug);
+    const ways = page.slice(page.indexOf('<nav class="ways"'), page.indexOf('</nav>', page.indexOf('<nav class="ways"')));
+    const order = [DOCS_HOME.path, ...MENU.flatMap((group) => group.entries).map((entry) => entry.path)];
+    const at = order.indexOf(docsPath(slug));
+    expect(all(ways, /<a href="([^"]+)" rel="prev">/g)).toEqual([order[at - 1]]);
+    expect(all(ways, /<a href="([^"]+)" rel="next">/g)).toEqual([order[at + 1]]);
+  });
+
+  it('shows every code block with a name, and with its text exactly as written', () => {
+    const codeOf = (html) => all(html, /<pre\b[^>]*><code\b[^>]*>([\s\S]*?)<\/code><\/pre>/g).map((code) => text(code).replaceAll('\r\n', '\n'));
+    const page = builtPage(slug);
+    expect(codeOf(page)).toEqual(codeOf(written[slug]));
+    const names = all(page, /<span class="code-name">([^<]*)<\/span>/g);
+    expect(names).toHaveLength(codeOf(written[slug]).length);
+    for (const name of names) expect(name.trim()).not.toBe('');
   });
 
   it('links only to pages, anchors and files that exist', () => {
@@ -193,13 +253,289 @@ describe('docs pages: the same around every page', () => {
     }
   });
 
-  it('has one list of pages, apart from the mark on the page being read', () => {
+  it('has one menu, apart from the mark on the page being read', () => {
     const lists = new Set(
       DOCS_PAGES.map((page) =>
         part(page.slug, '<nav class="docs-nav"', '</nav>').replace(' aria-current="page"', ''),
       ),
     );
     expect(lists.size).toBe(1);
+  });
+});
+
+describe('docs pages: the docs home', () => {
+  const page = () => withoutLaunchLinks(built.get(DOCS_HOME.file) ?? '');
+
+  it('is built, with a title and one h1, and in the shared shell', () => {
+    const html = page();
+    expect(html).not.toBe('');
+    expect(html).not.toContain('<!--');
+    expect(all(html, /<title>([^<]*)<\/title>/g)).toEqual(['All the docs | bobo docs']);
+    expect(all(html, /<h1[^>]*>([\s\S]*?)<\/h1>/g)).toEqual(['bobo docs']);
+    expect(html).toContain('<header class="top docs-top">');
+    expect(html).toContain('<nav class="docs-nav"');
+    expect(html).not.toMatch(/<style[\s>]|\sstyle\s*=|\son[a-z]+\s*=/i);
+    expect(html).not.toContain('aria-current');
+    expect(text(html)).not.toMatch(/\bBobo\b|\bBOBO\b/);
+  });
+
+  it('leads to every page, to the cookbook and to every recipe, in its own text', () => {
+    const main = page().slice(page().indexOf('<main'), page().indexOf('</main>'));
+    expect(all(main, /<a href="([^"]+)"/g)).toEqual(MENU.flatMap((group) => group.entries).map((entry) => entry.path));
+    for (const each of DOCS_PAGES) {
+      expect(text(main)).toContain(each.title);
+      expect(text(main)).toContain(each.summary);
+    }
+    for (const recipe of RECIPES) expect(text(main)).toContain(recipe.title);
+  });
+
+  it('is linked from the top bar of every page of the site, and is in the sitemap', () => {
+    for (const [file, html] of built) {
+      if (!file.endsWith('.html')) continue;
+      const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+      expect(bar, file).toMatch(/<a (?:class="docs-mark" )?href="\/docs\/"(?: class="hide-s")?>Docs<\/a>/);
+    }
+    expect(built.get('sitemap.xml')).toContain('<loc>https://bobo.fyi/docs/</loc>');
+  });
+});
+
+describe('docs pages: code blocks', () => {
+  const pre = (attributes, code) => `<pre tabindex="0"${attributes}><code>${code}</code></pre>`;
+  const samples = {
+    sh: 'T=$(openssl rand -hex 32)\n\ncurl -s "$HUB/x/&lt;bot-id&gt;" \\\n    -d \'{"a":1}\' # done\n',
+    powershell: '$env:A = "x"; $b | ForEach-Object { $_.ToString(\'x2\') } `\n  -Body "$b"',
+    yaml: 'bots:\n  a: { reads_untrusted: true, n: 5 }   # why\n\nrules:\n  - decision: ask\n',
+    json: '{\n  "a": ["*", 1, true],\n  "b": "Bearer ${env:KEY} &amp; more"\n}',
+    toml: '[servers.bobo]\nurl = "http://127.0.0.1"\n',
+    typescript: 'a: { b: `Bearer ${process.env.KEY}`, c: f(1) }',
+    python: 'f(\n    a="b", # c\n    d=f"x {e[\'k\']}",\n)',
+    text: 'Say "&lt;this&gt;" to it.\n  And that.',
+    output: 'bobo: held for you\n  Open: http://127.0.0.1/&lt;id&gt;',
+  };
+
+  it.each(LANGUAGES)('%s: the colours change no character of the text', (language) => {
+    const code = text(samples[language]);
+    const markup = highlight(code, language);
+    expect(text(markup)).toBe(code);
+    // Only spans are added, and each closes on the line it opens on.
+    expect(markup.replace(/<span class="(?:line(?:" data-lead="\d+)?|t-[cksvfp])">|<\/span>/g, '')).not.toMatch(/[<>]/);
+    for (const line of markup.split('\n')) expect((line.match(/<span/g) ?? []).length - (line.match(/<\/span>/g) ?? []).length).toBeLessThanOrEqual(1);
+  });
+
+  it('colours a decision in a rule file like any other value: allow, ask and block look the same', () => {
+    for (const decision of ['allow', 'ask', 'block']) {
+      expect(highlight(`decision: ${decision}`, 'yaml')).toBe(
+        `<span class="line"><span class="t-k">decision</span><span class="t-p">:</span> ${decision}</span>`,
+      );
+    }
+    // And no colour of the code is the colour of a signal.
+    const css = read('site/src/styles/docs.css');
+    for (const rule of all(css, /\.t-[a-z]\{([^}]*)\}/g)) expect(rule).toMatch(/^(?:color:var\(--code-[a-z]+\)|white-space:nowrap$)/);
+  });
+
+  it('shows the same command for two shells as two blocks, each with its name, before any script runs', () => {
+    const group = withCode(`<div class="shells">${pre(' data-code="sh"', 'echo a')}${pre(' data-code="powershell"', 'echo b')}</div>`);
+    expect(all(group, /<span class="code-name">([^<]*)<\/span>/g)).toEqual(['macOS and Linux', 'Windows PowerShell']);
+    expect(group).not.toMatch(/hidden|role="tab/);
+    expect(all(withCode(pre(' data-code="sh"', 'npm ci')), /<span class="code-name">([^<]*)<\/span>/g)).toEqual(['Terminal']);
+  });
+
+  it('stops the build on a block that does not say what it is, and on a group that is not the two shells', () => {
+    expect(() => withCode(pre('', 'npm ci'))).toThrow('must say what it is');
+    expect(() => withCode(pre(' data-code="cobol"', 'x'))).toThrow('must say what it is');
+    expect(() => withCode(pre(' data-code="text"', 'x'))).toThrow('needs a data-name');
+    expect(() => withCode(`<div class="shells">${pre(' data-code="sh"', 'x')}</div>`)).toThrow('a group of shells');
+  });
+
+  it('copies the text of the block itself, and gives what the hub prints no button', () => {
+    const script = read('site/src/docs/code-blocks.ts');
+    expect(script).toContain('clipboard.writeText(code.textContent)');
+    expect(script).toContain(`all('.code:not([data-code="output"])')`);
+    for (const { slug } of DOCS_PAGES) {
+      const bars = builtPage(slug).matchAll(/<div class="code" data-code="([a-z]+)">\s*<p class="code-bar"><span class="code-name">([^<]*)</g);
+      for (const [, language, name] of bars) expect(language === 'output', `${slug}: ${name}`).toBe(/^What the hub/.test(name));
+    }
+  });
+
+  it('labels the cells of a stacking table from its headings, and keeps its roles', () => {
+    for (const [slug, heading, labels] of [
+      ['decisions', 'answers', ['A reply fits when it is', 'Does not fit']],
+      ['rule-file', 'rules', ['Required', 'Meaning']],
+    ]) {
+      const page = builtPage(slug);
+      const from = page.indexOf(`<h2 id="${heading}">`);
+      const table = page.slice(page.indexOf('<table class="stack" role="table">', from), page.indexOf('</table>', from));
+      expect(all(table, /<th role="columnheader" scope="col">([^<]*)</g).slice(1), slug).toEqual(labels);
+      const rows = all(table, /<tr role="row">([\s\S]*?)<\/tr>/g).slice(1);
+      expect(rows.length, slug).toBeGreaterThan(2);
+      for (const row of rows) {
+        expect(row.match(/<td role="cell"/g), slug).toHaveLength(3);
+        expect(all(row, /data-label="([^"]*)"/g), slug).toEqual(labels);
+      }
+    }
+  });
+});
+
+// The drawn parts: what they show is held to the policy engine and to the code, like the words beside them.
+describe('docs pages: the drawn parts', () => {
+  const stampsIn = (markup) => all(markup, /<span class="stamp s-[a-z]+">([^<]+)<\/span>/g);
+  const STAMP = { allow: 'Passed', ask: 'Held', block: 'Refused' };
+  const load = (source) => {
+    const result = parseRuleFile(source);
+    if (!result.ok) throw new Error(result.problem.message);
+    return result.rules;
+  };
+
+  it('getting started sets its nine steps on one track, numbered in order', () => {
+    const page = written['getting-started'];
+    const track = page.slice(page.indexOf('<ol class="stations">'), page.indexOf('<h2 id="first-two">'));
+    expect(all(track, /<h3 id="cloudflare-[a-z]+"><span class="stop">(\d)<span>\.<\/span><\/span> /g)).toEqual([...'123456789']);
+    expect(track.match(/<h3\b/g)).toHaveLength(9);
+  });
+
+  it('getting started says before the first step what it takes, as the landing page does', () => {
+    const page = text(written['getting-started']);
+    const ticket = page.slice(page.indexOf('You need'), page.indexOf('Get the code and install it once'));
+    expect(ticket).toContain('About 15 minutes, once. In our own walk the commands ran in under two minutes, and the reading and pasting we estimated.');
+    expect(read('site/index.html')).toContain('the commands ran in under two minutes, and the reading and pasting we estimated.');
+    expect(ticket).toContain('Node 22.13 or newer');
+    expect(JSON.parse(read('package.json')).engines.node).toContain('22.13');
+  });
+
+  it('folds the terminal way, each product and each trouble, with every anchor in a summary', () => {
+    const page = written['getting-started'];
+    const ways = all(page, /<details class="other-way">\s*<summary>([^<]+)<\/summary>/g);
+    expect(ways.length).toBeGreaterThanOrEqual(5);
+    for (const way of ways) expect(way).toMatch(/^Do .* from the terminal instead$/);
+    // Each has a name of its own, so that a list of the page's controls tells them apart.
+    expect(new Set(ways).size).toBe(ways.length);
+    // Without Telegram, the list of held messages is the only way to answer: it is never folded away.
+    const open = page.replace(/<details\b[\s\S]*?<\/details>/g, '');
+    expect(open).toContain('curl -s "$HUB/setup/held"');
+    expect(open).toContain('A link works for 15 minutes: ask for the list again to get new ones.');
+    const topics = all(page, /<details class="topic">\s*<summary><h3 id="([a-z-]+)">/g);
+    const after = (id) => all(page.slice(page.indexOf(id)), /<h3 id="(trouble-[a-z-]+)">/g);
+    expect(topics.filter((id) => id.startsWith('trouble-'))).toEqual(after('<h2 id="troubleshooting">'));
+    expect(topics.filter((id) => id.startsWith('trouble-'))).toHaveLength(7);
+    expect(topics).toContain('connect-cursor');
+    expect(page.match(/<details\b/g)).toHaveLength(ways.length + topics.length);
+    // No other anchor is inside a closed part, where a reader without script would not find it.
+    for (const part of all(page, /<details\b[^>]*>([\s\S]*?)<\/details>/g)) {
+      expect([...idsIn(part.slice(part.indexOf('</summary>')))]).toEqual([]);
+    }
+    expect(read('site/src/docs/main.ts')).toContain('startFolds();');
+  });
+
+  it('gives every callout its kind and its icon, and stops the build on one without', () => {
+    for (const { slug } of DOCS_PAGES) {
+      const opens = builtPage(slug).match(/<div class="callout"[\s\S]{0,60}/g) ?? [];
+      for (const open of opens) expect(open, slug).toMatch(/^<div class="callout" data-kind="(?:note|warning)"><svg class="callout-icon"/);
+      expect(builtPage(slug), slug).not.toMatch(/<!-- (?:signal|team-map):/);
+    }
+    expect(() => withParts('<div class="callout">')).toThrow('must say what it is');
+    expect(() => withParts('<div class="callout" data-kind="danger">')).toThrow('must say what it is');
+    expect(() => withParts('<!-- signal:maybe -->')).toThrow('there is no signal');
+  });
+
+  it('takes no colour of a signal for a callout, a step or a choice', () => {
+    const tokens = read('site/src/styles/tokens.css');
+    const signals = new Set(all(tokens, /--(?:go|ask|stop)(?:-ink)?:(#[0-9A-F]{6})/gi));
+    for (const colour of all(tokens, /--(?:accent|accent-on-panel|warn):(#[0-9A-F]{6})/gi)) expect(signals).not.toContain(colour);
+    for (const rule of all(read('site/src/styles/docs.css'), /^((?:\.callout|\.choice|\.ticket|\.stations|\.steps|\.stop|\.built)[^\n]*)$/gm)) {
+      expect(rule).not.toMatch(/var\(--(?:go|ask|stop)(?:-ink)?\)/);
+    }
+  });
+
+  it('the decisions page shows each decision with its own signal, stamp and receipt', () => {
+    const page = builtPage('decisions');
+    const list = page.slice(page.indexOf('<ul class="panel outcomes">'), page.indexOf('</ul>', page.indexOf('<ul class="panel outcomes">')));
+    expect(all(list, /<span class="signal" data-state="([a-z]+)">/g)).toEqual(['allow', 'ask', 'block']);
+    expect(stampsIn(list)).toEqual(['Passed', 'Held', 'Refused']);
+  });
+
+  it('the six steps lead where the engine says they can', () => {
+    const page = written['decisions'];
+    const steps = page.slice(page.indexOf('<ol class="steps">'), page.indexOf('</ol>')).split('<li>').slice(1);
+    expect(steps.map(stampsIn)).toEqual([[], ['Refused', 'Held'], ['Held'], ['Refused'], ['Passed'], []]);
+    const bots = {
+      a: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+      b: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
+      c: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+    };
+    const send = (file, input) => evaluate({ bots, rules: [], ...file }, { kind: 'message', from: 'c', to: 'a', topic: 't', text: 'hi', ...input });
+    // Find the rule: none, and none with unlisted_pair set to ask.
+    expect(send({}, {}).outcome).toBe('block');
+    expect(send({ defaults: { unlisted_pair: 'ask' } }, {}).outcome).toBe('ask');
+    // Path check: held, though the rule says allow.
+    expect(send({ rules: [{ from: 'a', to: 'b', decision: 'allow' }] }, { from: 'a', to: 'b' }).outcome).toBe('ask');
+    // Content check: an answer of the wrong shape, and data that must never leave.
+    const line = { from: 'c', to: 'a', answer: 'yes-no', decision: 'allow' };
+    expect(send({ rules: [line] }, { kind: 'reply', from: 'a', to: 'c', text: 'maybe' }).outcome).toBe('block');
+    expect(send({ rules: [line], never_leaves: { c: ['card_number'] } }, { text: '4111 1111 1111 1111' }).outcome).toBe('block');
+    expect(send({ rules: [line] }, {}).outcome).toBe('allow');
+  });
+
+  it('the rule-file example is numbered at the lines its list explains, with the stamps the engine gives', () => {
+    const page = builtPage('rule-file');
+    const code = /<code data-rule-file>([\s\S]*?)<\/code>/.exec(page)?.[1] ?? '';
+    const numbered = [...code.matchAll(/data-note="(\d)"[^>]*>([\s\S]*?)(?=<span class="line"|$)/g)].map((match) => [match[1], text(match[2]).trim()]);
+    expect(numbered).toEqual([
+      ['1', '- from: whatsapp'],
+      ['2', '- from: calendar'],
+      ['3', '- from: whatsapp'],
+      ['4', '- from: finance'],
+      ['5', 'finance: [card_number, bank_account]'],
+      ['6', 'unlisted_pair: block'],
+    ]);
+    const notes = page.slice(page.indexOf('<ol class="notes">'), page.indexOf('</ol>', page.indexOf('<ol class="notes">')));
+    const rules = load(text(code));
+    const send = (from, to, topic, words = 'hi') => STAMP[evaluate(rules, { kind: 'message', from, to, topic, text: words }).outcome];
+    expect(stampsIn(notes)).toEqual([
+      send('whatsapp', 'calendar', 'scheduling'),
+      send('calendar', 'finance', 'budget-check'),
+      send('whatsapp', 'finance', 'anything'),
+      send('finance', 'whatsapp', 'anything'),
+      STAMP[evaluate(rules, { kind: 'reply', from: 'finance', to: 'whatsapp', topic: 'anything', text: 'card 4111 1111 1111 1111' }).outcome],
+      send('calendar', 'whatsapp', 'scheduling'),
+    ]);
+    expect(() => withCode('<pre tabindex="0" data-code="yaml" data-notes="9"><code>a: 1</code></pre>')).toThrow('does not have');
+  });
+
+  it('each team has a map drawn from its own rule file, stamped by the engine', () => {
+    const page = builtPage('teams');
+    const maps = page.split('<div class="panel team-map" data-team-map="').slice(1).map((part) => part.slice(0, part.indexOf('</ul>')));
+    expect(maps.map((map) => map.slice(0, map.indexOf('"')))).toEqual(['talk-and-trust', 'inbox-reader', 'code-and-deploy']);
+    for (const map of maps) {
+      const slug = map.slice(0, map.indexOf('"'));
+      const rules = load(read(`site/src/cookbook/recipes/${slug}.yaml`));
+      expect(all(map, /<line class="trk" data-state="([a-z]+)"/g), slug).toEqual(rules.rules.map((rule) => rule.decision));
+      expect(all(map, /<text class="topic"[^>]*>([^<]+)</g), slug).toEqual(rules.rules.map((rule) => rule.topics.join(', ')));
+      expect(all(map, /<text class="id"[^>]*>([^<]+)</g), slug).toEqual(Object.keys(rules.bots));
+      expect(stampsIn(map), slug).toEqual(
+        rules.rules.map((rule) => STAMP[evaluate(rules, { kind: 'message', from: rule.from, to: rule.to, topic: rule.topics[0], text: 'Does it fit?', passed_without_approval: 0 }).outcome]),
+      );
+    }
+    // A changed rule changes the drawing: nothing about it is written down.
+    const changed = read('site/src/cookbook/recipes/talk-and-trust.yaml').replace('decision: allow', 'decision: block').replace(/\n {4}without_approval:[^\n]*(?:\n {6}[^\n]*)*/, '');
+    expect(stampsIn(teamMap('talk-and-trust', changed))).toEqual(['Refused']);
+    expect(teamMap('talk-and-trust', changed)).toContain('class="bar" data-state="block"');
+    expect(() => teamMap('talk-and-trust', 'bots: 1')).toThrow('is not valid');
+  });
+
+  it('the limits page says what a hub does in each of its two places, as the code has it', () => {
+    const page = written['limits'];
+    const table = page.slice(page.indexOf('<table class="compare">'), page.indexOf('</table>'));
+    const rows = [...table.matchAll(/<tr><td>([^<]+)<\/td><td(?: class="no")?>(Yes|No)<\/td><td(?: class="no")?>(Yes|No)<\/td><\/tr>/g)].map((row) => row.slice(1));
+    const worker = read('worker/index.ts');
+    const node = read('node/serve.ts');
+    const both = (pattern) => [pattern.test(worker) ? 'Yes' : 'No', pattern.test(node) ? 'Yes' : 'No'];
+    expect(rows).toEqual([
+      ['Signs bots in with a key', 'Yes', 'Yes'],
+      ['Signs bots in with OAuth', ...both(/from '\.\/oauth'/)],
+      ['Keeps its data through a restart', ...both(/durableObjectStore\(/)],
+      ['Gives you a link to answer a held message', ...both(/approval_?secret/i)],
+      ['Tells you on Telegram that a message waits', ...both(/telegram/i)],
+    ]);
   });
 });
 
@@ -220,8 +556,8 @@ describe('docs pages: reached from the landing page', () => {
   it('the top bar of the landing page names the two pages', () => {
     const landing = read('site/index.html');
     const nav = landing.slice(landing.indexOf('<nav class="nav"'), landing.indexOf('</nav>'));
-    expect(nav).toContain(`<a href="${docsPath('getting-started')}" class="hide-s">Getting started</a>`);
-    expect(nav).toContain(`<a href="${docsPath('limits')}">Limits</a>`);
+    expect(nav).toContain(`<a href="${docsPath('getting-started')}">Getting started</a>`);
+    expect(nav).toContain(`<a href="${docsPath('limits')}" class="hide-s">Limits</a>`);
   });
 });
 
@@ -325,7 +661,7 @@ describe('docs pages: honest about what exists', () => {
 
   it('getting started: troubleshooting says what the hub really answers', async () => {
     const html = written['getting-started'];
-    const section = html.slice(html.indexOf('<h2 id="troubleshooting">'), html.indexOf('<p class="next">'));
+    const section = html.slice(html.indexOf('<h2 id="troubleshooting">'), html.indexOf('</main>'));
     const words = text(section);
     // 404 and 401 from the setup routes, as src/hub/setup.ts writes them.
     const setup = read('src/hub/setup.ts');
@@ -462,7 +798,7 @@ describe('docs pages: honest about what exists', () => {
     expect(log).toContain('A page cannot show whether newer entries were cut away.');
     expect(step).toContain('Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
     // The terminal way stays.
-    expect(step).toContain('Or read the log from the terminal.');
+    expect(step).toContain('Read the log from the terminal.');
     expect(step).toContain('/setup/log');
   });
 
@@ -1137,14 +1473,25 @@ describe('docs pages: without_approval', () => {
     expect(read('src/hub/cap.ts')).toContain('await store.readLogBackward(');
     const limits = text(written['limits']);
     expect(limits).toContain('A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log.');
-    expect(limits).toContain('There is no screen for the rule map, for the messages that wait for you or for reading the log.');
+    expect(limits).toContain('There is no screen for the rule map or for the messages that wait for you.');
     expect(limits).toContain(
       'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',
     );
     expect(limits).toContain('per_day makes guessing slow. It does not stop it.');
     expect(text(ruleFilePage)).toContain(
-      'There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again.',
+      'On your own machine the log is in memory, so a hub that is restarted starts counting again. On Cloudflare the log is kept.',
     );
+    expect(read('node/serve.ts')).toContain('const store = new MemoryStore();');
+    expect(read('worker/index.ts')).toContain('const store = durableObjectStore(ctx.storage);');
+    // The owner reads the log on a page every hub has, and no page and no recipe says otherwise.
+    expect(LOG_PAGE_PATH).toBe('/owner/log');
+    expect(read('src/hub/owner-log.ts')).toContain('<h1>What happened</h1>');
+    expect(read('src/hub/app.ts')).toContain("app.route('/', ownerLogRoutes({");
+    expect(text(ruleFilePage)).toContain("You read the log on your hub's page What happened.");
+    expect(text(decisionsPage)).toContain("go to the log, which is for you. You read it on your hub's page What happened.");
+    for (const said of [...Object.values(written).map(text), JSON.stringify(RECIPES)]) {
+      expect(said).not.toMatch(/no screen to read the log|screen[^.]*for reading the log/i);
+    }
   });
 });
 
@@ -1354,6 +1701,17 @@ describe('docs pages: run your bots as a team', () => {
       expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a');
       expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toEqual([Number(width), Number(height)]);
       expect(gif.length).toBeLessThanOrEqual(2 * 1024 * 1024);
+    }
+    // A reader who asked for less motion gets a still of the same size, before either recording.
+    const stills = [...page.matchAll(/<source media="\(prefers-reduced-motion: reduce\)[^"]*" srcset="\/([a-z-]+\.png)" width="(\d+)" height="(\d+)">/g)];
+    expect(stills.map((still) => still.slice(1))).toEqual([
+      ['teams-demo-tall-still.png', tall[1], tall[2]],
+      ['teams-demo-still.png', img[1], img[2]],
+    ]);
+    expect(page.indexOf(stills[1][0])).toBeLessThan(page.indexOf(tall[0]));
+    for (const [, file, width, height] of stills) {
+      const png = readFileSync(path.join(site, 'public', file));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(width), Number(height)]);
     }
     // The tall cut is for phones: narrower than a phone held upright, so it is never stretched much.
     expect(Number(tall[1])).toBeLessThanOrEqual(420);

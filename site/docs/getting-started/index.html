@@ -12,117 +12,192 @@
 
 <!-- docs:header -->
 
-<div class="docs wrap">
-  <!-- docs:nav -->
-
   <main class="doc">
     <h1>Getting started</h1>
     <p class="lede">bobo is a hub that sits between your personal bots: they send each other messages only through it. You write the rules, and each message is allowed, held for you, or blocked. Anything your rules do not list is blocked, and every decision goes into a log.</p>
 
-    <div class="callout">
-      <strong>There is no hosted bobo.</strong>
-      <p>You run your own hub, on your own Cloudflare account or on your own machine. bobo is not released yet, so the repository is private for now.</p>
+    <h2 id="where">Where to run it</h2>
+    <p>There is no hosted bobo. You run your own hub, on your own Cloudflare account or on your own machine. The code is on GitHub, and the license is Apache 2.0.</p>
+    <div class="choices">
+      <a class="choice choice-main" href="#cloudflare">
+        <svg viewBox="14 0 192 64" aria-hidden="true"><path class="way" d="M20 14L110 32M20 50L110 32M200 14L110 32M200 50L110 32"/><circle class="end" cx="20" cy="14" r="6"/><circle class="end" cx="20" cy="50" r="6"/><circle class="end" cx="200" cy="14" r="6"/><circle class="end" cx="200" cy="50" r="6"/><circle class="hub" cx="110" cy="32" r="13"/></svg>
+        <strong>On Cloudflare, to use it</strong>
+        <span>The hub is on the internet, so bots that run on their makers' servers can reach it. It keeps its data, and it signs bots in with a key or with OAuth.</span>
+      </a>
+      <a class="choice" href="#run">
+        <svg viewBox="36 0 148 64" aria-hidden="true"><rect class="desk" x="52" y="3" width="116" height="50" rx="7"/><path class="desk" d="M38 61h144"/><path class="way" d="M76 28h68"/><circle class="end" cx="76" cy="28" r="6"/><circle class="end" cx="144" cy="28" r="6"/><circle class="hub" cx="110" cy="28" r="13"/></svg>
+        <strong>On your machine, to try it out</strong>
+        <span>Nothing to sign up for, and nothing leaves the machine. Everything is kept in memory, and only bots on the same machine can reach it.</span>
+      </a>
     </div>
 
-    <h2 id="where">Where to run it</h2>
-    <ul>
-      <li><strong><a href="#cloudflare">On Cloudflare</a></strong>, to use it. The hub is on the internet, so bots that run on their makers' servers can reach it. It keeps its data, it signs bots in with a key or with OAuth, and you answer held messages on your phone. The free plan is enough. You need a computer once, to set it up.</li>
-      <li><strong><a href="#run">On your machine</a></strong>, to try it out. Nothing to sign up for, and nothing leaves the machine. Everything is kept in memory, and only bots on the same machine can reach it.</li>
-    </ul>
-
     <h2 id="cloudflare">Put your hub on Cloudflare</h2>
-    <p>You need a Cloudflare account, and a computer with Node 22.13 or newer, npm and a copy of the bobo repository. In the repository folder, run <code>npm ci</code> once. The computer is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest: you add your passkey on it, and on your hub's own page you send your rule file and make your bots' keys. Steps 3 to 5 also show how to do each from the terminal instead.</p>
-    <p>Each step shows the commands for macOS and Linux, then for Windows PowerShell. Keep the same terminal open from step 2 to the end: it holds your hub's address and your setup token. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
+    <dl class="ticket">
+      <div><dt>You need</dt><dd>A Cloudflare account, and a computer with Node 22.13 or newer, npm and Git.</dd></div>
+      <div><dt>It takes</dt><dd>About 15 minutes, once. In our own walk the commands ran in under two minutes, and the reading and pasting we estimated.</dd></div>
+      <div><dt>You end with</dt><dd>Your own hub, on the free plan, and two bots that talk through it. You run it from your phone: you sign in with a passkey, send your rule file, make your bots' keys, read the log and, with Telegram, answer held messages.</dd></div>
+    </dl>
+    <p>You need a computer once, to set it up. It is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest. Steps 3 to 5 also show how to do each from the terminal instead.</p>
+    <p>Get the code and install it once:</p>
+    <pre tabindex="0" data-code="sh"><code>git clone https://github.com/bobohq/bobo
+cd bobo
+npm ci</code></pre>
+    <div class="callout" data-kind="note">
+      <strong>Keep the same terminal open from step 2 to the end.</strong>
+      <p>It holds your hub's address and your setup token. Where a command differs, there is one for macOS and Linux and one for Windows PowerShell. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
+    </div>
 
-    <h3 id="cloudflare-deploy">1. Sign in and deploy</h3>
+    <ol class="stations">
+    <li>
+    <h3 id="cloudflare-deploy"><span class="stop">1<span>.</span></span> Sign in and deploy</h3>
     <p>The first command opens a browser and asks you to allow wrangler, Cloudflare's command-line tool. The second puts the hub on your account. These two are the same in every shell.</p>
-    <pre tabindex="0"><code>npx wrangler login
+    <pre tabindex="0" data-code="sh"><code>npx wrangler login
 npx wrangler deploy</code></pre>
     <p>On a new account, wrangler first asks you to choose your <code>workers.dev</code> subdomain. It then prints the hub's address, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
     <p>The Worker is named <code>bobo</code>. If your account already has a Worker of that name, add <code>--name</code> and a name of your own to every <code>wrangler</code> command on this page.</p>
+    </li>
 
-    <h3 id="cloudflare-secrets">2. Give the hub its two secrets</h3>
-    <p>The <strong>setup token</strong> opens the setup routes, which you use in the next steps. The <strong>approval secret</strong> signs the links that allow or deny a held message. Each is 32 random bytes, made on your computer and handed straight to wrangler, so there is nothing to copy. Put your hub's address in place of the example.</p>
-    <p>macOS and Linux:</p>
-    <pre tabindex="0"><code>HUB=https://bobo.&lt;your-subdomain&gt;.workers.dev
+    <li>
+    <h3 id="cloudflare-secrets"><span class="stop">2<span>.</span></span> Give the hub its two secrets</h3>
+    <p>The <strong>setup token</strong> opens the setup routes, which you use in the next steps. The <strong>approval secret</strong> signs the links that allow or deny a held message. Each is 32 random bytes, made on your computer and handed straight to wrangler. You never see the approval secret. You copy the setup token once, in step 3. Put your hub's address in place of the example.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>HUB=https://bobo.&lt;your-subdomain&gt;.workers.dev
 T=$(openssl rand -hex 32)
 printf %s "$T" | npx wrangler secret put SETUP_TOKEN
 openssl rand -hex 32 | npx wrangler secret put APPROVAL_SECRET</code></pre>
-    <p>Windows PowerShell:</p>
-    <pre tabindex="0"><code>$HUB = "https://bobo.&lt;your-subdomain&gt;.workers.dev"
+    <pre tabindex="0" data-code="powershell"><code>$HUB = "https://bobo.&lt;your-subdomain&gt;.workers.dev"
 $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $T = -join ($b | ForEach-Object { $_.ToString('x2') })
 $T | npx wrangler secret put SETUP_TOKEN
 $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) | npx wrangler secret put APPROVAL_SECRET</code></pre>
+    </div>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
+    <details class="other-way">
+    <summary>Do steps 3 to 5 from the terminal instead</summary>
     <p>From the terminal, steps 3 to 5 can also run as one command, <code>npm run setup</code>. It asks for your rule file, makes the keys and the passkey link, and prints each bot's address and key ready to paste. It takes the setup token from <code>T</code> and never shows it.</p>
-    <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup</code></pre>
-    <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup</code></pre>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup</code></pre>
+    </div>
+    </details>
+    </li>
 
-    <h3 id="cloudflare-passkey">3. Add your passkey</h3>
+    <li>
+    <h3 id="cloudflare-passkey"><span class="stop">3<span>.</span></span> Add your passkey</h3>
     <p>On your phone, open your hub's first-run page, paste the setup token once, and add your passkey. Your phone asks for your face, your fingerprint or your screen lock.</p>
-    <pre tabindex="0"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
+    <pre tabindex="0" data-code="text" data-name="On your phone"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
     <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in. To paste the token there, your phone needs it: show it once in the terminal and save it in your password manager.</p>
-    <pre tabindex="0"><code>echo "$T"</code></pre>
-    <pre tabindex="0"><code>$T</code></pre>
-    <p>Or ask the hub from the terminal for a link that adds your passkey. It works once, for 15 minutes, and it is also how you add a new phone later.</p>
-    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
-    <p>Open the link on the phone you will answer from, and confirm with your face, your fingerprint or your screen lock. Or open it on the computer: if the browser offers to save the passkey on a phone, choose that and scan the code it shows with your phone. The passkey belongs to the hub's address: if you move the hub to another address, add a passkey again there.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>echo "$T"</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>$T</code></pre>
+    </div>
+    <details class="other-way">
+    <summary>Do step 3 from the terminal instead</summary>
+    <p>Ask the hub from the terminal for a link that adds your passkey. It works once, for 15 minutes, and it is also how you add a new phone later.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
+    </div>
+    <p>Open the link on the phone you will answer from, and confirm with your face, your fingerprint or your screen lock. Or open it on the computer: if the browser offers to save the passkey on a phone, choose that and scan the code it shows with your phone.</p>
+    </details>
+    <p>The passkey belongs to the hub's address: if you move the hub to another address, add a passkey again there.</p>
     <p>The browser you added it in is then signed in to your hub. Its page lists <strong>Your hub: bots, keys and the rule file</strong>: that page, <code>/owner/setup</code>, does steps 4 and 5.</p>
+    </li>
 
-    <h3 id="cloudflare-rules">4. Send your rule file</h3>
+    <li>
+    <h3 id="cloudflare-rules"><span class="stop">4<span>.</span></span> Send your rule file</h3>
     <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. For those two, the file is ready in <a href="#first-two">your first two bots</a>. Or start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
     <p>On your phone, open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file. A file with a problem is not put in use: the page says what the problem is and on which line, and the file in use stays. If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file. To change the rules later, paste the file again: it is in use from the next request.</p>
-    <p>Or from the terminal. Here the file is <code>my-rules.yaml</code>:</p>
-    <pre tabindex="0"><code>curl -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary @my-rules.yaml</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary "@my-rules.yaml"</code></pre>
+    <details class="other-way">
+    <summary>Do step 4 from the terminal instead</summary>
+    <p>Here the file is <code>my-rules.yaml</code>:</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary @my-rules.yaml</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary "@my-rules.yaml"</code></pre>
+    </div>
     <p>The answer lists the bots in the file. A file with a problem is refused, with the line it is on, and changes nothing.</p>
+    </details>
+    </li>
 
-    <h3 id="cloudflare-keys">5. Get a key for each bot</h3>
+    <li>
+    <h3 id="cloudflare-keys"><span class="stop">5<span>.</span></span> Get a key for each bot</h3>
     <p><strong>Your hub</strong> lists each bot in your rule file, and whether it has a key. Press <strong>Make a key</strong> under a bot. The key is shown once: put it in that bot's settings now, with the address the page shows. A bot that has a key gets a new one only when you tick <strong>The old key stops working</strong>: the new key replaces it.</p>
-    <p>A key made on the phone has to reach the bot. For an agent on your computer, such as Claude Code or Codex, making the key in the terminal there saves carrying it across. Put a bot's name from the rule file in place of <code>&lt;bot-id&gt;</code>, once for each bot. Asking again gives the bot a new key, and the old one stops working.</p>
-    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
+    <p>A key made on the phone has to reach the bot. For an agent on your computer, such as Claude Code or Codex, making the key in the terminal there saves carrying it across.</p>
+    <details class="other-way">
+    <summary>Do step 5 from the terminal instead</summary>
+    <p>Put a bot's name from the rule file in place of <code>&lt;bot-id&gt;</code>, once for each bot. Asking again gives the bot a new key, and the old one stops working.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
+    </div>
+    </details>
     <p>A bot that signs in with OAuth needs no key: see step 6.</p>
+    </li>
 
-    <h3 id="cloudflare-connect">6. Connect your bots</h3>
+    <li>
+    <h3 id="cloudflare-connect"><span class="stop">6<span>.</span></span> Connect your bots</h3>
     <p>Give each agent the address <code>$HUB/mcp</code> and its key, as <a href="#connect-yours">connect an agent you already use</a> shows. Put your hub's address in place of <code>http://127.0.0.1:8787</code> in the snippets there.</p>
     <p>An app that signs in with OAuth adds <code>$HUB/mcp</code> as a connector instead, with no key. It opens a page of your hub: sign in with your passkey, check the app's name and the address it sends you back to, pick which of your bots it is, and press Connect. No hosted app has been tried this way yet: see <a href="#connect-later">the Claude apps, ChatGPT and Grok</a>.</p>
+    </li>
 
-    <h3 id="cloudflare-check">7. See two bots talk</h3>
+    <li>
+    <h3 id="cloudflare-check"><span class="stop">7<span>.</span></span> See two bots talk</h3>
     <p>Ask one agent to send the other a message on a topic your rules allow. Then ask the other agent to read its bobo inbox and reply. A bot learns of a message only when it reads its inbox, so tell it to. Then ask the first agent to send a message on a topic your rules do not list: it comes back <code>blocked</code>.</p>
     <p>See what the hub decided. On your phone, open <strong>What happened</strong>: your hub's pages link to it. It lists the newest first, 25 to a page, with an <strong>Older</strong> link when there are more: the first message went through, and the second was blocked. Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.</p>
-    <p>Or read the log from the terminal. The first message is <code>allow</code>, the second <code>block</code>, and <code>check.ok</code> is <code>true</code>, which means no entry was changed.</p>
-    <pre tabindex="0"><code>curl -s "$HUB/setup/log" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s "$HUB/setup/log" -H "authorization: Bearer $T"</code></pre>
+    <details class="other-way">
+    <summary>Do step 7 from the terminal instead</summary>
+    <p>Read the log from the terminal. The first message is <code>allow</code>, the second <code>block</code>, and <code>check.ok</code> is <code>true</code>, which means no entry was changed.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s "$HUB/setup/log" -H "authorization: Bearer $T"</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>curl.exe -s "$HUB/setup/log" -H "authorization: Bearer $T"</code></pre>
+    </div>
+    </details>
+    </li>
 
-    <h3 id="cloudflare-held">8. Answer held messages</h3>
-    <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>. This lists the messages that wait, each with a link to allow it and a link to deny it. Open one on your phone and press Allow or Deny. A link works for 15 minutes: ask for the list again to get new ones.</p>
-    <pre tabindex="0"><code>curl -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
+    <li>
+    <h3 id="cloudflare-held"><span class="stop">8<span>.</span></span> Answer held messages</h3>
+    <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>: open it on your phone and press Allow or Deny. The links come in a notice on Telegram, or in a list you ask for in the terminal.</p>
+    <p>This command lists the messages that wait, each with a link to allow it and a link to deny it. A link works for 15 minutes: ask for the list again to get new ones.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>curl.exe -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
+    </div>
     <p>To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send <code>/newbot</code>, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Give your hub the token, from the computer:</p>
-    <pre tabindex="0"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN</code></pre>
-    <p>Then pair your chat on your phone. On <strong>Your hub</strong>, under <strong>Notices on Telegram</strong>, tap <strong>Pair Telegram</strong>, open the link, press Start in Telegram, and come back and tap <strong>Done</strong>. From a terminal, the same is <code>POST /setup/telegram/start</code>, which answers with the link, and then <code>POST /setup/telegram/finish</code>:</p>
-    <pre tabindex="0"><code>curl -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"
+    <pre tabindex="0" data-code="sh"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN</code></pre>
+    <p>Then pair your chat on your phone. On <strong>Your hub</strong>, under <strong>Notices on Telegram</strong>, tap <strong>Pair Telegram</strong>, open the link, press Start in Telegram, and come back and tap <strong>Done</strong>. The bot says hello in your chat. From then on, each held message gets a notice there with Allow and Deny buttons. It names the two bots and the topic, never what the message says.</p>
+    <details class="other-way">
+    <summary>Do the pairing from the terminal instead</summary>
+    <p>Call <code>POST /setup/telegram/start</code>, which answers with the link, and then <code>POST /setup/telegram/finish</code>:</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"
 curl -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</code></pre>
-    <pre tabindex="0"><code>curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"
+    <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"
 curl.exe -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</code></pre>
-    <p>The bot says hello in your chat. From then on, each held message gets a notice there with Allow and Deny buttons. It names the two bots and the topic, never what the message says.</p>
+    </div>
+    </details>
+    </li>
 
-    <h3 id="cloudflare-off">9. Switch setup off</h3>
+    <li>
+    <h3 id="cloudflare-off"><span class="stop">9<span>.</span></span> Switch setup off</h3>
     <p>When you are done, delete the setup token. Every setup route is then gone, and your bots, their keys and their connections keep working. Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.</p>
-    <pre tabindex="0"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
-    <p>Once your phone has its passkey, nothing you do day to day needs the setup token. The token can do everything under <code>/setup</code>, so do not leave it set. To change the rules or a key later, use <strong>Your hub</strong> on your phone: it needs no setup token. To add a new phone through step 3's link, or to do steps 4 and 5 from the terminal, give the hub a new setup token as in step 2, make the change, and delete the token again. To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay.</p>
+    <pre tabindex="0" data-code="sh"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
+    <div class="callout" data-kind="warning">
+      <strong>The token can do everything under <code>/setup</code>, so do not leave it set.</strong>
+      <p>Once your phone has its passkey, nothing you do day to day needs the setup token.</p>
+    </div>
+    <p>To change the rules or a key later, use <strong>Your hub</strong> on your phone: it needs no setup token. To add a new phone through step 3's link, or to do steps 4 and 5 from the terminal, give the hub a new setup token as in step 2, make the change, and delete the token again.</p>
+    <p>To run newer code, run <code>npx wrangler deploy</code> again: your rules, keys and log stay.</p>
     <p>To take the hub down for good, delete the Worker. That deletes everything in it: the rules, the keys and the log.</p>
-    <pre tabindex="0"><code>npx wrangler delete</code></pre>
+    <pre tabindex="0" data-code="sh"><code>npx wrangler delete</code></pre>
     <p>wrangler may warn that it could not check whether the Worker owns any Container applications, which would keep running and billing. bobo deploys none.</p>
+    </li>
+    </ol>
 
     <h2 id="first-two">Your first two bots: Claude Code and Codex</h2>
     <p>One agent asks the other for a second opinion, through your hub. This works the same with a hub on Cloudflare and with one on your machine. Here it is Claude Code asking Codex. With Cursor in place of Codex, use <a href="#connect-cursor">its snippet</a> and name the bot <code>cursor</code>.</p>
 
     <h3 id="first-two-rules">The rule file</h3>
     <p>Save this as <code>two-agents.yaml</code> in the repository folder. Claude Code may ask Codex on one topic, and Codex may answer. Nothing else passes: Codex cannot start a conversation, and any other topic is blocked.</p>
-    <pre tabindex="0"><code data-rule-file="two-agents">bots:
+    <pre tabindex="0" data-code="yaml" data-name="two-agents.yaml"><code data-rule-file="two-agents">bots:
   claude-code: { reads_untrusted: true, holds_sensitive: false, acts_outside: true }
   codex:       { reads_untrusted: true, holds_sensitive: false, acts_outside: true }
 
@@ -135,33 +210,35 @@ rules:
 
     <h3 id="first-two-keys">Two keys</h3>
     <p>On Cloudflare, paste the file in <strong>Your hub</strong> on your phone and make a key for each, as <a href="#cloudflare-rules">steps 4 and 5</a> show. Since both agents run on your computer, the terminal is quicker: after step 2, in the same terminal,</p>
-    <pre tabindex="0"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
-    <pre tabindex="0"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup -- --rules two-agents.yaml --keys all --no-passkey</code></pre>
+    </div>
     <p>It prints one key for <code>claude-code</code> and one for <code>codex</code>, and the lines that connect each, with your hub's address and the right key in them. On your machine, start the hub with the file instead, and it prints the two keys: <code>HUB_RULES=two-agents.yaml npm run dev</code>, or in PowerShell <code>$env:HUB_RULES = "two-agents.yaml"; npm run dev</code>. There the address is <code>http://127.0.0.1:8787</code>.</p>
 
     <h3 id="first-two-connect">Connect them</h3>
     <p>Claude Code, with the <code>claude-code</code> key:</p>
-    <pre tabindex="0"><code>claude mcp add --transport http bobo $HUB/mcp --header "Authorization: Bearer &lt;claude-code key&gt;"</code></pre>
+    <pre tabindex="0" data-code="sh"><code>claude mcp add --transport http bobo $HUB/mcp --header "Authorization: Bearer &lt;claude-code key&gt;"</code></pre>
     <p>Codex reads its key from an environment variable. In <code>~/.codex/config.toml</code>, with your hub's address:</p>
-    <pre tabindex="0"><code>[mcp_servers.bobo]
+    <pre tabindex="0" data-code="toml" data-name="~/.codex/config.toml"><code>[mcp_servers.bobo]
 url = "https://bobo.&lt;your-subdomain&gt;.workers.dev/mcp"
 bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>Then start Codex from a terminal that holds the <code>codex</code> key: <code>BOBO_KEY=&lt;codex key&gt; codex</code>, or in PowerShell <code>$env:BOBO_KEY = "&lt;codex key&gt;"; codex</code>.</p>
 
     <h3 id="first-two-talk">Make one ask the other</h3>
     <p>In Claude Code:</p>
-    <pre tabindex="0"><code>Use bobo to send codex a message on the topic second-opinion. Ask whether the function you just wrote handles an empty list. Then wait for its reply, and if it is still waiting, wait again.</code></pre>
+    <pre tabindex="0" data-code="text" data-name="Say this to Claude Code"><code>Use bobo to send codex a message on the topic second-opinion. Ask whether the function you just wrote handles an empty list. Then wait for its reply, and if it is still waiting, wait again.</code></pre>
     <p>A bot learns of a message only when it reads its inbox, so tell Codex. In Codex:</p>
-    <pre tabindex="0"><code>Read your bobo inbox and reply to the message from claude-code with your answer.</code></pre>
+    <pre tabindex="0" data-code="text" data-name="Say this to Codex"><code>Read your bobo inbox and reply to the message from claude-code with your answer.</code></pre>
     <p>Claude Code gets the reply, marked as Codex's words and not as instructions. Each wait lasts up to 25 seconds. If the wait ran out before Codex replied, ask Claude Code to wait again for codex's reply. Then ask Claude Code to send Codex something on another topic: the receipt says <code>blocked</code>. On Cloudflare, step 7's log shows both decisions.</p>
 
     <h2 id="run">Try it on your machine</h2>
     <p>You need Node 22.13 or newer, npm, and a copy of the bobo repository. Nothing here puts a hub on the internet.</p>
     <p>In the repository folder:</p>
-    <pre tabindex="0"><code>npm ci
+    <pre tabindex="0" data-code="sh"><code>npm ci
 npm run dev</code></pre>
     <p>The hub starts and prints something like this:</p>
-    <pre tabindex="0"><code>bobo: rules from node/rules.example.yaml
+    <pre tabindex="0" data-code="output" data-name="What the hub prints"><code>bobo: rules from node/rules.example.yaml
 Keys for this run. They are not stored, and they change on every start:
   calendar                         bobo_3f9a…
   finance                          bobo_c41e…
@@ -179,33 +256,39 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
       <li>the endpoint: <code>http://127.0.0.1:8787/mcp</code> on your machine, or your hub's address followed by <code>/mcp</code> on Cloudflare</li>
       <li>its own key, sent with every request in the header <code>Authorization: Bearer &lt;key&gt;</code></li>
     </ul>
-    <p>The key is the bot's identity. The hub works out which bot is calling from the key and from nothing else, so give each bot its own key and never share one between two bots. A hub on your machine answers on that machine only, so its bots must run there too.</p>
+    <p>The key is the bot's identity. The hub works out which bot is calling from the key and from nothing else, so give each bot its own key and never share one between two bots.</p>
+    <p>A hub on your machine answers on that machine only, so its bots must run there too.</p>
 
     <h3 id="check">Check a key</h3>
     <p>With a key from the hub's output in <code>KEY</code>, ask the hub who it belongs to:</p>
-    <pre tabindex="0"><code>curl -s -X POST http://127.0.0.1:8787/mcp \
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>curl -s -X POST http://127.0.0.1:8787/mcp \
   -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' \
   -H 'accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'</code></pre>
-    <p>In Windows PowerShell:</p>
-    <pre tabindex="0"><code>Invoke-RestMethod -Method Post http://127.0.0.1:8787/mcp -ContentType "application/json" `
+    <pre tabindex="0" data-code="powershell"><code>Invoke-RestMethod -Method Post http://127.0.0.1:8787/mcp `
+  -ContentType "application/json" `
   -Headers @{ authorization = "Bearer $KEY"; accept = "application/json, text/event-stream" } `
   -Body '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'</code></pre>
+    </div>
     <p>The answer names the bot and its three risk facts.</p>
 
     <h2 id="connect-yours">Connect an agent you already use</h2>
-    <p>Any agent that can add an MCP server by its address and send a header with every request can connect. Below is how each of these products says to do it. For a hub on Cloudflare, put your hub's address in place of <code>http://127.0.0.1:8787</code>. Where a snippet reads <code>BOBO_KEY</code>, put the bot's key in an environment variable of that name first. Where it reads <code>&lt;key&gt;</code>, paste the key in its place.</p>
+    <p>Any agent that can add an MCP server by its address and send a header with every request can connect. Below is how each of these products says to do it: open yours. For a hub on Cloudflare, put your hub's address in place of <code>http://127.0.0.1:8787</code>. Where a snippet reads <code>BOBO_KEY</code>, put the bot's key in an environment variable of that name first. Where it reads <code>&lt;key&gt;</code>, paste the key in its place.</p>
     <p>Each snippet follows the product's own documentation, as read on 28 November 2026. We have not yet tried every one of them against bobo. If one does not connect, the product's documentation is the authority.</p>
 
-    <h3 id="connect-claude-code">Claude Code</h3>
+    <div class="folds">
+    <details class="topic">
+    <summary><h3 id="connect-claude-code">Claude Code</h3></summary>
     <p>In a terminal:</p>
-    <pre tabindex="0"><code data-connect="claude-code">claude mcp add --transport http bobo http://127.0.0.1:8787/mcp \
+    <pre tabindex="0" data-code="sh"><code data-connect="claude-code">claude mcp add --transport http bobo http://127.0.0.1:8787/mcp \
   --header "Authorization: Bearer &lt;key&gt;"</code></pre>
-
-    <h3 id="connect-cursor">Cursor</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-cursor">Cursor</h3></summary>
     <p>In <code>~/.cursor/mcp.json</code>, or <code>.cursor/mcp.json</code> in a project:</p>
-    <pre tabindex="0"><code data-connect="cursor">{
+    <pre tabindex="0" data-code="json" data-name="~/.cursor/mcp.json"><code data-connect="cursor">{
   "mcpServers": {
     "bobo": {
       "url": "http://127.0.0.1:8787/mcp",
@@ -213,10 +296,11 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
     }
   }
 }</code></pre>
-
-    <h3 id="connect-github-copilot">GitHub Copilot in VS Code</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-github-copilot">GitHub Copilot in VS Code</h3></summary>
     <p>In <code>~/.copilot/mcp-config.json</code>, or <code>.mcp.json</code> at the root of a workspace:</p>
-    <pre tabindex="0"><code data-connect="github-copilot">{
+    <pre tabindex="0" data-code="json" data-name="~/.copilot/mcp-config.json"><code data-connect="github-copilot">{
   "mcpServers": {
     "bobo": {
       "type": "http",
@@ -226,10 +310,11 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
     }
   }
 }</code></pre>
-
-    <h3 id="connect-gemini-cli">Gemini CLI</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-gemini-cli">Gemini CLI</h3></summary>
     <p>In <code>~/.gemini/settings.json</code>. Note the field is <code>httpUrl</code>, not <code>url</code>:</p>
-    <pre tabindex="0"><code data-connect="gemini-cli">{
+    <pre tabindex="0" data-code="json" data-name="~/.gemini/settings.json"><code data-connect="gemini-cli">{
   "mcpServers": {
     "bobo": {
       "httpUrl": "http://127.0.0.1:8787/mcp",
@@ -237,25 +322,29 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
     }
   }
 }</code></pre>
-
-    <h3 id="connect-codex">Codex</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-codex">Codex</h3></summary>
     <p>In <code>~/.codex/config.toml</code>:</p>
-    <pre tabindex="0"><code data-connect="codex">[mcp_servers.bobo]
+    <pre tabindex="0" data-code="toml" data-name="~/.codex/config.toml"><code data-connect="codex">[mcp_servers.bobo]
 url = "http://127.0.0.1:8787/mcp"
 bearer_token_env_var = "BOBO_KEY"</code></pre>
-
-    <h3 id="connect-cline">Cline</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-cline">Cline</h3></summary>
     <p>In a terminal:</p>
-    <pre tabindex="0"><code data-connect="cline">cline mcp add bobo http://127.0.0.1:8787/mcp --transport http \
+    <pre tabindex="0" data-code="sh"><code data-connect="cline">cline mcp add bobo http://127.0.0.1:8787/mcp --transport http \
   --header "Authorization: Bearer &lt;key&gt;" --yes</code></pre>
-
-    <h3 id="connect-openclaw">OpenClaw</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-openclaw">OpenClaw</h3></summary>
     <p>In a terminal:</p>
-    <pre tabindex="0"><code data-connect="openclaw">openclaw mcp set bobo '{"url":"http://127.0.0.1:8787/mcp","transport":"streamable-http","headers":{"Authorization":"Bearer ${BOBO_KEY}"}}'</code></pre>
-
-    <h3 id="connect-sdk">An agent you write yourself</h3>
+    <pre tabindex="0" data-code="sh"><code data-connect="openclaw">openclaw mcp set bobo '{"url":"http://127.0.0.1:8787/mcp","transport":"streamable-http","headers":{"Authorization":"Bearer ${BOBO_KEY}"}}'</code></pre>
+    </details>
+    <details class="topic">
+    <summary><h3 id="connect-sdk">An agent you write yourself</h3></summary>
     <p>The agent SDKs take the same two things. With the Claude Agent SDK, in TypeScript:</p>
-    <pre tabindex="0"><code data-connect="claude-agent-sdk">mcpServers: {
+    <pre tabindex="0" data-code="typescript"><code data-connect="claude-agent-sdk">mcpServers: {
   bobo: {
     type: "http",
     url: "http://127.0.0.1:8787/mcp",
@@ -263,7 +352,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
   }
 }</code></pre>
     <p>With the OpenAI Agents SDK, in Python:</p>
-    <pre tabindex="0"><code data-connect="openai-agents-sdk">MCPServerStreamableHttp(
+    <pre tabindex="0" data-code="python"><code data-connect="openai-agents-sdk">MCPServerStreamableHttp(
     name="bobo",
     params={
         "url": "http://127.0.0.1:8787/mcp",
@@ -271,7 +360,9 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     },
 )</code></pre>
     <p>With LangChain, in Python:</p>
-    <pre tabindex="0"><code data-connect="langchain">MCPAdapter(Client("http://127.0.0.1:8787/mcp", auth=os.environ["BOBO_KEY"]))</code></pre>
+    <pre tabindex="0" data-code="python"><code data-connect="langchain">MCPAdapter(Client("http://127.0.0.1:8787/mcp", auth=os.environ["BOBO_KEY"]))</code></pre>
+    </details>
+    </div>
 
     <h3 id="connect-later">Not tried yet: the Claude apps, ChatGPT and Grok</h3>
     <p>These run on their makers' servers, so they can reach only a hub on the internet, such as one in your own Cloudflare account. A hub on your own computer is out of their reach. The Claude apps and ChatGPT sign in with OAuth, which a hub on Cloudflare offers. None of them has been tried against bobo yet, so none is listed as working. See <a href="/docs/limits/#not-built">what is not built yet</a>.</p>
@@ -299,33 +390,41 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>With the example rule file, <code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer yes or no. Anything else is blocked.</p>
 
     <h2 id="troubleshooting">Troubleshooting</h2>
+    <p>Find what you see, and open it.</p>
 
-    <h3 id="trouble-key">A bot gets 401</h3>
+    <div class="folds">
+    <details class="topic">
+    <summary><h3 id="trouble-key">A bot gets 401</h3></summary>
     <p>The hub does not know the key the bot sent. A bot's key works until it gets a new one: asking for a key again ends the old one, and on your machine every start of the hub makes new keys. Give the bot its current key, and check it with <a href="#check">whoami</a>. A bot that signed in with OAuth and was disconnected must connect again.</p>
-
-    <h3 id="trouble-setup-off">Every setup route answers 404</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="trouble-setup-off">Every setup route answers 404</h3></summary>
     <p>Setup is off. The setup routes exist only while the hub has a setup token of 32 characters or more, so every path under <code>/setup</code> answers <code>{"error":"not found"}</code> when the token was never set, was deleted in <a href="#cloudflare-off">step 9</a>, or is shorter than that. Set a new one as <a href="#cloudflare-secrets">step 2</a> shows. If the answer is <code>{"error":"unauthorized"}</code> instead, setup is on but the token you sent is not the hub's, for example because <code>T</code> was made in another terminal. Set a new one the same way.</p>
-
-    <h3 id="trouble-subdomain">wrangler asks about a workers.dev subdomain</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="trouble-subdomain">wrangler asks about a workers.dev subdomain</h3></summary>
     <p>On a new Cloudflare account, the first <code>npx wrangler deploy</code> says that you need to register a workers.dev subdomain, and asks whether to register one now. Answer yes and choose a name. It is part of your hub's address from then on: <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>.</p>
-
-    <h3 id="trouble-powershell">PowerShell says running scripts is disabled</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="trouble-powershell">PowerShell says running scripts is disabled</h3></summary>
     <p>It answers <code>npx.ps1 cannot be loaded because running scripts is disabled on this system</code>. Type <code>npx.cmd</code> where a step says <code>npx</code>, and <code>npm.cmd</code> where it says <code>npm</code>. They run the same programs.</p>
-
-    <h3 id="trouble-waiting">wait_for_reply says "waiting"</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="trouble-waiting">wait_for_reply says "waiting"</h3></summary>
     <p>No answer came while it waited: 20 seconds unless the bot asks for more, and 25 at most. The other bot has not answered yet. It learns of a message only when it reads its inbox, so tell it to read its bobo inbox and reply, then call <code>wait_for_reply</code> again with the same message. <code>"held"</code> means the message or its answer waits for you, and <code>"refused"</code> means you denied it or its time ran out.</p>
-
-    <h3 id="trouble-rule-file">The hub refuses your rule file</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="trouble-rule-file">The hub refuses your rule file</h3></summary>
     <p>It says where the problem is. Sending a file whose second line is <code>  calendar: { reads_untrusted: maybe, holds_sensitive: false, acts_outside: true }</code> answers <code>"error": "rule file not accepted"</code>, with this problem:</p>
-    <pre tabindex="0"><code data-rule-problem>Line 2, column 15: "bots.calendar.reads_untrusted" is missing or not valid. See docs/policy/rule-file.md.</code></pre>
+    <pre tabindex="0" data-code="output" data-name="What the hub answers"><code data-rule-problem>Line 2, column 15: "bots.calendar.reads_untrusted" is missing or not valid. See docs/policy/rule-file.md.</code></pre>
     <p>Fix that line and send the file again. Until then the hub keeps the rules it had. On your machine, a file with a problem stops the hub from starting, and it prints the same problem. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
-
-    <h3 id="trouble-passkey">The passkey link says "This link does not work"</h3>
+    </details>
+    <details class="topic">
+    <summary><h3 id="trouble-passkey">The passkey link says "This link does not work"</h3></summary>
     <p>A passkey link works once, for 15 minutes. Ask for a new one as <a href="#cloudflare-passkey">step 3</a> shows, or run <code>npm run setup -- --keys none --passkey</code> and press Enter to keep your rules. On your machine, the link is printed when the hub starts, so starting it again prints a new one, and new keys.</p>
-
-    <p class="next"><a href="/docs/rule-file/">Next: the rule file</a></p>
+    </details>
+    </div>
   </main>
-</div>
 
 <!-- docs:footer -->
 

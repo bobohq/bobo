@@ -1,95 +1,449 @@
-/* The docs pages: the list of pages beside the text, and the text itself. */
+/* The docs pages and the cookbook: the shell around every page, the text itself, and the code in it. */
 
-.docs{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px 64px;align-items:start;padding-top:36px}
+/* One accent marks links, the page and the section being read, and focus. On deep green it has a lighter twin. */
+:focus-visible{outline-color:var(--accent)}
+:is(.masthead,.code,.shells.tabbed,.cards li:first-child) :focus-visible{outline-color:var(--accent-on-panel)}
+::selection{background:color-mix(in srgb,var(--accent) 30%,var(--paper));color:var(--ink)}
+:is(.masthead,.code)::selection,:is(.masthead,.code) ::selection{background:var(--accent-on-panel);color:var(--card-ink)}
 
-/* The list of docs pages. Beside the text on a wide screen, above it on a narrow one. */
-.docs-nav{position:sticky;top:24px}
-.docs-nav p{font:600 15px/1.2 var(--font-body);color:var(--muted)}
-.docs-nav ul{display:grid;margin-top:12px;border-left:1px solid var(--rule)}
-.docs-nav a{display:block;margin-left:-2px;padding:8px 0 6px 14px;border-left:3px solid transparent;color:var(--muted);text-decoration:none;line-height:1.3}
-.docs-nav a:hover{color:var(--ink)}
-.docs-nav a[aria-current="page"]{border-left-color:var(--ink);color:var(--ink);font-weight:600}
+/* The top bar: the brand, the mark that says these are the docs, and a rule under it. It spans the
+   window, and its ends line up with the menu and the text below. */
+.docs-top{position:relative;padding:12px max(24px,calc((100% - var(--docs-wrap)) / 2 + 24px));border-bottom:1px solid var(--rule);background:var(--paper)}
+.marks{display:flex;align-items:center;gap:12px}
+.docs-mark{padding:5px 9px 3px;border-radius:6px;background:var(--panel);color:var(--panel-ink);font:700 14px/1.2 var(--font-display);text-decoration:none}
+.docs-mark:hover{background:var(--plate)}
+.docs-top .nav a{text-decoration:none}
+.docs-top .nav a:hover{color:var(--accent);text-decoration:underline}
+/* Reached with the first Tab, and shown only then: past the menu, to the text. */
+.skip{position:absolute;z-index:1;left:50%;top:8px;transform:translate(-50%,-200%);padding:11px 18px 9px;border-radius:999px;background:var(--ink);color:var(--paper);font-weight:600}
+.skip:focus{transform:translate(-50%,0)}
+.docs-main:focus{outline:none}
+/* Getting started is in the menu right below this bar on a phone, which leaves room for GitHub. */
+@media (min-width:360px){
+  .docs-top .nav .hide-xs{display:inline-flex}
+}
+
+/* The three columns. The page's green masthead runs from the menu to the edge of the window. */
+.docs{padding-left:max(0px,calc((100% - var(--docs-wrap)) / 2))}
+.docs-main{min-width:0}
+.docs-body{display:grid;grid-template-columns:minmax(0,var(--docs-text));gap:40px;padding:36px 24px 0}
+.docs-text{min-width:0}
+.docs-wide .docs-body{grid-template-columns:minmax(0,1fr)}
+.docs-nav,.docs-toc{display:none}
+
+/* The masthead: the panel of the front page, with the tracks from behind its headline, still. */
+.masthead{position:relative;isolation:isolate;overflow:hidden;padding:18px 24px 22px;background-color:var(--panel);background-image:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.6px);background-size:22px 22px;color:var(--panel-ink)}
+.masthead-scene{position:absolute;z-index:-1;top:-58px;right:-150px;width:620px;height:auto;fill:none;stroke:var(--masthead-rail);stroke-width:1.6;stroke-linecap:round;overflow:visible;-webkit-mask-image:linear-gradient(to right,transparent,black 40%);mask-image:linear-gradient(to right,transparent,black 40%)}
+.masthead-scene .far{stroke:var(--masthead-far);stroke-width:1.2}
+.masthead-scene .near{stroke-width:2.2}
+.masthead h1{font-size:clamp(1.9rem,4.4vw,3rem);line-height:1.06}
+.masthead .lede{max-width:var(--measure);margin-top:10px;color:color-mix(in srgb,var(--panel-ink) 60%,var(--panel-muted));font-size:17px;line-height:1.42}
+.masthead .lede code{font:.88em/1.4 var(--font-code)}
+.crumbs{display:flex;gap:9px;margin-bottom:8px;font-size:15px;line-height:1.3;color:var(--panel-muted)}
+.crumbs a{color:var(--accent-on-panel);font-weight:600;text-underline-offset:4px}
+.crumbs span::before{content:"/";margin-right:9px;opacity:.6}
+
+/* A list of places on one line of track, with a station at the one you are at: the menu, and "On this page". */
+.menu-title{font:700 14.5px/1.2 var(--font-display);color:var(--ink)}
+:is(.docs-nav,.docs-pick,.docs-toc,.docs-fold) a{position:relative;display:block;padding:7px 10px 5px 24px;border-radius:7px;color:var(--muted);font-size:15.5px;line-height:1.3;text-decoration:none}
+:is(.docs-nav,.docs-pick,.docs-toc,.docs-fold) a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px}
+:is(.docs-nav > ul,.docs-pick ul,.docs-toc > ul,.docs-fold nav > ul){position:relative;margin-top:8px}
+:is(.docs-nav > ul,.docs-pick ul,.docs-toc > ul,.docs-fold nav > ul)::before{content:"";position:absolute;left:9px;top:8px;bottom:8px;width:1px;background:var(--rule)}
+:is(.docs-nav,.docs-pick,.docs-toc) a[aria-current]{color:var(--accent);font-weight:600}
+:is(.docs-nav,.docs-pick) a[aria-current]{background:var(--accent-wash)}
+:is(.docs-nav,.docs-pick,.docs-toc) a[aria-current]::before{content:"";position:absolute;left:4px;top:calc(7px + .65em);width:11px;height:11px;margin-top:-6.5px;border:2.5px solid var(--accent);border-radius:50%;background:var(--paper)}
+:is(.docs-toc,.docs-fold) ul ul a{padding-left:38px;font-size:14.5px}
+.docs-toc a{padding-block:5px 3px;font-size:15px}
+.docs-toc a[aria-current]::before{top:calc(5px + .65em)}
+
+/* The same two lists on a narrow screen: one line each, closed until it is asked for. */
+.fold{border-bottom:1px solid var(--rule)}
+.fold summary{display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 24px 4px;font-size:15.5px;line-height:1.25;cursor:pointer;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold-name{font-weight:700}
+.fold-now{min-width:0;overflow:hidden;color:var(--accent);font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.chevron{width:16px;height:16px;flex:none;margin-left:auto;color:var(--muted);transition:transform .2s cubic-bezier(.16,1,.3,1)}
+.fold[open] .chevron{transform:rotate(180deg)}
+.fold nav{padding:4px 24px 18px}
+.docs-pick .menu-title{margin-top:14px}
+
+@media (min-width:960px){
+  .docs-top{position:sticky;top:0;z-index:7;min-height:var(--docs-bar);padding-block:8px}
+  .docs:not(.docs-wide){display:grid;grid-template-columns:var(--docs-menu) minmax(0,1fr)}
+  .docs:not(.docs-wide) .docs-nav{display:block}
+  .docs:not(.docs-wide) .docs-pick{display:none}
+  /* The menu and the list stay beside the text, below the bar, and scroll by themselves if they are long. */
+  .docs-nav{position:sticky;top:var(--docs-bar);align-self:start;height:calc(100vh - var(--docs-bar));overflow-y:auto;padding:28px 16px 28px 15px;border-right:1px solid var(--rule);scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .docs-nav .menu-title{padding-left:9px}
+  .docs-nav ul + .menu-title{margin-top:26px}
+  .masthead{padding:32px 40px 34px}
+  .masthead-scene{top:-54px;right:0;width:680px}
+  .masthead .lede{margin-top:14px;font-size:19px;line-height:1.45}
+  .crumbs{margin-bottom:12px}
+  .fold summary,.fold nav{padding-inline:40px}
+  .docs-body{padding:44px 40px 0}
+}
+/* A map needs the room more than the menu does, so on those pages the menu joins later. */
+@media (min-width:1200px){
+  .docs.docs-wide{display:grid;grid-template-columns:var(--docs-menu) minmax(0,1fr)}
+  .docs-wide .docs-nav{display:block}
+  .docs-wide .docs-pick{display:none}
+  .docs-body{max-width:calc(var(--docs-wrap) - var(--docs-menu))}
+  .docs:not(.docs-wide,.docs-home) .docs-body{grid-template-columns:minmax(0,var(--docs-text)) var(--docs-toc);justify-content:space-between;gap:48px;padding-inline:40px 24px}
+  .docs:not(.docs-wide) .docs-fold{display:none}
+  .docs-toc{display:block;grid-column:2;grid-row:1;position:sticky;top:var(--docs-bar);align-self:start;max-height:calc(100vh - var(--docs-bar));overflow-y:auto;margin-top:-20px;padding:20px 0 28px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .docs-text{grid-column:1;grid-row:1}
+  .docs-toc .menu-title{padding-left:3px}
+}
+
+/* A place a link leads to stops clear of the bar. */
+.docs-text [id]{scroll-margin-top:20px}
+@media (min-width:960px){
+  .docs-text [id]{scroll-margin-top:calc(var(--docs-bar) + 24px)}
+}
+
+/* The page before and the page after. */
+.ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:64px}
+.ways a{display:flex;align-items:center;gap:14px;padding:16px 18px 13px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);font-weight:700;line-height:1.3;text-decoration:none;text-wrap:balance}
+.ways a:hover{border-color:var(--accent);color:var(--accent)}
+.ways a[rel="next"]{justify-content:flex-end;text-align:right}
+.ways small{display:block;color:var(--muted);font-size:14.5px;font-weight:400}
+.arrow{width:18px;height:18px;flex:none;color:var(--accent)}
+
+/* The docs home: a card for each page, the first one the way in, and one for all the recipes. */
+.docs-home .docs-body{grid-template-columns:minmax(0,1080px)}
+.docs-home section + section{margin-top:44px}
+.docs-home h2{font-size:clamp(1.45rem,2.4vw,1.75rem)}
+.docs-home h3{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em}
+.cards{display:grid;gap:14px;margin-top:16px}
+.cards li{display:grid}
+.cards a,.recipe-card{padding:20px 22px 17px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);text-decoration:none}
+.cards h3{color:var(--accent)}
+.cards a:hover{border-color:var(--accent)}
+.cards p,.recipe-card p{margin-top:8px;max-width:44ch;color:var(--muted);line-height:1.45}
+.cards a:hover h3{text-decoration:underline;text-underline-offset:4px}
+.docs-home section:first-child .cards li:first-child a{border-color:transparent;background:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.6px) 0 0/22px 22px var(--panel);color:var(--panel-ink)}
+.docs-home section:first-child .cards li:first-child a:hover{background-color:var(--plate)}
+.docs-home section:first-child .cards li:first-child h3{color:inherit;font-size:1.55rem}
+.docs-home section:first-child .cards li:first-child p{color:var(--panel-muted);font-size:18px}
+.recipe-card{display:grid;gap:14px 40px;margin-top:16px}
+.recipe-card a{color:var(--accent);text-underline-offset:4px}
+.recipe-card li{border-top:1px solid var(--rule)}
+.recipe-card li a{display:block;padding:10px 0 8px;font-weight:600;line-height:1.3;text-decoration:none}
+.recipe-card li a:hover{text-decoration:underline}
+@media (min-width:760px){
+  .docs-home section:first-child .cards{grid-template-columns:3fr 2fr}
+  .docs-home section .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .recipe-card{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+}
 
 /* The text */
-.doc{min-width:0;max-width:720px}
+.doc{min-width:0;max-width:var(--docs-text)}
 .doc > * + *{margin-top:14px}
-.doc h1{font-size:clamp(2.1rem,4.4vw,3rem)}
-.doc .lede{max-width:none;margin-top:18px}
+.docs-text > .doc:first-child > :first-child{margin-top:0}
+.doc .lede{max-width:var(--measure);margin-top:18px}
+/* Running text stops near 75 characters a line, and so do the boxes and ruled lists that hold
+   it, so their edges line up with it. Code, tables and pictures keep the full width. */
+.doc p,.doc li,.doc dd,.doc .callout,.doc .facts{max-width:var(--measure)}
 .doc h2{font-size:clamp(1.45rem,2.4vw,1.75rem);margin-top:56px}
 .doc h3{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em;margin-top:34px}
 .doc h2 + *,.doc h3 + *{margin-top:12px}
-.doc a{font-weight:600;text-underline-offset:4px}
+.doc a{color:var(--accent);font-weight:600;text-underline-offset:4px}
 .doc ul:not([class]),.doc ol:not([class]){padding-left:1.25em}
 .doc ul:not([class]){list-style:disc}
 .doc ol:not([class]){list-style:decimal}
 .doc ul:not([class]) li + li,.doc ol:not([class]) li + li{margin-top:6px}
 
-/* Code: a name or a value in a sentence, and a block to copy. */
-.doc code{font:.88em/1.4 var(--font-code);padding:2px 5px 1px;border-radius:5px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.doc pre{padding:14px 16px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);font:14px/1.55 var(--font-code);overflow-x:auto}
-.doc pre code{font:inherit;padding:0;background:none;box-shadow:none;overflow-wrap:normal}
+/* A name or a value in a sentence. */
+.doc code{font:.88em/1.4 var(--font-code);padding:2px 5px 1px;border-radius:5px;background:var(--accent-wash);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+
+/* A block of code: deep green in both schemes, with a bar that says what it is (docs/code.ts) and
+   copies it (docs/code-blocks.ts). */
+.code{border:1px solid var(--code-rule);border-radius:12px;background:var(--code);color:var(--code-ink);overflow:hidden}
+.doc :is(.code,.shells){max-width:none;margin-top:18px}
+.doc :is(.code,.shells) + :not(h2,h3){margin-top:22px}
+.doc .shells .code{margin-top:0}
+.shells{display:grid;gap:10px}
+.code-bar{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;min-height:42px;padding:0 6px 0 16px;border-bottom:1px solid var(--code-rule);background:var(--code-bar)}
+.doc p.code-bar{max-width:none}
+.code-name{min-width:0;padding-top:2px;color:var(--code-ink);font-size:14.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.copy{position:relative;display:flex;align-items:center;gap:7px;flex:none;margin-left:auto;padding:6px 10px 4px;border:0;border-radius:7px;background:none;color:var(--code-mark);font:600 14px/1.25 var(--font-body);cursor:pointer}
+.copy:hover{background:var(--code);color:var(--code-ink)}
+.copy svg{width:15px;height:15px;margin-top:-2px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.doc pre{padding:14px 16px;font:14px/1.6 var(--font-code);white-space:pre-wrap}
+.doc pre:focus-visible{outline-offset:-3px;border-radius:12px}
+.doc pre code{font:inherit;padding:0;background:none}
+.t-c{color:var(--code-comment)}
+.t-k{color:var(--code-key)}
+.t-s{color:var(--code-string)}
+.t-v{color:var(--code-value)}
+.t-f{color:var(--code-command);font-weight:600}
+.t-p{color:var(--code-mark)}
+/* An option stays whole: broken after its hyphen, a command reads as a wrong one. */
+.code:is([data-code="sh"],[data-code="powershell"]) .t-k{white-space:nowrap}
+/* Each line is a block of its own (docs/highlight.ts). A line too long for the block wraps instead of
+   running off the side, and what it wraps onto hangs two characters past the line's own indent, so it
+   still reads as one line and never as the next level of a rule file. */
+.line{display:block;padding-left:calc((var(--lead,0) + 2) * 1ch);text-indent:calc((var(--lead,0) + 2) * -1ch)}
+.line[data-lead="2"]{--lead:2}
+.line[data-lead="4"]{--lead:4}
+.line[data-lead="6"]{--lead:6}
+.line[data-lead="8"]{--lead:8}
+.line[data-lead="10"]{--lead:10}
+.line[data-lead="12"]{--lead:12}
+
+/* A number at the end of a line, for the list below that explains it. Drawn here, so it is never copied. */
+.line[data-note]{position:relative;padding-right:32px}
+.line[data-note]::after{content:attr(data-note);position:absolute;right:0;top:0}
+.line[data-note]::after,.notes li::before{display:grid;place-items:center;width:24px;height:24px;margin-top:-1px;padding-top:2px;border-radius:50%;background:var(--accent-on-panel);color:var(--card-ink);font:800 14px/1 var(--font-display);text-indent:0}
+
+/* The same command for two shells, as tabs (docs/shells.ts): one block, one bar. Without script, two blocks. */
+.shells.tabbed{gap:0;border:1px solid var(--code-rule);border-radius:12px;overflow:hidden;background:var(--code)}
+.tabbed > .code-bar{padding-left:6px}
+.tabbed .code{border:0;border-radius:0}
+.tabs{display:flex;align-self:stretch;min-width:0}
+.tabs button{position:relative;padding:3px 10px 0;border:0;background:none;color:var(--code-mark);font:600 14.5px/1.25 var(--font-body);white-space:nowrap;cursor:pointer}
+.tabs button:hover{color:var(--code-ink)}
+.tabs button[aria-selected="true"]{color:var(--code-ink)}
+.tabs button[aria-selected="true"]::after{content:"";position:absolute;inset:auto 10px -1px;height:3px;border-radius:2px 2px 0 0;background:var(--accent-on-panel)}
+.tabs button:focus-visible{outline-offset:-4px}
+/* A finger needs --hit. The copy button grows only where a finger can land. */
+@media (pointer:coarse){
+  .code-bar{min-height:var(--hit)}
+  .copy::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) 0}
+  .tabs button{min-height:var(--hit)}
+  .fold a,.docs-nav a,.recipe-card :is(h3,li) a{display:flex;align-items:center;min-height:var(--hit)}
+  .crumbs a,.docs-mark{position:relative}
+  .doc .more a{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+  .recipe-card h3{margin-block:-12px -7px}
+  .crumbs a::after,.docs-mark::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) -6px}
+  .docs-pick a[aria-current]::before{top:50%}
+}
 
 /* Tables */
 .doc table{width:100%;border-collapse:collapse;font-size:16px;line-height:1.4}
 .doc th,.doc td{padding:10px 18px 8px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-.doc th{font-weight:600;font-size:14.5px;color:var(--muted)}
+.doc th{border-bottom:2px solid var(--accent);font-weight:700;font-size:15px;color:var(--ink)}
 .doc th:last-child,.doc td:last-child{padding-right:0}
 .doc td:first-child{white-space:nowrap}
 
-/* A plain statement of what is missing. Marked by its heading and its bar, not by colour alone. */
-.callout{padding:14px 18px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);border-left:5px solid var(--ask-ink)}
-.callout strong{display:block}
-.callout p{margin-top:4px;color:var(--muted)}
+/* A note, or a warning: a tint, an icon (docs/parts.ts) and its first words in bold. Neither takes a
+   colour or a line style of a signal: those mean allow, ask and block. */
+.callout{--tone:var(--accent);--tint:var(--accent-wash);display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 14px;padding:15px 20px 13px 16px;border-radius:12px;background:var(--tint)}
+.callout[data-kind="warning"]{--tone:var(--warn);--tint:var(--warn-wash)}
+.doc .callout{margin-block:22px}
+.callout-icon{width:24px;height:24px;grid-row:1 / span 9;fill:none;stroke:var(--tone);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.callout > :not(.callout-icon){grid-column:2}
+.callout > strong{color:var(--tone);line-height:1.4}
+.callout p strong{color:var(--tone)}
+.callout > * + p{margin-top:4px}
+.callout > .callout-icon + p{margin-top:0}
+.doc .callout a{color:inherit}
+.doc .callout code{background:color-mix(in srgb,var(--tone) 12%,transparent)}
+
 /* A recording on a docs page: the full width of the text, never wider. */
 .demo{margin:24px 0}
-.demo img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--rule);background:var(--surface)}
-.demo figcaption{margin-top:8px;font-size:14.5px;color:var(--muted)}
-.doc .callout{margin-top:22px}
+.demo img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule);background:var(--surface)}
+.demo figcaption{max-width:var(--measure);margin-top:10px;font-size:14.5px;color:var(--muted)}
 
-/* The six steps of the pipeline */
-.steps{counter-reset:step;margin-top:18px;border-top:1px solid var(--rule)}
-.steps li{counter-increment:step;display:grid;grid-template-columns:44px minmax(0,1fr);padding:14px 0 12px;border-bottom:1px solid var(--rule)}
-.steps li::before{content:counter(step);font:800 24px/1.15 var(--font-display);font-variant-numeric:tabular-nums}
-.steps strong{display:block}
-.steps p{margin-top:2px;color:var(--muted)}
+/* A choice between two ways on: the first is the one most readers want. */
+.choices{display:grid;gap:14px;margin-top:20px}
+.doc .choice{display:flex;flex-direction:column;padding:20px 22px 18px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);color:var(--ink);font-weight:400;text-decoration:none}
+.choice svg{width:auto;height:52px;align-self:flex-start;margin-bottom:16px;fill:none;stroke:var(--sleeper);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.choice .end{fill:var(--accent);stroke:none}
+.choice .hub{fill:var(--surface);stroke:var(--accent);stroke-width:4}
+.choice strong{color:var(--accent);font:800 1.25rem/1.2 var(--font-display);letter-spacing:-.01em}
+.choice span{margin-top:8px;color:var(--muted);line-height:1.45}
+.doc .choice:hover{border-color:var(--accent)}
+.choice:hover strong{text-decoration:underline;text-underline-offset:4px}
+.doc .choice-main{border-color:transparent;background:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.6px) 0 0/22px 22px var(--panel);color:var(--panel-ink)}
+.doc .choice-main:hover{background-color:var(--plate)}
+.choice-main svg{stroke:var(--sleeper-on-panel)}
+.choice-main .end{fill:var(--panel-ink)}
+.choice-main .hub{fill:var(--panel);stroke:var(--accent-on-panel)}
+.choice-main strong{color:var(--panel-ink)}
+.choice-main span{color:color-mix(in srgb,var(--panel-ink) 45%,var(--panel-muted))}
+.choice-main:focus-visible{outline-color:var(--accent)}
 
-/* Allow, ask, block: the same lines as the map on the front page. */
-.doc .outcomes{margin-top:18px;padding:6px 18px}
-.outcomes li{display:grid;grid-template-columns:38px minmax(0,1fr);gap:16px;padding:14px 0 12px}
+/* A ticket: what a long piece of work needs, takes and gives, before its first step. Punched at both ends. */
+.doc .ticket{position:relative;display:grid;margin:20px 0 22px;padding:8px 32px;overflow:hidden;border-radius:12px;background:var(--accent-wash)}
+.ticket::before,.ticket::after{content:"";position:absolute;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--paper)}
+.ticket::before{left:-13px}
+.ticket::after{right:-13px}
+.ticket > div{padding:14px 0 12px}
+.ticket > div + div{border-top:1px solid color-mix(in srgb,var(--accent) 26%,var(--paper))}
+.ticket dt{color:var(--accent);font:800 1.1rem/1.2 var(--font-display);letter-spacing:-.01em}
+.ticket dd{margin:6px 0 0;font-size:16px;line-height:1.45}
+
+/* Steps that follow each other, as stations on one track: two rails on sleepers, a number at each
+   station, and a buffer at the end of the line. */
+.stations,.steps{--at:20px;--ties:var(--sleeper);--under:var(--paper)}
+.doc .stations{margin-top:30px}
+.doc .stations > li{position:relative;max-width:none;padding:0 0 44px 62px}
+:is(.stations,.steps) > li::before{content:"";position:absolute;left:calc(var(--at) - 8px);top:0;bottom:0;width:16px;background:linear-gradient(var(--ties),var(--ties)) 3px 0/2px 100% no-repeat,linear-gradient(var(--ties),var(--ties)) 11px 0/2px 100% no-repeat,repeating-linear-gradient(var(--ties) 0 3px,transparent 3px 11px)}
+.stations > li:last-child{padding-bottom:20px}
+.stations > li:last-child::after{content:"";position:absolute;left:calc(var(--at) - 17px);bottom:0;width:34px;height:7px;border-radius:3px;background:var(--accent)}
+.stations > li > * + *{margin-top:14px}
+.doc .stations h3{min-height:40px;margin:0;padding-top:8px;font-size:1.35rem}
+.stop{position:absolute;z-index:1;left:calc(var(--at) - 20px);top:0;display:grid;place-items:center;width:40px;height:40px;padding-top:3px;border:4px solid var(--accent);border-radius:50%;background:var(--paper);box-shadow:0 0 0 4px var(--paper);color:var(--accent);font:800 18px/1 var(--font-display);letter-spacing:0;font-variant-numeric:tabular-nums}
+/* The full stop after the number is for a reader who hears the page. */
+.stop span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* A part that stays closed until it is asked for: another way to do a step, a product, a trouble. */
+.other-way,.topic{border-block:1px solid var(--rule)}
+.doc .other-way{margin-block:20px}
+.folds{margin-top:20px}
+.topic + .topic{border-top:0}
+:is(.other-way,.topic) > summary{display:flex;align-items:center;gap:12px;min-height:50px;padding:7px 4px 5px;list-style:none;cursor:pointer}
+:is(.other-way,.topic) > summary::-webkit-details-marker{display:none}
+.other-way > summary{color:var(--accent);font-weight:600}
+:is(.other-way,.topic) > summary:hover{color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+.doc .topic h3{margin:0;font-size:1.1rem}
+:is(.other-way,.topic) > summary .chevron{width:18px;height:18px;margin-top:-4px;color:var(--accent)}
+:is(.other-way,.topic)[open] > summary .chevron{transform:rotate(180deg)}
+:is(.other-way,.topic) > :not(summary){margin-bottom:0}
+:is(.other-way,.topic) > * + *{margin-top:14px}
+:is(.other-way,.topic) > summary + *{margin-top:6px}
+:is(.other-way,.topic) > :last-child:not(summary){margin-bottom:22px}
+
+/* The six steps every message goes through: the same track, on the panel. */
+.doc .panel{margin-top:20px}
+.doc .pipeline{padding:26px 26px 20px}
+.steps{--ties:var(--sleeper-on-panel);counter-reset:step}
+.doc .steps li{counter-increment:step;position:relative;max-width:none;padding:0 0 26px 60px}
+.steps li > div::before{content:counter(step);position:absolute;z-index:1;left:0;top:0;display:grid;place-items:center;width:40px;height:40px;padding-top:3px;border:4px solid var(--accent-on-panel);border-radius:50%;background:var(--housing);box-shadow:0 0 0 4px var(--panel);color:var(--panel-ink);font:800 18px/1 var(--font-display)}
+.steps li:last-child{padding-bottom:16px}
+.steps li:last-child::before{display:none}
+.steps strong{display:block;padding-top:9px;font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em}
+.steps p{margin-top:6px;color:color-mix(in srgb,var(--panel-ink) 45%,var(--panel-muted))}
+.steps .leads{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px;color:var(--panel-ink);font-size:15px;font-weight:600}
+.doc .pipeline-foot{max-width:none}
+.pipeline-foot{padding-top:14px;border-top:1px solid rgba(255,255,255,.16);font-weight:600}
+.doc .panel a{color:var(--accent-on-panel)}
+.doc .panel code{background:rgba(0,0,0,.26);color:var(--panel-ink)}
+
+/* Allow, ask, block: each a stretch of line with its own signal, as on the map. */
+.sign{position:relative;height:46px}
+.sign > svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.sign .signal{left:50%;top:50%;cursor:default}
+.sign .signal:hover i{transform:none}
+.doc .outcomes{display:grid;gap:0 30px;padding:12px 26px 14px}
+.doc .outcomes li{max-width:none;padding:14px 0 16px}
 .outcomes li + li{border-top:1px solid rgba(255,255,255,.14)}
-.outcomes svg{width:38px;height:14px;margin-top:6px;overflow:visible}
-.outcomes strong{font-weight:600}
-.outcomes p{margin-top:2px;font-size:16px;color:var(--panel-muted)}
-.outcomes code{background:rgba(0,0,0,.24);box-shadow:none;color:var(--panel-ink)}
+.outcomes strong{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em}
+.outcomes .sign + div{margin-top:12px}
+.outcomes .stamp{margin-left:8px}
+.outcomes p{margin-top:8px;font-size:16px;color:color-mix(in srgb,var(--panel-ink) 45%,var(--panel-muted))}
 
-/* Limits: one under the other here, three across on the front page. */
-.doc .limits{grid-template-columns:minmax(0,1fr);margin-top:18px}
-.doc .limits li{padding:16px 0 14px;font-size:18px;font-weight:600}
-.doc .limits li + li{border-top:1px solid var(--rule)}
-.doc .limits li span{margin-top:4px;font-weight:400}
+/* What is always blocked: each item on a barred line. */
+.barred{margin-top:14px}
+.doc .barred li{position:relative;padding:8px 0 6px 50px}
+.barred li::before{content:"";position:absolute;left:0;top:calc(8px + .75em);width:34px;height:3px;margin-top:-2px;border-radius:2px;background:var(--rule)}
+.barred li::after{content:"";position:absolute;left:14px;top:calc(8px + .75em);width:5px;height:18px;margin-top:-9.5px;border-radius:3px;background:var(--stop-ink)}
 
-/* The way on to the next page */
-.doc .next{margin-top:56px;padding-top:18px;border-top:1px solid var(--rule)}
+/* What each numbered line of a rule file decides, with the stamp the engine gives. */
+.notes{counter-reset:note;display:grid;gap:0 32px;margin-top:14px}
+.doc .notes li{counter-increment:note;display:grid;grid-template-columns:24px 76px minmax(0,1fr);gap:0 14px;align-items:start;max-width:none;padding:14px 0 11px;border-bottom:1px solid var(--rule)}
+.notes li::before{content:counter(note);background:var(--accent);color:var(--paper)}
+.notes p{line-height:1.45}
+
+/* A team as a small map (docs/team-map.ts), and the same in words with the stamps. */
+.doc .team-map{display:grid;gap:6px 28px;align-items:center;padding:20px 22px}
+.team-map > svg{display:block;width:100%;max-width:400px;height:auto;margin-inline:auto;overflow:visible}
+.team-map .plate{fill:var(--plate);stroke:rgba(255,255,255,.16)}
+.team-map text{fill:var(--panel-ink);font:600 15px var(--font-body)}
+.team-map .id,.team-map .topic{fill:var(--panel-muted);font:400 12.5px var(--font-code)}
+.lamp-allow{color:var(--go)}
+.lamp-ask{color:var(--ask)}
+.lamp-block{color:var(--stop)}
+.team-map .head{fill:var(--housing);stroke:currentColor;stroke-width:2}
+.team-map .glow{fill:color-mix(in srgb,currentColor 20%,var(--panel))}
+.doc .team-lines li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;align-items:center;max-width:none;padding:13px 0 10px}
+.team-lines li + li{border-top:1px solid rgba(255,255,255,.14)}
+.team-lines p{grid-column:1;font-size:15.5px;line-height:1.35}
+.team-lines strong{display:block;font-weight:600}
+.team-lines span:not(.stamp){color:var(--panel-muted)}
+.team-lines .stamp{grid-column:2;grid-row:1 / span 2}
+.doc .team-map + .code{margin-top:14px}
+
+/* The three questions of a bot's risk facts. */
+.doc .questions{display:grid;gap:0;padding:8px 26px}
+.doc .questions li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 16px;align-items:center;max-width:none;padding:16px 0 14px;line-height:1.4}
+.questions li + li{border-top:1px solid rgba(255,255,255,.14)}
+.questions svg{width:32px;height:32px;fill:none;stroke:var(--accent-on-panel);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Statements with their reasons: what bobo does not do, and what is not built. */
+.entries{margin-top:18px;border-top:1px solid var(--rule)}
+.doc .entries li{display:grid;gap:4px 32px;max-width:none;padding:16px 0 13px;border-bottom:1px solid var(--rule)}
+.entries strong{font-weight:700;line-height:1.35;text-wrap:balance}
+/* What is built: a station of the accent for each. */
+.built{margin-top:12px}
+.doc .built li{position:relative;padding:5px 0 5px 28px}
+.built li::before{content:"";position:absolute;left:2px;top:calc(5px + .75em);width:13px;height:13px;margin-top:-8px;border:3px solid var(--accent);border-radius:50%}
+/* Two places side by side: a yes stands out, a no steps back. */
+.doc .where{margin-block:18px 30px;padding:10px 24px 8px}
+.doc .where th{color:var(--panel-ink);border-color:var(--accent-on-panel)}
+.doc .where td{border-color:rgba(255,255,255,.14)}
+.doc .where tr:last-child td{border-bottom:0}
+.doc .compare td:first-child{white-space:normal}
+.doc .compare :is(th,td):not(:first-child){width:22%}
+.compare td:not(:first-child){font-weight:700;color:var(--accent-on-panel)}
+.compare td.no{font-weight:400;color:var(--panel-muted)}
+
+@media (min-width:700px){
+  .choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc .ticket{grid-template-columns:4fr 5fr 7fr;padding:12px 34px}
+  .ticket > div{padding:12px 22px 10px 0}
+  .ticket > div + div{padding-left:22px;border-top:0;border-left:1px solid color-mix(in srgb,var(--accent) 26%,var(--paper))}
+  .ticket > div:last-child{padding-right:0}
+  .doc .outcomes{grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 26px 12px}
+  .outcomes li + li{border-top:0}
+  .doc .team-map{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .doc .entries li{grid-template-columns:minmax(0,13fr) minmax(0,27fr)}
+}
 
 /* Footer: the note only. */
-.docs-foot{padding-top:56px}
+.docs-foot{max-width:var(--docs-wrap);padding-top:56px;padding-bottom:36px}
 
-@media (max-width:880px){
-  .docs{grid-template-columns:minmax(0,1fr);padding-top:20px}
-  .docs-nav{position:static}
-  .docs-nav p{display:none}
-  .docs-nav ul{display:flex;flex-wrap:wrap;gap:8px;margin-top:0;border-left:0}
-  .docs-nav a{margin-left:0;padding:8px 14px 6px;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--rule);font-size:15px}
-  .docs-nav a[aria-current="page"]{background:var(--ink);color:var(--paper);box-shadow:none}
-}
 @media (max-width:640px){
   .doc h2{margin-top:44px}
+  .docs-top{padding-inline:16px}
+  .docs-body{padding:26px 16px 0}
+  .masthead{padding-inline:16px}
+  .fold summary,.fold nav{padding-inline:16px}
+  .ways{grid-template-columns:minmax(0,1fr);margin-top:48px}
   .doc pre{font-size:13px;padding:12px}
+  .code-bar{padding-left:12px}
   .doc table{font-size:15px}
   .doc th,.doc td{padding-right:12px}
-  .steps li{grid-template-columns:34px minmax(0,1fr)}
-  .outcomes li{gap:12px}
+  /* Three columns do not fit a phone. Each row stacks: its name, then every other cell at the full
+     width, with its column's heading in front (docs/parts.ts). */
+  .doc .stack,.doc .stack :is(tbody,tr,td){display:block}
+  .doc .stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .doc .stack tr{padding:13px 0 11px;border-bottom:1px solid var(--rule)}
+  .doc .stack tr:first-child{border-top:2px solid var(--accent)}
+  .doc .stack td{padding:0;border:0;font-size:16px;line-height:1.5}
+  .doc .stack td + td{margin-top:5px}
+  .doc .stack td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-weight:600}
+  /* The track keeps to the edge of a phone, and code runs over it at the full width. */
+  .stations{--at:15px}
+  .doc .stations > li{padding-left:42px}
+  .stop{width:32px;height:32px;left:calc(var(--at) - 16px);font-size:15px;border-width:3px;padding-top:2px}
+  .doc .stations h3{min-height:32px;padding-top:4px;font-size:1.25rem}
+  .stations > li > :is(.code,.shells),.stations .other-way > :is(.code,.shells){position:relative;margin-left:-42px}
+  .callout{padding:14px 16px 12px 14px;gap:0 12px}
+  .doc .pipeline{padding:18px 14px 14px}
+  .steps{--at:16px}
+  .doc .steps li{padding-left:46px}
+  .steps li > div::before{width:32px;height:32px;font-size:15px;border-width:3px;padding-top:2px}
+  .steps strong{padding-top:6px}
+  .doc .outcomes,.doc .questions,.doc .where{padding-inline:16px}
+  .doc .team-map{padding:14px 14px 6px}
+  .doc .notes li{grid-template-columns:24px minmax(0,1fr);row-gap:6px}
+  .notes .stamp{justify-self:start}
+  .notes p{grid-column:1 / -1}
 }
 
 /* The page for an address that has no page. */
-.lost{padding-top:56px;padding-bottom:24px}
+.lost{max-width:var(--docs-wrap);padding-top:56px;padding-bottom:24px}
+.lost h1{font-size:clamp(2.1rem,4.4vw,3rem)}

@@ -12,16 +12,13 @@
 
 <!-- docs:header -->
 
-<div class="docs wrap">
-  <!-- docs:nav -->
-
   <main class="doc">
     <h1>The rule file</h1>
     <p class="lede">The rule file says which of your bots may send messages to which, on which topics, and what happens to each message. Anything it does not allow is blocked.</p>
     <p>It is one YAML file. The hub reads it when it starts: <a href="/docs/getting-started/#run">Getting started</a> shows how to point the hub at yours.</p>
 
     <h2 id="example">A complete example</h2>
-    <pre tabindex="0"><code data-rule-file>bots:
+    <pre tabindex="0" data-code="yaml" data-notes="7 11 16 19 24 27"><code data-rule-file>bots:
   whatsapp: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
   finance:  { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
@@ -49,15 +46,15 @@ never_leaves:
 defaults:
   unlisted_pair: block
 </code></pre>
-    <p>What this file decides:</p>
-    <ul>
-      <li><code>whatsapp</code> may send to <code>calendar</code> on the topic <code>scheduling</code>. Those messages are delivered.</li>
-      <li><code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer only yes or no. Because <code>whatsapp</code> writes to <code>calendar</code> freely, what strangers write can reach <code>calendar</code>, so these questions and their answers are held for you. See <a href="/docs/decisions/#path-check">the path check</a>.</li>
-      <li>Anything <code>whatsapp</code> sends to <code>finance</code> is held for you, on every topic.</li>
-      <li>A message from <code>finance</code> to <code>whatsapp</code> is blocked.</li>
-      <li>No rule covers <code>calendar</code> to <code>whatsapp</code>, so <code>defaults.unlisted_pair</code> applies: blocked.</li>
-      <li>A card number or a bank account number in anything <code>finance</code> sends blocks that message.</li>
-    </ul>
+    <p>What this file decides, number by number:</p>
+    <ol class="notes">
+      <li><span class="stamp s-passed">Passed</span><p><code>whatsapp</code> may send to <code>calendar</code> on the topic <code>scheduling</code>. Those messages are delivered.</p></li>
+      <li><span class="stamp s-held">Held</span><p><code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer only yes or no. Because <code>whatsapp</code> writes to <code>calendar</code> freely, what strangers write can reach <code>calendar</code>, so these questions and their answers are held for you. See <a href="/docs/decisions/#path-check">the path check</a>.</p></li>
+      <li><span class="stamp s-held">Held</span><p>Anything <code>whatsapp</code> sends to <code>finance</code> is held for you, on every topic.</p></li>
+      <li><span class="stamp s-refused">Refused</span><p>A message from <code>finance</code> to <code>whatsapp</code> is blocked.</p></li>
+      <li><span class="stamp s-refused">Refused</span><p>A card number or a bank account number in anything <code>finance</code> sends blocks that message.</p></li>
+      <li><span class="stamp s-refused">Refused</span><p>No rule covers <code>calendar</code> to <code>whatsapp</code>, so <code>defaults.unlisted_pair</code> applies: blocked.</p></li>
+    </ol>
 
     <h2 id="bots">Bots</h2>
     <p>List every bot that takes part, by id. An id is 1 to 32 lowercase letters, digits and <code>-</code>, starting with a letter. A message from or to a bot that is not listed is blocked.</p>
@@ -72,14 +69,16 @@ defaults:
         <tr><td><code>acts_outside</code></td><td>Can it act outside bobo: send email, post, pay, make web requests?</td></tr>
       </tbody>
     </table>
-    <p>bobo does not check these answers. They are what you say about the bot.</p>
+    <div class="callout" data-kind="warning">
+      <strong>bobo does not check these answers. They are what you say about the bot.</strong>
+    </div>
     <p>The facts feed the <a href="/docs/decisions/#path-check">path check</a>: when a sender and a receiver together have all three, an <code>allow</code> rule is treated as <code>ask</code>. In the example, changing the third rule to <code>allow</code> would change nothing. <code>whatsapp</code> reads untrusted content and acts outside, and <code>finance</code> holds sensitive data, so those messages would still be held.</p>
     <p>A bot that strangers' words can reach through other bots, without you seeing them, counts as reading untrusted content too. In the example that is <code>calendar</code>.</p>
     <p>There is one way past the path check, and you have to write it on the rule yourself: <a href="#without-approval"><code>without_approval</code></a>.</p>
 
     <h2 id="rules">Rules</h2>
     <p>Each rule covers messages from any bot in <code>from</code> to any bot in <code>to</code>, on any topic in <code>topics</code>.</p>
-    <table>
+    <table class="stack">
       <thead>
         <tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">Meaning</th></tr>
       </thead>
@@ -105,7 +104,7 @@ defaults:
     <h3 id="without-approval">Without approval</h3>
     <p>Say you talk to one bot all day, and a second bot holds your money. You want to ask the first one whether you can afford something and get a yes or a no, without approving every question. The two bots together have all three risk facts, so the path check would hold every question.</p>
     <p><code>without_approval</code> on a rule lets such a question through, and its answer back, with nobody asked:</p>
-    <pre tabindex="0"><code data-rule-file="without-approval">bots:
+    <pre tabindex="0" data-code="yaml"><code data-rule-file="without-approval">bots:
   everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
 
@@ -135,8 +134,13 @@ rules:
       <li>The log names the rule on every message that passed this way, with the reason <code>without_approval</code>.</li>
       <li>A question that was held and that you then allowed yourself does not count toward <code>per_day</code>.</li>
     </ul>
-    <p data-cost="without-approval">What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
-    <p>Two things to know today. There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again. Both are on the <a href="/docs/limits/">limits</a> page.</p>
+    <div class="callout" data-kind="warning">
+      <p data-cost="without-approval"><strong>What it costs you:</strong> each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
+    </div>
+    <div class="callout" data-kind="note">
+      <strong>The count comes from the log.</strong>
+      <p>On your own machine the log is in memory, so a hub that is restarted starts counting again. On Cloudflare the log is kept. You read the log on your hub's page <strong>What happened</strong>.</p>
+    </div>
     <p>The <a href="/cookbook/talk-and-trust/">first recipe in the cookbook</a> is built on this rule, with a map to try it on.</p>
 
     <h2 id="never-leaves">never_leaves</h2>
@@ -161,10 +165,7 @@ rules:
     </ul>
     <p>Comments and quotes are fine. JSON is YAML, so the file may also be written as JSON.</p>
     <p>The full reference, field by field, is <code>docs/policy/rule-file.md</code> in the repository.</p>
-
-    <p class="next"><a href="/docs/decisions/">Next: how a message is decided</a></p>
   </main>
-</div>
 
 <!-- docs:footer -->
 

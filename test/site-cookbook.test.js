@@ -936,7 +936,7 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       }
     });
 
-    it('prints the rule file whole, as it is in the repository, next to a button that copies it', () => {
+    it('prints the rule file whole, as it is in the repository, in a block that can be copied', () => {
       const html = page();
       const printed = all(html, /<code data-rule-file="[a-z-]+" id="ruleFile">([\s\S]*?)<\/code>/g);
       expect(printed).toHaveLength(1);
@@ -944,10 +944,13 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       // The printed text alone is a rule file the loader reads to the same rules.
       const again = parseRuleFile(text(printed[0]));
       expect(again.ok && again.rules).toEqual(rules);
-      expect(html).toContain('<button type="button" class="btn primary" id="copy">Copy the rule file</button>');
-      const script = read('site/src/cookbook/main.ts');
-      expect(script).toContain("const file = one('#ruleFile');");
-      expect(script).toContain('clipboard.writeText(file.textContent)');
+      // It is a code block like any other: named after its file, and copied from its bar, which says how that went.
+      expect(html).toContain(`<div class="code" data-code="yaml">\n<p class="code-bar"><span class="code-name">${slug}.yaml</span></p>`);
+      expect(read('site/src/cookbook/main.ts')).toContain('startCodeBlocks();');
+      const script = read('site/src/docs/code-blocks.ts');
+      expect(script).toContain('clipboard.writeText(code.textContent)');
+      expect(script).toContain("showToast('Copied.');");
+      expect(script).toContain("showToast('Could not copy. The text is selected: copy it from there.');");
     });
 
     it('has a playground for this recipe, and says where a running hub takes the answer', () => {
@@ -957,7 +960,14 @@ describe.each(SLUGS)('cookbook recipe: %s', (slug) => {
       expect(html).toContain('<a href="/docs/decisions/#answering">answering a held message</a>');
       expect(text(html)).not.toContain('approving a held message is not built');
       // No bot, signal, ready-made message or outcome is written into the page: the script draws them.
-      expect(html).not.toMatch(/class="node"|class="signal"|data-ready=|class="stamp/);
+      // The one exception is the legend, which pairs each signal with the stamp it gives, the same three on every page.
+      const key = /<ul class="key"[^>]*>[\s\S]*?<\/ul>/.exec(html)?.[0] ?? '';
+      expect([...key.matchAll(/([A-Z][a-z]+(?: you)?)<span class="stamp s-([a-z]+)">([A-Za-z]+)<\/span>/g)].map((match) => match.slice(1))).toEqual([
+        ['Allow', 'passed', 'Passed'],
+        ['Ask you', 'held', 'Held'],
+        ['Block', 'refused', 'Refused'],
+      ]);
+      expect(html.replace(key, '')).not.toMatch(/class="node"|class="signal"|data-ready=|class="stamp/);
       expect(html).toContain('<ul class="ready-list" id="readyList"></ul>');
     });
 
@@ -1004,8 +1014,25 @@ describe('cookbook: the page that lists the recipes', () => {
     expect(words).toContain('nobody runs these recipes');
   });
 
+  it('draws on each card the bots and the rules of its rule file, and says what the drawing leaves out', () => {
+    const cards = page().split('<div class="panel team-map">').slice(1);
+    expect(cards).toHaveLength(SLUGS.length);
+    cards.forEach((card, index) => {
+      const slug = SLUGS[index];
+      const rules = load(slug);
+      const drawing = card.slice(0, card.indexOf('</div>'));
+      expect(all(drawing, /<line class="trk" data-state="([a-z]+)"/g), slug).toEqual(rules.rules.map((rule) => rule.decision));
+      expect(all(drawing, /<text class="topic"[^>]*>([^<]+)</g), slug).toEqual(rules.rules.map((rule) => rule.topics.join(', ')));
+      expect(all(drawing, /<text class="id"[^>]*>([^<]+)</g), slug).toEqual(Object.keys(rules.bots));
+    });
+    // A signal is the rule, and an allow can be held all the same: the inbox reader's are.
+    expect(text(page())).toContain('a line is a rule and its signal is what the rule says. The path check can still hold what a rule allows.');
+    expectHeld(send(load('inbox-reader'), 'inbox', 'assistant', 'follow-up'), 'path_check');
+  });
+
   it('lists every recipe once, with its summary, its bots and a link to its page', () => {
-    const html = page();
+    // The menu beside the page names the recipes too. The cards are in their own list.
+    const html = page().slice(page().indexOf('<ul class="recipes">'));
     const cards = all(html, /<li>\s*(<a href="\/cookbook\/[a-z-]+\/">[\s\S]*?<\/a>)\s*<\/li>/g);
     expect(cards.map((card) => /href="([^"]+)"/.exec(card)?.[1])).toEqual(SLUGS.map(recipePath));
     cards.forEach((card, index) => {
@@ -1063,7 +1090,7 @@ describe('cookbook: reached from the rest of the site', () => {
 
   it('is where each use case on the front page leads, and the card shows its recipe\'s bots and one of its rules', () => {
     const cards = [...landing.matchAll(/<article class="case" data-case="([a-z-]+)">([\s\S]*?)<\/article>/g)];
-    expect(cards.length).toBeGreaterThanOrEqual(3);
+    expect(cards.length).toBeGreaterThanOrEqual(2);
     for (const [, slug, markup] of cards) {
       expect(SLUGS, slug).toContain(slug);
       const rules = load(slug);

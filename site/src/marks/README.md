@@ -9,16 +9,15 @@ If an owner asks for a mark to be removed, delete the file, its rule in `marks.c
 | File | Mark of | Source | Fetched |
 | --- | --- | --- | --- |
 | `claude-code.svg` | Claude Code (Anthropic) | Simple Icons 16.38.1, `icons/claudecode.svg` | 2026-11-28 |
-| `claude.svg` | Claude (Anthropic) | Simple Icons 16.38.1, `icons/claude.svg` | 2026-11-28 |
 | `cursor.svg` | Cursor (Anysphere) | Simple Icons 16.38.1, `icons/cursor.svg` | 2026-11-28 |
 | `github-copilot.svg` | GitHub Copilot (GitHub) | Simple Icons 16.38.1, `icons/githubcopilot.svg` | 2026-11-28 |
 | `gemini.svg` | Gemini (Google) | Simple Icons 16.38.1, `icons/googlegemini.svg` | 2026-11-28 |
 | `cline.svg` | Cline (Cline Bot) | Simple Icons 16.38.1, `icons/cline.svg` | 2026-11-28 |
-| `openai.svg` | OpenAI, shown for Codex and ChatGPT | OpenAI's own logo pack, linked from its brand page: `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg` | 2026-11-28 |
+| `openai.svg` | OpenAI, shown for Codex | OpenAI's own logo pack, linked from its brand page: `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg` | 2026-11-28 |
 | `openclaw.svg` | OpenClaw | The OpenClaw repository, `apps/macos/AppIconDesigns/Clawmark.icon/Assets/molty.svg` | 2026-11-28 |
 
 Simple Icons is the open icon set at `github.com/simple-icons/simple-icons`. Its files are released under CC0 1.0; the marks themselves stay the trademarks of their owners. The OpenClaw repository is `github.com/openclaw/openclaw`, under the MIT licence.
 
-Grok (xAI) is shown by its name alone, in the row of products that cannot connect yet. Simple Icons has no mark for it. Add one only from xAI's own brand page, with its row in the table above.
+The row of apps not tried yet (the Claude apps, ChatGPT and Grok) shows names only, with no marks: a mark stands only for a product that connects today. When one of them moves to the working row, add its mark then, from its owner's brand page or a well-kept open icon set, with its row in the table above.
 
 Before adding a mark, read the owner's brand page. A product is shown as connecting today only if its own documentation shows it can add an MCP server by address and send a key in a request header: see the site section of `CONTRIBUTING.md`.

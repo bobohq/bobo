@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 
-import { defineConfig } from 'vite';
+import { defineConfig, runnerImport } from 'vite';
 
 // Written with their extensions: Node loads this file and what it imports as they are.
 import { COOKBOOK_FILE, COOKBOOK_PATH, RECIPES, recipeFile, recipePath } from './src/cookbook/recipes.ts';
 import { withCookbook } from './src/cookbook/render.ts';
 import { siteFooter, siteHeader, withDocsChrome } from './src/docs/chrome.ts';
-import { DOCS_PAGES, docsFile, docsPath } from './src/docs/pages.ts';
+import { DOCS_HOME, DOCS_PAGES, docsFile, docsPath } from './src/docs/pages.ts';
 import { SITE_ORIGIN, withLaunch } from './src/launch.ts';
 
 // The policy the built pages run under: nothing from another origin, and no
@@ -23,9 +23,13 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'none'",
 ].join('; ');
 
-/** The docs page a file is, if it is one: site/docs/<slug>/index.html. */
-const docsSlug = (filename: string): string | undefined =>
-  /\/docs\/([^/]+)\/index\.html$/.exec(filename.replaceAll('\\', '/'))?.[1];
+/** The docs page a file is, if it is one: the docs home, or site/docs/<slug>/index.html. */
+const docsPage = (filename: string): { slug: string | undefined } | undefined => {
+  const file = filename.replaceAll('\\', '/');
+  if (file.endsWith(`/${DOCS_HOME.file}`)) return { slug: undefined };
+  const slug = /\/docs\/([^/]+)\/index\.html$/.exec(file)?.[1];
+  return slug === undefined ? undefined : { slug };
+};
 
 /** The cookbook page a file is, if it is one: the list of recipes, or site/cookbook/<slug>/index.html. */
 const cookbookPage = (filename: string): { slug: string | undefined } | undefined => {
@@ -39,12 +43,21 @@ const cookbookPage = (filename: string): { slug: string | undefined } | undefine
 const recipeRuleFile = (slug: string): string =>
   readFileSync(new URL(`./src/cookbook/recipes/${slug}.yaml`, import.meta.url), 'utf8');
 
+// The maps of the teams page and of the list of recipes run the policy engine, whose imports name no file
+// extension. Vite loads such a module; Node, which loads this file, would not.
+const { module: teams } = await runnerImport<typeof import('./src/docs/team-map')>('./src/docs/team-map.ts', {
+  root: import.meta.dirname,
+  configFile: false,
+  logLevel: 'error',
+});
+
 /** The page shown for an address that has no page. It is in no list and no sitemap. */
 const NOT_FOUND_FILE = '404.html';
 
 /** Every page a visitor can be sent to, by its path. The sitemap lists exactly these. */
 const PAGE_PATHS = [
   '/',
+  DOCS_HOME.path,
   ...DOCS_PAGES.map((page) => docsPath(page.slug)),
   COOKBOOK_PATH,
   ...RECIPES.map((recipe) => recipePath(recipe.slug)),
@@ -80,6 +93,7 @@ export default defineConfig({
     rolldownOptions: {
       input: [
         'index.html',
+        DOCS_HOME.file,
         ...DOCS_PAGES.map((page) => docsFile(page.slug)),
         COOKBOOK_FILE,
         ...RECIPES.map((recipe) => recipeFile(recipe.slug)),
@@ -89,14 +103,23 @@ export default defineConfig({
   },
   plugins: [
     {
-      // Every docs page gets the same top bar, list of pages and footer.
+      // Every docs page gets the same shell: top bar, menu, masthead, contents and footer.
       name: 'docs-chrome',
       transformIndexHtml: {
         order: 'pre',
         handler: (html, context) => {
-          const slug = docsSlug(context.filename);
-          return slug === undefined ? html : withDocsChrome(html, slug);
+          const page = docsPage(context.filename);
+          return page === undefined ? html : withDocsChrome(html, page.slug);
         },
+      },
+    },
+    {
+      // A team on a docs page gets a map, drawn from the rule file of its recipe.
+      name: 'team-maps',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) =>
+          html.replace(/<!-- team-map:([a-z-]+) -->/g, (_marker, slug: string) => teams.teamMap(slug, recipeRuleFile(slug))),
       },
     },
     {
@@ -106,7 +129,7 @@ export default defineConfig({
         order: 'pre',
         handler: (html, context) => {
           const page = cookbookPage(context.filename);
-          return page === undefined ? html : withCookbook(html, page.slug, recipeRuleFile);
+          return page === undefined ? html : withCookbook(html, page.slug, recipeRuleFile, (slug) => teams.teamDrawing(slug, recipeRuleFile(slug)));
         },
       },
     },

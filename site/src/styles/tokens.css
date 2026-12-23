@@ -34,20 +34,76 @@
   /* Commands and rule files, on the docs pages. The visitor's own monospace face: no second font is downloaded. */
   --font-code:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
   --wrap:1120px;
+  /* The longest line of running text on a docs page: about 75 characters of Overpass, whose figures run wide, so in em. */
+  --measure:37em;
+  /* The least a fingertip needs. On a touch screen, every control that stands on its own is this tall. */
+  --hit:44px;
+  /* The hero's backdrop of tracks. Faint enough that the lede keeps 4.5:1 where a rail runs behind it. */
+  --scene-rail:color-mix(in srgb,var(--rule) 60%,var(--paper));
+  --scene-far:color-mix(in srgb,var(--rule) 42%,var(--paper));
+  --scene-post:color-mix(in srgb,var(--muted) 60%,var(--paper));
+  /* The docs' one accent: links, the page and the section being read, the focus ring. A blue-green, away
+     from the green of --go on purpose: it says "here" or "this leads somewhere", never "allowed". */
+  --accent:#00665E;
+  /* Behind the page being read in the menu, and behind a name or a value in a sentence. */
+  --accent-wash:color-mix(in srgb,var(--accent) 9%,var(--paper));
+  /* A warning: what something costs, or what must not be done. A plum, away from the amber and the red of a
+     signal on purpose: it says "take care", never "held" or "refused". A note takes the accent instead. */
+  --warn:#7D2F78;
+  --warn-wash:color-mix(in srgb,var(--warn) 9%,var(--paper));
+  /* The neutral track beside steps that follow each other: two rails on sleepers. A single line would be a
+     rule, solid, dashed or barred. This one says only what comes next. --sleeper-on-panel is its twin on deep green. */
+  --sleeper:color-mix(in srgb,var(--accent) 34%,var(--paper));
+  --sleeper-on-panel:color-mix(in srgb,var(--panel-ink) 26%,var(--panel));
+  /* The accent on a deep green surface: the masthead, the code. The same in light and dark. */
+  --accent-on-panel:#8FE0D0;
+  /* The tracks in the masthead of a docs page. Faint enough that the lede keeps 4.5:1 where a rail runs behind it. */
+  --masthead-rail:color-mix(in srgb,var(--panel-ink) 15%,var(--panel));
+  --masthead-far:color-mix(in srgb,var(--panel-ink) 9%,var(--panel));
+  /* Code on the docs pages: a deep green surface in both schemes, a shade under the panel, with a bar on top. */
+  --code:#0A2F27;
+  --code-bar:#124539;
+  --code-rule:#1E5A4C;
+  --code-ink:#EAF3EE;
+  /* What a word is in its language. Never what bobo decides: allow, ask and block are plain --code-ink,
+     and none of these is near the green, the amber or the red of a signal. */
+  --code-comment:#93B3A8;
+  --code-key:#93D1F0;
+  --code-string:#C9BEFF;
+  --code-value:#F7B4DA;
+  --code-command:#FFFFFF;
+  --code-mark:#A9C4B9;
+  /* The docs are wider than the front page: a menu, the text and a list of its sections, side by side. */
+  --docs-wrap:1440px;
+  --docs-menu:272px;
+  --docs-text:760px;
+  --docs-toc:224px;
+  /* The height of the docs' top bar, which stays in place on a wide screen. A heading that a link leads to stops below it. */
+  --docs-bar:64px;
   color-scheme:light;
 }
+/* Dark: the paper goes near black with only a trace of green, so the panel stays the one green
+   thing on the page, as it is in light. The panel keeps the red stamp at 4.5:1. */
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --paper:#0A1E19; --surface:#11302A; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#234840;
-    --panel:#113A30; --plate:#1A5245; --housing:#06221C;
+    --paper:#090F0D; --surface:#121917; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#2B3A35;
+    --panel:#0F3E31; --plate:#1A5245; --housing:#06221C;
     --go-ink:#46E08A; --ask-ink:#FFC94A; --stop-ink:#FF7468;
+    --accent:#8FE0D0; --accent-wash:color-mix(in srgb,var(--accent) 12%,var(--paper));
+    --warn:#E3A8DC; --warn-wash:color-mix(in srgb,var(--warn) 13%,var(--paper)); --sleeper:color-mix(in srgb,var(--accent) 30%,var(--paper));
+    --code:#0A2B24; --code-bar:#113C32; --code-rule:#1C5145;
+    --scene-rail:var(--rule); --scene-far:color-mix(in srgb,var(--rule) 70%,var(--paper)); --scene-post:color-mix(in srgb,var(--muted) 45%,var(--paper));
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --paper:#0A1E19; --surface:#11302A; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#234840;
-  --panel:#113A30; --plate:#1A5245; --housing:#06221C;
+  --paper:#090F0D; --surface:#121917; --ink:#E7F0EB; --muted:#9FB6AC; --rule:#2B3A35;
+  --panel:#0F3E31; --plate:#1A5245; --housing:#06221C;
   --go-ink:#46E08A; --ask-ink:#FFC94A; --stop-ink:#FF7468;
+  --accent:#8FE0D0; --accent-wash:color-mix(in srgb,var(--accent) 12%,var(--paper));
+  --warn:#E3A8DC; --warn-wash:color-mix(in srgb,var(--warn) 13%,var(--paper)); --sleeper:color-mix(in srgb,var(--accent) 30%,var(--paper));
+  --code:#0A2B24; --code-bar:#113C32; --code-rule:#1C5145;
+  --scene-rail:var(--rule); --scene-far:color-mix(in srgb,var(--rule) 70%,var(--paper)); --scene-post:color-mix(in srgb,var(--muted) 45%,var(--paper));
   color-scheme:dark;
 }
 
@@ -77,4 +133,8 @@
 .s-passed{color:var(--go)}
 .s-held{color:var(--ask)}
 .s-refused{color:var(--stop)}
+/* On paper, outside the panel, a stamp takes the darker ink of its signal. */
+.notes .s-passed{color:var(--go-ink)}
+.notes .s-held{color:var(--ask-ink)}
+.notes .s-refused{color:var(--stop-ink)}
 @keyframes thump{from{transform:rotate(-3deg) scale(1.7);opacity:0}to{transform:rotate(-3deg) scale(1);opacity:1}}

@@ -1,7 +1,5 @@
-/* The cookbook: the list of recipes and a recipe's page. The prose is laid out by docs.css, the map by playground.css. */
+/* The cookbook: the list of recipes and a recipe's page. The shell and the prose are laid out by docs.css, the map by playground.css. */
 
-.recipe{padding-top:36px}
-.crumb{font-size:15px;color:var(--muted)}
 .recipe-play .panel{margin-top:22px}
 
 /* For and against, side by side. */
@@ -15,24 +13,24 @@
 .facts dt{font-weight:600;font-size:15.5px;color:var(--muted)}
 .facts dd{margin:0}
 
-.copy-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.copy-row span{font-size:15px;color:var(--muted)}
-.doc .next{display:flex;flex-wrap:wrap;gap:8px 28px}
+.doc .after-map{margin-top:18px}
 
-/* The list of recipes. */
-.recipes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}
-.recipes li{display:grid}
-.recipes a{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px 20px 16px;text-decoration:none}
-.recipes a:hover{border-color:var(--ink)}
-.recipes h2{font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
+/* The list of recipes. Each card opens with its bots and their lines, drawn from its rule file
+   (docs/team-map.ts). The cards of a row share their four rows, so drawings and headings line up. */
+.recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:18px;margin-top:22px}
+.recipes li{display:grid;grid-row:span 4;grid-template-rows:subgrid}
+.recipes a{display:grid;grid-row:span 4;grid-template-rows:subgrid;gap:0;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding-bottom:16px;overflow:hidden;text-decoration:none}
+.recipes :is(h2,p){margin:10px 20px 0}
+.recipes .panel{display:grid;align-items:center;margin:0;padding:16px 14px;border:0;border-radius:0}
+.recipes .team-map :is(.id,.topic){font-size:13.5px}
+.after-recipes{margin-top:40px}
+.recipes a:hover{border-color:var(--accent)}
+.recipes h2{margin-top:18px;color:var(--accent);font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
 .recipes p{color:var(--muted)}
-.recipes .recipe-bots{margin-top:auto;padding-top:6px;font-weight:600;font-size:14.5px;color:var(--ink)}
+.recipes .recipe-bots{font-weight:600;font-size:14.5px;color:var(--ink)}
 
-@media (max-width:880px){
-  .recipes{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @media (max-width:640px){
-  .recipes,.sides{grid-template-columns:minmax(0,1fr)}
+  .sides{grid-template-columns:minmax(0,1fr)}
   .sides > div + div{margin-top:20px}
   .facts > div{grid-template-columns:minmax(0,1fr)}
 }

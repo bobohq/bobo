@@ -37,7 +37,9 @@ describe('deploy configuration', () => {
     }
     const link = /\(https:\/\/bobo\.fyi\/docs\/getting-started\/#([a-z-]+)\)/.exec(described.SETUP_TOKEN.description);
     expect(link).not.toBeNull();
-    expect(read('site/docs/getting-started/index.html')).toContain(`<h3 id="${link?.[1] ?? ''}">3. Add your passkey</h3>`);
+    // The number stands in a ring of its own, so the heading is read as text.
+    const heading = new RegExp(`<h3 id="${link?.[1] ?? ''}">(.*?)</h3>`).exec(read('site/docs/getting-started/index.html'))?.[1];
+    expect(heading?.replace(/<[^>]+>/g, '')).toBe('3. Add your passkey');
   });
 
   it('keeps placeholders that leave setup off when nobody changes them', () => {

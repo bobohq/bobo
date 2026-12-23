@@ -167,7 +167,7 @@ export const RECIPES: readonly Recipe[] = [
       },
       {
         id: 'secret-in-pieces',
-        text: 'With enough questions a secret can be pieced together: a card number is about 54 yes-or-no questions. per_day is what makes that slow, 18 days at three a day, and the log is where you would see it: it names the rule on every question that passed this way. There is no screen to read the log yet.',
+        text: 'With enough questions a secret can be pieced together: a card number is about 54 yes-or-no questions. per_day is what makes that slow, 18 days at three a day, and the log is where you would see it: it names the rule on every question that passed this way.',
       },
       {
         id: 'pay-bot-cannot-use-it',
@@ -350,7 +350,7 @@ export const RECIPES: readonly Recipe[] = [
     slug: 'household',
     title: 'Household',
     summary:
-      'A family chat bot may add to the shopping list and ask when people are free. Those are the only things it can talk about.',
+      'A family chat bot may add to the shopping list and ask when people are free. Placing an order waits for you, and it can talk about nothing else.',
     forWhom:
       'Your household shares a group chat with a bot in it. Several people write there. You do not want any of them, or anyone who gets into the chat, to make your other bots do more than keep a list and answer a calendar question.',
     lets: [

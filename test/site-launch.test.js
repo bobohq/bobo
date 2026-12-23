@@ -12,16 +12,16 @@ import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
-import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
+import { DOCS_HOME, DOCS_PAGES, docsPath } from '../site/src/docs/pages';
 import { withoutLaunchLinks } from './site-launch-links';
-import { LAUNCH_LINKS, LAUNCH_STATE, OPENS, SITE_ORIGIN, withLaunch } from '../site/src/launch';
+import { DEPLOY_PATH, LAUNCH_LINKS, LAUNCH_STATE, OPENS, SITE_ORIGIN, withLaunch } from '../site/src/launch';
 
 const root = path.resolve(import.meta.dirname, '..');
 const site = path.join(root, 'site');
 const read = (file) => readFileSync(path.join(site, file), 'utf8').replaceAll('\r\n', '\n');
 
 /** Every page a visitor can be sent to. The 404 page is not one of them. */
-const PAGES = ['/', ...DOCS_PAGES.map((page) => docsPath(page.slug)), COOKBOOK_PATH, ...RECIPES.map((recipe) => recipePath(recipe.slug))];
+const PAGES = ['/', DOCS_HOME.path, ...DOCS_PAGES.map((page) => docsPath(page.slug)), COOKBOOK_PATH, ...RECIPES.map((recipe) => recipePath(recipe.slug))];
 const NOT_FOUND = '404.html';
 
 /** The repository, which is private until the launch. */
@@ -52,9 +52,9 @@ const metaOf = (html, key) =>
   decode(new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)">`).exec(html)?.[1] ?? '');
 
 describe('site launch: the state', () => {
-  // The pull request that opens bobo changes this line together with the state.
-  it('is pre-launch', () => {
-    expect(LAUNCH_STATE).toBe('pre-launch');
+  // The pull request that opened bobo changed this line together with the state.
+  it('is launched', () => {
+    expect(LAUNCH_STATE).toBe('launched');
   });
 
   it('names the repository in one file of the site and nowhere else', () => {
@@ -76,7 +76,7 @@ describe('site launch: what the two states write', () => {
       expect(page, name).not.toMatch(/<!-- launch:/);
       expect(page, name).not.toMatch(REPOSITORY);
       expect(page, name).not.toMatch(/href="https?:/);
-      expect(page, name).toContain(`data-preview="${OPENS}. bobo is not released yet.">GitHub</button>`);
+      expect(page, name).toContain(`<button type="button" class="hide-xs" data-preview="${OPENS}. bobo is not released yet.">GitHub</button>`);
       expect(page, name).toContain('bobo is not released yet. It opens on');
     }
     const landing = withLaunch(sources['index.html'], 'pre-launch');
@@ -96,17 +96,17 @@ describe('site launch: what the two states write', () => {
       expect(page, name).not.toContain('data-preview');
       expect(page, name).not.toContain(OPENS);
       expect(page, name).not.toContain('It opens on');
-      expect(page, name).toContain(`<a href="${LAUNCH_LINKS.github}" rel="noopener">GitHub</a>`);
+      expect(page, name).toContain(`<a class="hide-xs" href="${LAUNCH_LINKS.github}" rel="noopener">GitHub</a>`);
     }
     const landing = withLaunch(sources['index.html'], 'launched');
     const out = [...landing.matchAll(/<a\b[^>]*href="(https:[^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[2], match[1]]);
     expect(out).toEqual([
       ['GitHub', LAUNCH_LINKS.github],
-      ['Deploy yours', LAUNCH_LINKS.deploy],
       ['Read the code', LAUNCH_LINKS.code],
-      ['Deploy yours', LAUNCH_LINKS.deploy],
       ['Read the threat model', LAUNCH_LINKS.threatModel],
     ]);
+    // "Deploy yours" stays on the site: it leads to the steps, which start on a computer and end on a phone.
+    expect(all(landing, /<a class="btn primary" href="([^"]+)">Deploy yours<\/a>/g)).toEqual([DEPLOY_PATH, DEPLOY_PATH]);
   });
 
   it('refuses a marker it does not know', () => {
@@ -272,7 +272,7 @@ describe('site launch: the page for an address that has no page', () => {
     expect(all(html, /<h1>([^<]*)<\/h1>/g)).toEqual(['There is no page here.']);
     expect(html).toContain('<title>Page not found | bobo</title>');
     const links = all(html, /<a\b[^>]*\shref="([^"]*)"/g);
-    for (const href of ['/', '/docs/getting-started/', COOKBOOK_PATH, '/docs/limits/']) expect(links).toContain(href);
+    for (const href of ['/', '/docs/', '/docs/getting-started/', COOKBOOK_PATH, '/docs/limits/']) expect(links).toContain(href);
     // Served for any address, at any depth: every address in it starts at the root.
     for (const address of [...links, ...all(html, /\s(?:src|href)="([^"]*)"/g)]) expect(address, address).toMatch(/^\//);
   });

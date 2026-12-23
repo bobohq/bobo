@@ -6,7 +6,7 @@
 .brand svg{width:34px;height:20px}
 .brand-ring{fill:var(--paper)}
 .nav{display:flex;gap:22px;font-size:16px}
-.nav a{text-underline-offset:4px}
+.nav a{text-underline-offset:4px;white-space:nowrap}
 .nav button{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
 
 /* Hero */
@@ -14,6 +14,23 @@
 .hero-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 40px;align-items:end;margin-top:20px}
 .lede{max-width:50ch;font-size:19px;color:var(--muted)}
 .cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
+
+/* Behind the headline: tracks receding to one junction and its signal, in three depths that
+   drift apart as the page scrolls (hero-parallax.ts). It takes no room: the box is laid over
+   the headline and runs down to the panel, where the nearest rails go under it. */
+.hero-head{position:relative;isolation:isolate}
+.hero-scene{position:absolute;z-index:-1;inset:-36px -24px -30px;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(to right,transparent,black 34%,black 94%,transparent);mask-image:linear-gradient(to right,transparent,black 34%,black 94%,transparent)}
+.hero-scene .layer{position:absolute;top:-16px;right:15px;width:690px;height:auto;overflow:visible;will-change:transform;fill:none;stroke:var(--scene-rail);stroke-linecap:round}
+.hero-scene .far{stroke:var(--scene-far);stroke-width:1}
+.hero-scene .mid{stroke-width:1.5}
+.hero-scene .near{stroke-width:2.2}
+.hero-scene .tie{stroke-width:1}
+.hero-scene .post{stroke:var(--scene-post);stroke-width:3}
+/* The signal at the junction, held at ask: risky messages wait for a yes. It never changes by itself. */
+.lamp .head{fill:var(--housing);stroke:var(--ask);stroke-width:2.5}
+.lamp .glow{stroke:color-mix(in srgb,var(--ask) 22%,transparent);stroke-width:6}
+.lamp .i-ask{stroke:var(--ask);stroke-width:2.4;stroke-linejoin:round}
+.lamp .i-ask circle{fill:var(--ask);stroke:none}
 
 /* Buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;padding:12px 22px 10px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.2}
@@ -43,8 +60,21 @@
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:11px 18px 9px;border-radius:999px;font-size:15px;font-weight:600;z-index:10;max-width:calc(100vw - 32px);text-align:center}
 .toast[hidden]{display:none}
 
+/* On a touch screen the top bar, the buttons and every link that stands on a line of its own
+   are --hit tall. The links take the height back with a negative margin, so nothing moves and
+   nothing looks different: only the place a finger can land grows. A link inside a sentence
+   keeps the height of its line. */
+@media (pointer:coarse){
+  .brand{min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+  .nav a,.nav button{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2);padding-inline:7px;margin-inline:-7px}
+  .nav > :last-child{padding-right:0;margin-right:0}
+  .more .textlink,.case-more .textlink,.panel-tools .textlink,.panel-more > .textlink{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+  .btn{min-height:var(--hit)}
+}
+
 @media (max-width:880px){
   .hero-row{grid-template-columns:minmax(0,1fr);align-items:start}
+  .hero-scene .layer{top:163px;right:9px;width:420px}
   .limits{grid-template-columns:minmax(0,1fr)}
   .limits li{padding-bottom:6px}
   .limits li + li{border-top:1px solid var(--rule)}
@@ -52,5 +82,19 @@
 @media (max-width:640px){
   .nav{gap:16px;font-size:15px}
   .nav .hide-s{display:none}
+  .hero-scene{inset-inline:-16px}
   .sec{padding-top:64px}
+}
+/* On the narrowest phones Getting started and Cookbook fill the bar: GitHub steps aside, so the
+   bar keeps the page's gutter on the right as on the left. */
+@media (max-width:419px){
+  .nav .hide-xs{display:none}
+}
+/* The signal stands where the headline leaves room: beside its last line, which moves as the
+   headline wraps to three or four lines. With two, it stands beside the buttons. */
+@media (max-width:457px){
+  .hero-scene .layer{top:62px}
+}
+@media (max-width:338px){
+  .hero-scene .layer{top:99px}
 }

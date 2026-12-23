@@ -22,7 +22,7 @@
 
 export type LaunchState = 'pre-launch' | 'launched';
 
-export const LAUNCH_STATE: LaunchState = 'pre-launch';
+export const LAUNCH_STATE: LaunchState = 'launched';
 
 /** Where the site is served. Canonical addresses, the sitemap and the social card use it. */
 export const SITE_ORIGIN = 'https://bobo.fyi';
@@ -30,13 +30,15 @@ export const SITE_ORIGIN = 'https://bobo.fyi';
 /** What a button that is not open yet says, on the page and when it is clicked. */
 export const OPENS = 'Opens on 12 January 2027';
 
-/** Where the buttons lead once bobo is open. Not on any page before that. */
+/** Where the links out lead once bobo is open. Not on any page before that. */
 export const LAUNCH_LINKS = {
   github: 'https://github.com/bobohq/bobo',
   code: 'https://github.com/bobohq/bobo',
-  deploy: 'https://github.com/bobohq/bobo/blob/main/CONTRIBUTING.md#deploy-to-your-own-cloudflare-account',
   threatModel: 'https://github.com/bobohq/bobo/blob/main/SECURITY.md',
 } as const;
+
+/** Where "Deploy yours" leads once bobo is open: the owner's steps on this site, phone first. */
+export const DEPLOY_PATH = '/docs/getting-started/#cloudflare';
 
 const SLOTS = ['github', 'hero', 'foot', 'status'] as const;
 type Slot = (typeof SLOTS)[number];
@@ -45,21 +47,26 @@ type Slot = (typeof SLOTS)[number];
 const closed = (label: string, classes = ''): string =>
   `<button type="button"${classes === '' ? '' : ` class="${classes}"`} data-preview="${OPENS}. bobo is not released yet.">${label}</button>`;
 
+/** The one button that stays on the site: the steps to put a hub on Cloudflare. */
+const deploy = `<a class="btn primary" href="${DEPLOY_PATH}">Deploy yours</a>`;
+
 /** A link that leaves the site. Only the launched state has any. */
 const open = (label: string, href: string, classes = ''): string =>
   `<a${classes === '' ? '' : ` class="${classes}"`} href="${href}" rel="noopener">${label}</a>`;
 
+// The GitHub item in the top bar steps aside on the narrowest phones (hide-xs in page.css), where
+// Getting started and Cookbook fill the bar. "Read the code" stands under the headline after the launch.
 const MARKUP: Record<LaunchState, Record<Slot, string>> = {
   'pre-launch': {
-    github: closed('GitHub'),
+    github: closed('GitHub', 'hide-xs'),
     hero: `${closed('Deploy yours', 'btn primary')}\n        <span class="opens">${OPENS}</span>`,
     foot: `${closed('Deploy yours', 'btn primary')}\n    <span class="opens">${OPENS}</span>`,
-    status: `bobo is not released yet. ${OPENS.replace('Opens', 'It opens')}, and until then the GitHub and Deploy buttons lead nowhere.`,
+    status: `bobo is not released yet. ${OPENS.replace('Opens', 'It opens')}.`,
   },
   launched: {
-    github: open('GitHub', LAUNCH_LINKS.github),
-    hero: `${open('Deploy yours', LAUNCH_LINKS.deploy, 'btn primary')}\n        ${open('Read the code', LAUNCH_LINKS.code, 'textlink')}`,
-    foot: `${open('Deploy yours', LAUNCH_LINKS.deploy, 'btn primary')}\n    ${open('Read the threat model', LAUNCH_LINKS.threatModel, 'textlink')}`,
+    github: open('GitHub', LAUNCH_LINKS.github, 'hide-xs'),
+    hero: `${deploy}\n        ${open('Read the code', LAUNCH_LINKS.code, 'textlink')}`,
+    foot: `${deploy}\n    ${open('Read the threat model', LAUNCH_LINKS.threatModel, 'textlink')}`,
     status: 'The code is on GitHub.',
   },
 };

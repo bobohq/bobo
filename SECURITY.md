@@ -1,10 +1,8 @@
 # Security
 
-Status: early. bobo is private and pre-release. The first section lists what is built and tested; the requirements after it are goals, not claims about shipped behavior.
+Status: early. bobo is pre-release. The first section lists what is built and tested; the requirements after it are goals, not claims about shipped behavior.
 
 ## Reporting a vulnerability
-
-Draft: the owner decides how reports are taken before the repository is public. Until then this section is a proposal and nothing in it is in effect.
 
 - Report a vulnerability privately, through GitHub's private vulnerability reporting: the Security tab of this repository, then "Report a vulnerability". Do not open a public issue, pull request or discussion for it.
 - Say what you did, what happened and what you expected, and the commit you tested. A failing test is the best report: a scenario for `test/attack/` that should end blocked or held and does not.

@@ -1,6 +1,6 @@
 # Contributing
 
-Status: private, pre-release. Outside contributions are not open yet.
+Status: pre-release. Outside contributions are not open yet.
 
 ## Before you push
 
@@ -219,7 +219,7 @@ npm run site:preview  # serve site/dist, under the same content security policy 
 
 ### Going online
 
-The site is public before bobo is. `test/site-launch.test.js` builds it and fails if any page links to a path that does not exist, loads or sends anything to another origin, or names the repository while it is still private.
+`test/site-launch.test.js` builds it and fails if any page links to a path that does not exist, loads or sends anything to another origin, or names the repository while it is still private.
 
 - `site/src/launch.ts` is the one place that says whether bobo is open. Before the launch, "GitHub" and "Deploy yours" are buttons that say when they open, and no page links to the repository. After it, they are links, with "Read the code" and "Read the threat model" beside them. A page asks for them with a marker such as `<!-- launch:github -->`, and the build writes what the state calls for. Do not write one of these buttons or links by hand.
 - To open bobo: set `LAUNCH_STATE` to `'launched'`, open each address in `LAUNCH_LINKS` while signed out, and run `npm run check`. The test then names every page whose prose still says bobo is not released. Rewrite those sentences in the same pull request.

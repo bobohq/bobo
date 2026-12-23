@@ -112,20 +112,6 @@ ${promptButton({ mode: 'sign-in', ...paths, next, label: 'Sign in with your pass
   );
 }
 
-export function signedInPage(passkeys: number): string {
-  return page(
-    `${PRODUCT_NAME}: signed in`,
-    `<h1>You are signed in</h1>
-<ul class="ways">
-<li><a class="button main" href="/owner/setup">Your hub: bots, keys and the rule file</a></li>
-<li><a class="button" href="/owner/log">What happened</a></li>
-<li><a class="button" href="/owner/rules">Suggestions</a></li>
-</ul>
-<p class="hint">${PRODUCT_NAME} knows ${String(passkeys)} passkey${passkeys === 1 ? '' : 's'} of yours.</p>`,
-    { owner: '/owner' },
-  );
-}
-
 /** One refusal for every link that does not work, whatever the reason. */
 export function deadLinkPage(): string {
   return page(

@@ -2,7 +2,6 @@
 // lock of their phone. There is no password. The hub has one owner, who may
 // keep a passkey on more than one device.
 //
-//   GET  /owner                     -> signed in: says so, with a way out. Not: to sign-in
 //   GET  /owner/enroll/:token       -> the page that adds a passkey. Changes nothing
 //   POST /owner/enroll/:token/options
 //   POST /owner/enroll/:token       -> adds the passkey, once, and signs the owner in
@@ -10,6 +9,9 @@
 //   POST /owner/sign-in/options
 //   POST /owner/sign-in             -> signs the owner in
 //   POST /owner/sign-out
+//
+// `/owner` itself, where signing in leads, is what waits for the owner: see
+// owner-waiting.ts.
 //
 // A passkey is added only through an enrollment link: one-time, for 15
 // minutes, made by whoever holds the setup token (on Workers) or printed when
@@ -45,10 +47,8 @@ import {
   deadLinkPage,
   enrollPage,
   OWNER_PAGE_HEADERS,
-  signedInPage,
   signInPage,
 } from './owner-page';
-import { FORM_PAGE_HEADERS } from './page';
 import { DEFAULT_RATE_LIMITS, takeOpen, tooMany, type RateLimits } from './rate';
 
 export const OWNER_PATH = '/owner';
@@ -134,6 +134,10 @@ async function passkeys(store: Store, now: number): Promise<Passkey[]> {
   const entries = await store.kvList(KEY.passkeys, now, { limit: 100 });
   return entries.map((entry) => JSON.parse(entry.value) as Passkey);
 }
+
+/** How many passkeys the owner has. */
+export const passkeyCount = async (store: Store, now: Date): Promise<number> =>
+  (await passkeys(store, now.getTime())).length;
 
 const cookieOf = (header: string | undefined): string | undefined => {
   for (const part of (header ?? '').split(';')) {
@@ -258,12 +262,6 @@ export function ownerRoutes(deps: OwnerDeps): Hono {
   };
 
   app.use(`${OWNER_PATH}/*`, except(RULE_PASTE_PATH, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => failed(c) })));
-
-  app.get(OWNER_PATH, async (c) => {
-    const now = deps.now();
-    if (!(await isOwner(store, c.req.raw, now))) return c.redirect(`${OWNER_PATH}/sign-in`, 303);
-    return c.body(signedInPage((await passkeys(store, now.getTime())).length), 200, FORM_PAGE_HEADERS);
-  });
 
   // Adding a passkey.
 

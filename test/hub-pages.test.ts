@@ -137,9 +137,9 @@ describe('the look of the hub’s pages', () => {
 });
 
 describe('the bar', () => {
-  const PATHS = [SETUP_PAGE_PATH, LOG_PAGE_PATH, RULES_PAGE_PATH] as const;
+  const PATHS = [OWNER_PATH, SETUP_PAGE_PATH, LOG_PAGE_PATH, RULES_PAGE_PATH] as const;
 
-  it('leads the owner to the three pages, and marks the one that is open', () => {
+  it('leads the owner to the four pages, what waits first, and marks the one that is open', () => {
     for (const path of PATHS) {
       const nav = /<nav[\s\S]*?<\/nav>/.exec(page('t', '', { owner: path }))?.[0] ?? '';
       expect([...nav.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([...PATHS]);
@@ -147,7 +147,6 @@ describe('the bar', () => {
     }
     const home = page('t', '', { owner: OWNER_PATH });
     expect(home).toContain(`<a class="brand" href="${OWNER_PATH}">`);
-    expect(home).not.toContain('aria-current="page"');
     expect(home).toContain(`<form method="post" action="${OWNER_PATH}/sign-out">`);
   });
 
@@ -211,8 +210,9 @@ describe('the ways on', () => {
     expect(firstRunPage()).toContain('<a href="https://bobo.fyi/docs/getting-started/#cloudflare-secrets">step 2 of Getting started</a>');
   });
 
-  it('are none while an app waits for the owner’s answer, and lead from a used link to what happened', () => {
+  it('are none while an app waits for the owner’s answer, and lead from a used link to what waits and what happened', () => {
     expect(connect).not.toMatch(/<a\b/);
+    expect(refusedLinkPage()).toContain(`<a class="button" href="${OWNER_PATH}">`);
     expect(refusedLinkPage()).toContain(`href="${LOG_PAGE_PATH}"`);
   });
 });

@@ -39,9 +39,10 @@ import { buildMcpServer, type McpDeps } from './mcp';
 import { ownerRulesRoutes } from './owner-rules';
 import { ownerSetupRoutes } from './owner-setup';
 import { ownerLogRoutes } from './owner-log';
+import { countInBar, ownerWaitingRoutes } from './owner-waiting';
 import { maySuggest, type ProposalNotice } from './proposals';
 import type { TelegramDeps } from './telegram';
-import { ownerRoutes } from './owner';
+import { OWNER_PATH, ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate';
 
@@ -267,6 +268,14 @@ export function createHub(options: HubOptions): Hub {
   app.get(`${APPROVALS_PATH}/:link`, (c) => showApproval(approvals, c.req.param('link')));
   app.post(`${APPROVALS_PATH}/:link`, (c) => takeAnswer(approvals, c.req.param('link')));
 
+  // How many messages wait, in the bar of every page of the signed-in owner.
+  app.use(`${OWNER_PATH}/*`, async (c, next) => {
+    await next();
+    const answer = c.res;
+    const counted = await countInBar({ store: options.store, now }, c.req.raw, answer);
+    if (counted !== answer) c.res = counted;
+  });
+
   // The owner's passkey and session. See owner.ts.
   app.route(
     '/',
@@ -277,6 +286,9 @@ export function createHub(options: HubOptions): Hub {
       ...(options.clientAddress === undefined ? {} : { clientAddress: options.clientAddress }),
     }),
   );
+
+  // What waits for the owner, at `/owner`. See owner-waiting.ts.
+  app.route('/', ownerWaitingRoutes({ store: options.store, now, links, linkMs, names }));
 
   // Rules a bot suggested, answered by the owner. See owner-rules.ts.
   app.route(

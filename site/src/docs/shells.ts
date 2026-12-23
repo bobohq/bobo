@@ -4,7 +4,7 @@
 // that way. Here each group gets one bar with a tab for each block. The choice
 // is one for the whole page: pick a shell once and every group follows. It
 // starts at PowerShell on Windows and at macOS and Linux anywhere else, and is
-// not stored: the site keeps nothing about a visitor. A picture of one shell,
+// not stored. A picture of one shell,
 // marked with data-shell, is shown with the blocks of that shell.
 
 import { all, one } from '../dom';
@@ -24,7 +24,7 @@ interface Pane {
  * where the reader sees it. The browser's own way of holding the page still is
  * off meanwhile: with both, the page would move twice.
  */
-const holdStill = (element: Element, change: () => void): void => {
+export const holdStill = (element: Element, change: () => void): void => {
   const root = document.documentElement;
   root.style.setProperty('overflow-anchor', 'none');
   const before = element.getBoundingClientRect().top;

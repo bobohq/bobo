@@ -7,6 +7,7 @@
 
 import { all, one } from '../dom';
 import { showToast } from '../sections';
+import { EXAMPLE_HOST } from './hub-address';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -49,7 +50,8 @@ export const copyButton = (current: () => HTMLElement): HTMLButtonElement => {
       back = window.setTimeout(() => {
         words.textContent = 'Copy';
       }, 2600);
-      showToast('Copied.');
+      if (code.textContent.includes(EXAMPLE_HOST)) showToast('Copied. Put your own address in place of the example.');
+      else showToast('Copied.');
     }, refused);
   });
   return copy;

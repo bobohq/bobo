@@ -207,6 +207,19 @@
 .tabs button[aria-selected="true"]{color:var(--code-ink)}
 .tabs button[aria-selected="true"]::after{content:"";position:absolute;inset:auto 10px -1px;height:3px;border-radius:2px 2px 0 0;background:var(--accent-on-panel)}
 .tabs button:focus-visible{outline-offset:-4px}
+/* The box that takes the reader's hub address (docs/fill-in.ts), and that address in a command. */
+.your-hub{max-width:var(--measure);margin-top:18px;padding:16px 18px 13px;border-radius:12px;background:var(--accent-wash)}
+.your-hub label{display:block;font-weight:700}
+.your-hub > div{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+/* At 16px a phone does not zoom in on the field. */
+.your-hub input{flex:1 1 15em;min-width:0;min-height:var(--hit);padding:3px 12px 0;border:1px solid var(--muted);border-radius:8px;background:var(--surface);color:var(--ink);font:16px/1.3 var(--font-code)}
+.your-hub input::placeholder{color:var(--muted);opacity:1}
+.your-hub input[aria-invalid="true"]{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)}
+.your-hub button{flex:none;min-height:var(--hit);padding:3px 18px 0;border:0;border-radius:8px;background:var(--accent);color:var(--paper);font:600 16px/1.25 var(--font-body);cursor:pointer}
+.your-hub button:hover{text-decoration:underline;text-underline-offset:4px}
+.your-hub[data-filled="true"] button{background:none;color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.your-hub p{margin-top:10px;color:var(--muted);font-size:15.5px;line-height:1.4}
+.filled{color:var(--accent-on-panel);font-weight:600}
 /* A finger needs --hit. The copy button grows only where a finger can land. */
 @media (pointer:coarse){
   .code-bar{min-height:var(--hit)}

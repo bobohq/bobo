@@ -78,7 +78,7 @@ defaults:
 
     <h2 id="rules">Rules</h2>
     <p>Each rule covers messages from any bot in <code>from</code> to any bot in <code>to</code>, on any topic in <code>topics</code>.</p>
-    <table>
+    <table class="stack">
       <thead>
         <tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">Meaning</th></tr>
       </thead>
@@ -138,8 +138,8 @@ rules:
       <p data-cost="without-approval"><strong>What it costs you:</strong> each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
     </div>
     <div class="callout" data-kind="note">
-      <strong>Two things to know today.</strong>
-      <p>There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again. Both are on the <a href="/docs/limits/">limits</a> page.</p>
+      <strong>The count comes from the log.</strong>
+      <p>On your own machine the log is in memory, so a hub that is restarted starts counting again. On Cloudflare the log is kept. You read the log on your hub's page <strong>What happened</strong>.</p>
     </div>
     <p>The <a href="/cookbook/talk-and-trust/">first recipe in the cookbook</a> is built on this rule, with a map to try it on.</p>
 

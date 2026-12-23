@@ -21,6 +21,7 @@ import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 import { approvalLinks, linkPair } from '../src/hub/approvals';
 import { APPROVALS_PATH, DEFAULT_HOLD_MS, DEFAULT_LINK_MS, MAX_WAIT_SECONDS, parseRuleFile } from '../src/hub/index';
+import { LOG_PAGE_PATH } from '../src/hub/owner-log';
 import { checkRuleFile, evaluate, exposedOf } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -309,6 +310,7 @@ describe('docs pages: code blocks', () => {
     typescript: 'a: { b: `Bearer ${process.env.KEY}`, c: f(1) }',
     python: 'f(\n    a="b", # c\n    d=f"x {e[\'k\']}",\n)',
     text: 'Say "&lt;this&gt;" to it.\n  And that.',
+    output: 'bobo: held for you\n  Open: http://127.0.0.1/&lt;id&gt;',
   };
 
   it.each(LANGUAGES)('%s: the colours change no character of the text', (language) => {
@@ -328,7 +330,7 @@ describe('docs pages: code blocks', () => {
     }
     // And no colour of the code is the colour of a signal.
     const css = read('site/src/styles/docs.css');
-    for (const rule of all(css, /\.t-[a-z]\{([^}]*)\}/g)) expect(rule).toMatch(/^color:var\(--code-[a-z]+\)/);
+    for (const rule of all(css, /\.t-[a-z]\{([^}]*)\}/g)) expect(rule).toMatch(/^(?:color:var\(--code-[a-z]+\)|white-space:nowrap$)/);
   });
 
   it('shows the same command for two shells as two blocks, each with its name, before any script runs', () => {
@@ -345,8 +347,32 @@ describe('docs pages: code blocks', () => {
     expect(() => withCode(`<div class="shells">${pre(' data-code="sh"', 'x')}</div>`)).toThrow('a group of shells');
   });
 
-  it('copies the text of the block itself', () => {
-    expect(read('site/src/docs/code-blocks.ts')).toContain('clipboard.writeText(code.textContent)');
+  it('copies the text of the block itself, and gives what the hub prints no button', () => {
+    const script = read('site/src/docs/code-blocks.ts');
+    expect(script).toContain('clipboard.writeText(code.textContent)');
+    expect(script).toContain(`all('.code:not([data-code="output"])')`);
+    for (const { slug } of DOCS_PAGES) {
+      const bars = builtPage(slug).matchAll(/<div class="code" data-code="([a-z]+)">\s*<p class="code-bar"><span class="code-name">([^<]*)</g);
+      for (const [, language, name] of bars) expect(language === 'output', `${slug}: ${name}`).toBe(/^What the hub/.test(name));
+    }
+  });
+
+  it('labels the cells of a stacking table from its headings, and keeps its roles', () => {
+    for (const [slug, heading, labels] of [
+      ['decisions', 'answers', ['A reply fits when it is', 'Does not fit']],
+      ['rule-file', 'rules', ['Required', 'Meaning']],
+    ]) {
+      const page = builtPage(slug);
+      const from = page.indexOf(`<h2 id="${heading}">`);
+      const table = page.slice(page.indexOf('<table class="stack" role="table">', from), page.indexOf('</table>', from));
+      expect(all(table, /<th role="columnheader" scope="col">([^<]*)</g).slice(1), slug).toEqual(labels);
+      const rows = all(table, /<tr role="row">([\s\S]*?)<\/tr>/g).slice(1);
+      expect(rows.length, slug).toBeGreaterThan(2);
+      for (const row of rows) {
+        expect(row.match(/<td role="cell"/g), slug).toHaveLength(3);
+        expect(all(row, /data-label="([^"]*)"/g), slug).toEqual(labels);
+      }
+    }
   });
 });
 
@@ -381,6 +407,12 @@ describe('docs pages: the drawn parts', () => {
     const ways = all(page, /<details class="other-way">\s*<summary>([^<]+)<\/summary>/g);
     expect(ways.length).toBeGreaterThanOrEqual(5);
     for (const way of ways) expect(way).toMatch(/^Do .* from the terminal instead$/);
+    // Each has a name of its own, so that a list of the page's controls tells them apart.
+    expect(new Set(ways).size).toBe(ways.length);
+    // Without Telegram, the list of held messages is the only way to answer: it is never folded away.
+    const open = page.replace(/<details\b[\s\S]*?<\/details>/g, '');
+    expect(open).toContain('curl -s "$HUB/setup/held"');
+    expect(open).toContain('A link works for 15 minutes: ask for the list again to get new ones.');
     const topics = all(page, /<details class="topic">\s*<summary><h3 id="([a-z-]+)">/g);
     const after = (id) => all(page.slice(page.indexOf(id)), /<h3 id="(trouble-[a-z-]+)">/g);
     expect(topics.filter((id) => id.startsWith('trouble-'))).toEqual(after('<h2 id="troubleshooting">'));
@@ -766,7 +798,7 @@ describe('docs pages: honest about what exists', () => {
     expect(log).toContain('A page cannot show whether newer entries were cut away.');
     expect(step).toContain('Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
     // The terminal way stays.
-    expect(step).toContain('Or read the log from the terminal.');
+    expect(step).toContain('Read the log from the terminal.');
     expect(step).toContain('/setup/log');
   });
 
@@ -1441,14 +1473,25 @@ describe('docs pages: without_approval', () => {
     expect(read('src/hub/cap.ts')).toContain('await store.readLogBackward(');
     const limits = text(written['limits']);
     expect(limits).toContain('A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log.');
-    expect(limits).toContain('There is no screen for the rule map, for the messages that wait for you or for reading the log.');
+    expect(limits).toContain('There is no screen for the rule map or for the messages that wait for you.');
     expect(limits).toContain(
       'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',
     );
     expect(limits).toContain('per_day makes guessing slow. It does not stop it.');
     expect(text(ruleFilePage)).toContain(
-      'There is no screen to read the log yet. And the count is taken from the log, which a running hub keeps in memory: a hub that is restarted starts counting again.',
+      'On your own machine the log is in memory, so a hub that is restarted starts counting again. On Cloudflare the log is kept.',
     );
+    expect(read('node/serve.ts')).toContain('const store = new MemoryStore();');
+    expect(read('worker/index.ts')).toContain('const store = durableObjectStore(ctx.storage);');
+    // The owner reads the log on a page every hub has, and no page and no recipe says otherwise.
+    expect(LOG_PAGE_PATH).toBe('/owner/log');
+    expect(read('src/hub/owner-log.ts')).toContain('<h1>What happened</h1>');
+    expect(read('src/hub/app.ts')).toContain("app.route('/', ownerLogRoutes({");
+    expect(text(ruleFilePage)).toContain("You read the log on your hub's page What happened.");
+    expect(text(decisionsPage)).toContain("go to the log, which is for you. You read it on your hub's page What happened.");
+    for (const said of [...Object.values(written).map(text), JSON.stringify(RECIPES)]) {
+      expect(said).not.toMatch(/no screen to read the log|screen[^.]*for reading the log/i);
+    }
   });
 });
 
@@ -1658,6 +1701,17 @@ describe('docs pages: run your bots as a team', () => {
       expect(gif.subarray(0, 6).toString('latin1')).toBe('GIF89a');
       expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toEqual([Number(width), Number(height)]);
       expect(gif.length).toBeLessThanOrEqual(2 * 1024 * 1024);
+    }
+    // A reader who asked for less motion gets a still of the same size, before either recording.
+    const stills = [...page.matchAll(/<source media="\(prefers-reduced-motion: reduce\)[^"]*" srcset="\/([a-z-]+\.png)" width="(\d+)" height="(\d+)">/g)];
+    expect(stills.map((still) => still.slice(1))).toEqual([
+      ['teams-demo-tall-still.png', tall[1], tall[2]],
+      ['teams-demo-still.png', img[1], img[2]],
+    ]);
+    expect(page.indexOf(stills[1][0])).toBeLessThan(page.indexOf(tall[0]));
+    for (const [, file, width, height] of stills) {
+      const png = readFileSync(path.join(site, 'public', file));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(width), Number(height)]);
     }
     // The tall cut is for phones: narrower than a phone held upright, so it is never stretched much.
     expect(Number(tall[1])).toBeLessThanOrEqual(420);

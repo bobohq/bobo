@@ -161,7 +161,7 @@
    copies it (docs/code-blocks.ts). */
 .code{border:1px solid var(--code-rule);border-radius:12px;background:var(--code);color:var(--code-ink);overflow:hidden}
 .doc :is(.code,.shells){max-width:none;margin-top:18px}
-.doc :is(.code,.shells) + *{margin-top:22px}
+.doc :is(.code,.shells) + :not(h2,h3){margin-top:22px}
 .doc .shells .code{margin-top:0}
 .shells{display:grid;gap:10px}
 .code-bar{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;min-height:42px;padding:0 6px 0 16px;border-bottom:1px solid var(--code-rule);background:var(--code-bar)}
@@ -179,6 +179,8 @@
 .t-v{color:var(--code-value)}
 .t-f{color:var(--code-command);font-weight:600}
 .t-p{color:var(--code-mark)}
+/* An option stays whole: broken after its hyphen, a command reads as a wrong one. */
+.code:is([data-code="sh"],[data-code="powershell"]) .t-k{white-space:nowrap}
 /* Each line is a block of its own (docs/highlight.ts). A line too long for the block wraps instead of
    running off the side, and what it wraps onto hangs two characters past the line's own indent, so it
    still reads as one line and never as the next level of a rule file. */
@@ -200,7 +202,7 @@
 .tabbed > .code-bar{padding-left:6px}
 .tabbed .code{border:0;border-radius:0}
 .tabs{display:flex;align-self:stretch;min-width:0}
-.tabs button{position:relative;padding:3px 10px 0;border:0;background:none;color:var(--code-mark);font:600 14.5px/1.25 var(--font-body);cursor:pointer}
+.tabs button{position:relative;padding:3px 10px 0;border:0;background:none;color:var(--code-mark);font:600 14.5px/1.25 var(--font-body);white-space:nowrap;cursor:pointer}
 .tabs button:hover{color:var(--code-ink)}
 .tabs button[aria-selected="true"]{color:var(--code-ink)}
 .tabs button[aria-selected="true"]::after{content:"";position:absolute;inset:auto 10px -1px;height:3px;border-radius:2px 2px 0 0;background:var(--accent-on-panel)}
@@ -213,7 +215,7 @@
   .fold a,.docs-nav a,.recipe-card :is(h3,li) a{display:flex;align-items:center;min-height:var(--hit)}
   .crumbs a,.docs-mark{position:relative}
   .doc .more a{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
-  .recipe-card h3{margin-block:-12px -14px}
+  .recipe-card h3{margin-block:-12px -7px}
   .crumbs a::after,.docs-mark::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) -6px}
   .docs-pick a[aria-current]::before{top:50%}
 }
@@ -374,7 +376,6 @@
 .entries{margin-top:18px;border-top:1px solid var(--rule)}
 .doc .entries li{display:grid;gap:4px 32px;max-width:none;padding:16px 0 13px;border-bottom:1px solid var(--rule)}
 .entries strong{font-weight:700;line-height:1.35;text-wrap:balance}
-.entries p{color:var(--muted)}
 /* What is built: a station of the accent for each. */
 .built{margin-top:12px}
 .doc .built li{position:relative;padding:5px 0 5px 28px}
@@ -415,6 +416,15 @@
   .code-bar{padding-left:12px}
   .doc table{font-size:15px}
   .doc th,.doc td{padding-right:12px}
+  /* Three columns do not fit a phone. Each row stacks: its name, then every other cell at the full
+     width, with its column's heading in front (docs/parts.ts). */
+  .doc .stack,.doc .stack :is(tbody,tr,td){display:block}
+  .doc .stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .doc .stack tr{padding:13px 0 11px;border-bottom:1px solid var(--rule)}
+  .doc .stack tr:first-child{border-top:2px solid var(--accent)}
+  .doc .stack td{padding:0;border:0;font-size:16px;line-height:1.5}
+  .doc .stack td + td{margin-top:5px}
+  .doc .stack td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-weight:600}
   /* The track keeps to the edge of a phone, and code runs over it at the full width. */
   .stations{--at:15px}
   .doc .stations > li{padding-left:42px}

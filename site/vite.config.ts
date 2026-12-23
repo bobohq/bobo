@@ -43,7 +43,7 @@ const cookbookPage = (filename: string): { slug: string | undefined } | undefine
 const recipeRuleFile = (slug: string): string =>
   readFileSync(new URL(`./src/cookbook/recipes/${slug}.yaml`, import.meta.url), 'utf8');
 
-// The maps of the teams page run the policy engine, whose imports name no file
+// The maps of the teams page and of the list of recipes run the policy engine, whose imports name no file
 // extension. Vite loads such a module; Node, which loads this file, would not.
 const { module: teams } = await runnerImport<typeof import('./src/docs/team-map')>('./src/docs/team-map.ts', {
   root: import.meta.dirname,
@@ -129,7 +129,7 @@ export default defineConfig({
         order: 'pre',
         handler: (html, context) => {
           const page = cookbookPage(context.filename);
-          return page === undefined ? html : withCookbook(html, page.slug, recipeRuleFile);
+          return page === undefined ? html : withCookbook(html, page.slug, recipeRuleFile, (slug) => teams.teamDrawing(slug, recipeRuleFile(slug)));
         },
       },
     },

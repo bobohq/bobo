@@ -9,6 +9,9 @@
 import { all, one } from '../dom';
 import { copyButton } from './code-blocks';
 
+/** What the tabs say. Short, so that both and the copy button fit one line on a phone. */
+const TAB_NAMES: Readonly<Record<string, string>> = { sh: 'macOS, Linux', powershell: 'PowerShell' };
+
 interface Pane {
   shell: string;
   tab: HTMLButtonElement;
@@ -56,7 +59,7 @@ export const startShells = (): void => {
       tab.type = 'button';
       tab.id = `shell-${String(at)}-${shell}`;
       tab.setAttribute('role', 'tab');
-      tab.textContent = one('.code-name', bar).textContent;
+      tab.textContent = TAB_NAMES[shell] ?? one('.code-name', bar).textContent;
       block.id = `${tab.id}-block`;
       block.setAttribute('role', 'tabpanel');
       block.setAttribute('aria-labelledby', tab.id);

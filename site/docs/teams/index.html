@@ -38,7 +38,7 @@
     <h2 id="asked">When you are asked</h2>
     <p>You are asked only when your rules or the path check hold a message. Everything else is delivered or blocked without you.</p>
     <figure class="demo">
-      <picture><source media="(max-width: 520px)" srcset="/teams-demo-tall.gif" width="400" height="840"><img src="/teams-demo.gif" width="880" height="520" alt="A recording of a hub running on a laptop. The assistant bot asks the money bot whether 200 fits the budget, and yes comes back. The inbox bot then sends the money bot an invoice. The hub holds it, the owner opens the link on a phone, sees the message and presses Allow, and the money bot finds it in its inbox."></picture>
+      <picture><source media="(prefers-reduced-motion: reduce) and (max-width: 520px)" srcset="/teams-demo-tall-still.png" width="400" height="840"><source media="(prefers-reduced-motion: reduce)" srcset="/teams-demo-still.png" width="880" height="520"><source media="(max-width: 520px)" srcset="/teams-demo-tall.gif" width="400" height="840"><img src="/teams-demo.gif" width="880" height="520" alt="A recording of a hub running on a laptop. The assistant bot asks the money bot whether 200 fits the budget, and yes comes back. The inbox bot then sends the money bot an invoice. The hub holds it, the owner opens the link on a phone, sees the message and presses Allow, and the money bot finds it in its inbox."></picture>
       <figcaption>Recorded from a real hub on a laptop (<code>npm run dev</code>), with the inbox reader's rule file. The three bots are small programs built with the MCP SDK, and the page in the phone-sized browser is the hub's own approval page. Every outcome is the policy engine's.</figcaption>
     </figure>
     <ul data-list="asked">

@@ -19,12 +19,12 @@
 //
 // Without script the group is what it looks like here: two blocks, each with
 // the name of its shell. shells.ts turns it into tabs, and code-blocks.ts adds
-// the copy button.
+// the copy button, except to data-code="output": what the hub prints is to be read.
 
 import { highlight, LANGUAGES, type Language } from './highlight.ts';
 import { escapeHtml, textOf } from './markup.ts';
 
-/** What the bar says when the page gives no data-name. `text` has no name of its own: the page must give one. */
+/** What the bar says when the page gives no data-name. `text` and `output` have no name of their own: the page must give one. */
 const NAMES: Partial<Record<Language, string>> = {
   sh: 'Terminal',
   powershell: 'Windows PowerShell',
@@ -33,7 +33,7 @@ const NAMES: Partial<Record<Language, string>> = {
   python: 'Python',
 };
 
-/** What the two blocks of a group are called. They are the names of the tabs. */
+/** What the two blocks of a group are called. The tabs have shorter names (shells.ts). */
 const SHELL_NAMES: Partial<Record<Language, string>> = { sh: 'macOS and Linux', powershell: 'Windows PowerShell' };
 
 const isLanguage = (value: string | undefined): value is Language =>

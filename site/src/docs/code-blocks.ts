@@ -1,5 +1,5 @@
-// A copy button in the bar of every code block. A phone needs one: a command is
-// taken without selecting it by hand.
+// A copy button in the bar of every code block but output, which nobody pastes.
+// A phone needs one: a command is taken without selecting it by hand.
 //
 // It is added here, not by the build, because it does nothing without its
 // script. What is copied is the text exactly as the page has it, newlines
@@ -57,7 +57,7 @@ export const copyButton = (current: () => HTMLElement): HTMLButtonElement => {
 
 /** Every block that stands alone. The blocks of a group of shells share one button (shells.ts). */
 export const startCodeBlocks = (): void => {
-  for (const block of all('.code')) {
+  for (const block of all('.code:not([data-code="output"])')) {
     if (block.closest('.shells') !== null) continue;
     one('.code-bar', block).append(copyButton(() => one('code', block)));
   }

@@ -290,10 +290,19 @@ export const startPlayground = (
         // above or below lines that run across, left or right of lines that run down.
         const across = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]);
         const centre = middle(at(line.from), at(line.to));
-        const side = across
+        const beside = across
           ? m[1] <= centre[1] ? 'above' : 'below'
           : m[0] >= centre[0] ? 'right' : 'left';
-        topic.setAttribute('data-side', side);
+        // On a phone another signal may already stand there, or the map may end. The topic then goes under its own.
+        const room = topic.offsetWidth + 46;
+        const taken = drawn.some((other) => {
+          if (other.line === line) return false;
+          const [x, y] = middle(...ends(other.line, other.line.from, other.line.to));
+          const away = beside === 'right' ? x - m[0] : m[0] - x;
+          return away > 0 && away < room && Math.abs(y - m[1]) < 26;
+        });
+        const past = beside === 'right' ? m[0] + 26 + topic.offsetWidth > width : m[0] - 26 - topic.offsetWidth < 0;
+        topic.setAttribute('data-side', !across && (taken || past) ? 'under' : beside);
         topic.style.left = `${String(m[0])}px`;
         topic.style.top = `${String(m[1])}px`;
       }

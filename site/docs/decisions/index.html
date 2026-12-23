@@ -52,11 +52,11 @@
     </div>
 
     <p>When several rules cover one message, the strictest decision wins: <code>block</code> over <code>ask</code> over <code>allow</code>.</p>
-    <p>The sender learns the status and a short reason code, such as <code>no_rule</code>. Which rule matched and which detector fired go to the log, which is for you. There is no screen to read the log yet.</p>
+    <p>The sender learns the status and a short reason code, such as <code>no_rule</code>. Which rule matched and which detector fired go to the log, which is for you. You read it on your hub's page <strong>What happened</strong>.</p>
 
     <h3 id="answering">Answering a held message</h3>
     <p>When the hub holds a message, it prints two links in its terminal:</p>
-    <pre tabindex="0" data-code="text" data-name="What the hub prints"><code data-held-notice>Held for you: a message from calendar to finance, on budget-check.
+    <pre tabindex="0" data-code="output" data-name="What the hub prints"><code data-held-notice>Held for you: a message from calendar to finance, on budget-check.
   Open to allow: http://127.0.0.1:8787/approvals/...
   Open to deny:  http://127.0.0.1:8787/approvals/...
   The links work until ...</code></pre>
@@ -106,7 +106,7 @@
 
     <h2 id="answers">Answer shapes</h2>
     <p>A reply answers a message, so it uses the rule and the topic of that message. If the rule has an <code>answer</code>, the reply must have that shape, or it is blocked.</p>
-    <table>
+    <table class="stack">
       <thead>
         <tr><th scope="col">Shape</th><th scope="col">A reply fits when it is</th><th scope="col">Does not fit</th></tr>
       </thead>

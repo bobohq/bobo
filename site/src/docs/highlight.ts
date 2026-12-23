@@ -13,7 +13,7 @@
 
 import { escapeHtml } from './markup.ts';
 
-export const LANGUAGES = ['sh', 'powershell', 'yaml', 'json', 'toml', 'typescript', 'python', 'text'] as const;
+export const LANGUAGES = ['sh', 'powershell', 'yaml', 'json', 'toml', 'typescript', 'python', 'text', 'output'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 type Kind = 'c' | 'k' | 's' | 'v' | 'f' | 'p';
@@ -96,6 +96,8 @@ const RULES: Record<Language, readonly Rule[]> = {
     PUNCTUATION,
   ],
   text: [TO_REPLACE],
+  // What the hub says back: to be read, so it has no copy button (code-blocks.ts).
+  output: [TO_REPLACE],
 };
 
 const tokensOf = (text: string, rules: readonly Rule[], outer?: Kind): Token[] => {

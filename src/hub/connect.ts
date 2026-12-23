@@ -80,6 +80,14 @@ export interface ConnectBindings<Asked> {
   oauth: ConnectOAuth<Asked>;
 }
 
+/**
+ * How many apps are connected as a bot, up to `MAX_APPS_COUNTED`. The library
+ * keeps a bot's grants under `grant:<bot>:`.
+ */
+export async function appsOf(store: Store, id: BotId, now: number): Promise<number> {
+  return (await store.kvList(`${OAUTH_PREFIX}grant:${id}:`, now, { limit: MAX_APPS_COUNTED })).length;
+}
+
 export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: ConnectBindings<Asked> }> {
   const { store } = deps;
   const app = new Hono<{ Bindings: ConnectBindings<Asked> }>();
@@ -95,8 +103,7 @@ export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: Connec
 
   /**
    * What the owner should know about each bot before giving it away: whether
-   * it has a key, and how many apps are connected as it already. The library
-   * keeps a bot's grants under `grant:<bot>:`.
+   * it has a key, and how many apps are connected as it already.
    */
   const choices = async (): Promise<BotChoice[]> => {
     const at = deps.now().getTime();
@@ -104,7 +111,7 @@ export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: Connec
       (await ownBots()).map(async ({ id }) => ({
         id,
         hasKey: await hasKey(store, id, at),
-        apps: (await store.kvList(`${OAUTH_PREFIX}grant:${id}:`, at, { limit: MAX_APPS_COUNTED })).length,
+        apps: await appsOf(store, id, at),
       })),
     );
   };

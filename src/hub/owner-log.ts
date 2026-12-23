@@ -39,7 +39,7 @@ const shown = (text: string): string => escapeHtml(showHidden(text).text);
 
 const OUTCOME: Record<Outcome, string> = {
   allow: 'it went through',
-  ask: 'it waited for you',
+  ask: 'it was held for you',
   block: 'it was blocked',
 };
 
@@ -53,20 +53,18 @@ function outcomeOf({ event }: LogEntry): Outcome | undefined {
   return Object.hasOwn(OUTCOME, event.outcome) ? event.outcome : 'block';
 }
 
-/** One entry, in the hub's words. */
-function entryInWords(entry: LogEntry): string {
+/** One entry, in the hub's words: a sentence, and for a decision the reasons for it. */
+function entryInWords(entry: LogEntry): { said: string; why?: string[] } {
   const { event } = entry;
   switch (event.type) {
     case 'decision': {
       const what = event.kind === 'reply' ? 'A reply' : 'A message';
       const to = event.to === null ? 'no bot it could name' : shown(event.to);
       const topic = event.topic === null ? '' : ` on &quot;${shown(event.topic)}&quot;`;
-      const reasons = event.reasons
-        .map((reason) => `<li>${escapeHtml(reasonInWords(reason, event.outcome))}</li>`)
-        .join('');
-      return `<p>${what} from ${shown(event.from)} to ${to}${topic}: ${OUTCOME[outcomeOf(entry) ?? 'block']}.</p>${
-        reasons === '' ? '' : `\n<ul>${reasons}</ul>`
-      }`;
+      return {
+        said: `${what} from ${shown(event.from)} to ${to}${topic}: ${OUTCOME[outcomeOf(entry) ?? 'block']}.`,
+        why: event.reasons.map((reason) => escapeHtml(reasonInWords(reason, event.outcome))),
+      };
     }
     case 'approval': {
       const answer = event.reasons.some((reason) => reason.code === 'expired')
@@ -74,27 +72,36 @@ function entryInWords(entry: LogEntry): string {
         : event.outcome === 'allow'
           ? 'you allowed it'
           : 'you denied it';
-      return `<p>The ${event.kind === 'reply' ? 'reply' : 'message'} from ${shown(event.from)} to ${shown(event.to)} on &quot;${shown(event.topic)}&quot;: ${answer}.</p>`;
+      return {
+        said: `The ${event.kind === 'reply' ? 'reply' : 'message'} from ${shown(event.from)} to ${shown(event.to)} on &quot;${shown(event.topic)}&quot;: ${answer}.`,
+      };
     }
     case 'connection':
-      return `<p>An app connected as ${shown(event.bot)}: &quot;${shown(event.client)}&quot;${
-        event.client_domain === null ? ', a name the app gave itself' : `, from ${shown(event.client_domain)}`
-      }. You were sent back to ${shown(event.redirect_host)}.</p>`;
+      return {
+        said: `An app connected as ${shown(event.bot)}: &quot;${shown(event.client)}&quot;${
+          event.client_domain === null ? ', a name the app gave itself' : `, from ${shown(event.client_domain)}`
+        }. You were sent back to ${shown(event.redirect_host)}.`,
+      };
     case 'doorbell':
-      return `<p>You ${event.change === 'removed' ? 'removed' : event.change === 'replaced' ? 'replaced' : 'set'} the doorbell of ${shown(event.bot)}.</p>`;
+      return {
+        said: `You ${event.change === 'removed' ? 'removed' : event.change === 'replaced' ? 'replaced' : 'set'} the doorbell of ${shown(event.bot)}.`,
+      };
     default:
-      return '<p>Something this page cannot show yet.</p>';
+      return { said: 'Something this page cannot show yet.' };
   }
 }
 
-/** One entry of the list: its line and signal, its number and time, and its words. */
+/** One entry of the list: its line and signal, what became of it and when, its words, and its number. */
 function entryItem(entry: LogEntry): string {
   const outcome = outcomeOf(entry);
+  const { said, why = [] } = entryInWords(entry);
   return `<li value="${String(entry.seq)}">${outcome === undefined ? '<div class="sign"></div>' : sign(outcome)}<div>
-<p class="at"><span>Entry ${String(entry.seq)}</span> ${when(entry.event.at)}${
-    outcome === undefined ? '' : ` <span class="stamp" data-state="${outcome}">${STAMP[outcome]}</span>`
-  }</p>
-${entryInWords(entry)}
+<p class="at">${
+    outcome === undefined ? '' : `<span class="stamp" data-state="${outcome}">${STAMP[outcome]}</span> `
+  }${when(entry.event.at)}</p>
+<p>${said} <span class="hint">Entry ${String(entry.seq)}</span></p>${
+    why.length === 0 ? '' : `\n<ul>${why.map((reason) => `<li>${reason}</li>`).join('')}</ul>`
+  }
 </div></li>`;
 }
 

@@ -26,7 +26,7 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Store } from '../store';
 import { PRODUCT_NAME } from './brand';
 import { hasPasskey, newEnrollLink, OWNER_PATH } from './owner';
-import { escapeHtml, FORM_PAGE_HEADERS, page } from './page';
+import { escapeHtml, FORM_PAGE_HEADERS, gettingStarted, page } from './page';
 import { DEFAULT_RATE_LIMITS, takeOpen, type RateLimits } from './rate';
 
 export const FIRST_RUN_PATH = '/setup/start';
@@ -44,16 +44,21 @@ export interface FirstRunDeps {
 /** Larger than any form this page sends: a token of 1,024 characters, escaped. */
 const MAX_FORM_BYTES = 4 * 1024;
 
+const NOT_ACCEPTED = 'That did not work. Check the setup token and try again.';
+const FROM_ELSEWHERE = 'Open this page on the hub itself and try again.';
+const TOO_MANY = 'Too many tries. Wait a few minutes and try again.';
+
 /** The page with the one field. `problem` is a sentence of the hub's, never what was typed. */
 export function firstRunPage(problem?: string): string {
+  const failed = problem !== undefined;
   return page(
-    `Set up ${PRODUCT_NAME}`,
+    `${failed ? 'Not accepted: ' : ''}Set up ${PRODUCT_NAME}`,
     `<h1>Set up ${PRODUCT_NAME}</h1>
-${problem === undefined ? '' : `<p class="warn">${escapeHtml(problem)}</p>\n`}<p>First, show that this hub is yours: paste its setup token. Next you add a passkey on this phone, and from then on you sign in with that.</p>
+${failed ? `<p class="warn" id="problem">${escapeHtml(problem)}</p>\n` : ''}<p>First, show that this hub is yours: paste its setup token. Next you add a passkey on this phone, and from then on you sign in with that.</p>
 <form method="post" action="${FIRST_RUN_PATH}">
 <label for="token">Setup token</label>
-<p class="hint" id="token-hint">32 or more characters. You gave it to the hub from your computer when you deployed it: step 2 of Getting started.</p>
-<input type="password" id="token" name="token" required minlength="32" maxlength="1024" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="token-hint">
+<p class="hint" id="token-hint">32 or more characters. You gave it to the hub from your computer when you deployed it: ${gettingStarted('cloudflare-secrets', 'step 2 of Getting started')}.</p>
+<input type="password" id="token" name="token" required minlength="32" maxlength="1024" autocomplete="current-password" autocapitalize="off" spellcheck="false"${problem === NOT_ACCEPTED ? ' aria-invalid="true"' : ''} aria-describedby="${failed ? 'problem ' : ''}token-hint">
 <button type="submit" class="main">Continue</button>
 </form>
 `,
@@ -70,10 +75,6 @@ export function ownedPage(): string {
 `,
   );
 }
-
-const NOT_ACCEPTED = 'That did not work. Check the setup token and try again.';
-const FROM_ELSEWHERE = 'Open this page on the hub itself and try again.';
-const TOO_MANY = 'Too many tries. Wait a few minutes and try again.';
 
 export function firstRunRoutes(deps: FirstRunDeps): Hono {
   const { store } = deps;

@@ -143,6 +143,10 @@ describe('the first-run page', () => {
       const html = await response.text();
       expect(html).toContain(NOT_ACCEPTED);
       if (token !== undefined && token.length > 0) expect(html).not.toContain(token);
+      // Said in the title too, and tied to the field, for whoever hears the page.
+      expect(html).toContain('<title>Not accepted: Set up bobo</title>');
+      expect(html).toContain('<p class="warn" id="problem">');
+      expect(html).toContain('aria-invalid="true" aria-describedby="problem token-hint"');
     }
   });
 

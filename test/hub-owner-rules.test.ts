@@ -167,7 +167,7 @@ describe('the suggestion page', () => {
     expect(html).toMatch(/<dt>The suggestion<\/dt><dd>It waits for you\..*together, these two bots/i);
     expect(html).toContain('Compare &lt;i&gt;these&lt;/i&gt; two</textarea>');
     // Under the suggestion the rule allows it, but the path check still holds it: the policy decides, not the page.
-    expect(html).toContain('Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so nothing passes between them without your yes.');
+    expect(html).toContain('Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.');
     const unknown = await post(`${RULES_PAGE_PATH}/try`, { from: 'duet', to: 'nobody', topic: 'x', text: '' }, { cookie });
     expect(await unknown.text()).toMatch(/<dt>Your rules now<\/dt><dd>It is blocked\./);
     // A suggestion that opens a new route: each set of rules gets its own answer.

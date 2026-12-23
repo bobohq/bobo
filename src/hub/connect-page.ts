@@ -33,12 +33,12 @@ export interface BotChoice {
   apps: number;
 }
 
-/** What the owner already gave this bot to, in a sentence, or nothing. */
+/** What the owner already gave this bot to, in a line of its own, or nothing. All of it is the hub's. */
 function alreadyHas(bot: BotChoice, most: number): string {
   const apps =
     bot.apps === 0 ? '' : bot.apps >= most ? `${String(most)} or more apps` : bot.apps === 1 ? 'another app' : `${String(bot.apps)} other apps`;
   const parts = [bot.hasKey ? 'a key' : '', apps].filter((part) => part !== '');
-  return parts.length === 0 ? '' : ` Already connected: ${parts.join(' and ')}.`;
+  return parts.length === 0 ? '' : `<br>Already connected: ${parts.join(' and ')}.`;
 }
 
 /** What the page says about the app that asks. */
@@ -106,7 +106,7 @@ export function connectPage(
 ${bots
   .map((bot) => {
     const id = escapeHtml(bot.id);
-    return `<label class="tick"><input type="radio" name="bot" value="${id}" required> <strong>${id}</strong>: this app will read ${id}'s messages and send as ${id}.${escapeHtml(alreadyHas(bot, most))}</label>`;
+    return `<label class="tick"><input type="radio" name="bot" value="${id}" required> <strong>${id}</strong>${alreadyHas(bot, most)}</label>`;
   })
   .join('\n')}
 </fieldset>

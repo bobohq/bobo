@@ -112,7 +112,7 @@ ${accept}<form method="post" action="${RULES_PAGE_PATH}/answer">
 <p>See what your rules now and the suggestion would do with a message. Nothing is sent.</p>
 ${result}<form method="post" action="${RULES_PAGE_PATH}/try#try">
 <label for="from">From</label><select id="from" name="from">${options(view.bots, tried?.from)}</select>
-<label for="to">To</label><select id="to" name="to">${options(view.bots, tried?.to)}</select>
+<label for="to">To</label><select id="to" name="to">${options(view.bots, tried?.to ?? view.bots[1])}</select>
 <label for="topic">Topic</label><input type="text" id="topic" name="topic" required maxlength="64" value="${escapeHtml(tried?.topic ?? '')}">
 <label for="text">Text</label><textarea id="text" name="text" rows="3" maxlength="2000">${escapeHtml(tried?.text ?? '')}</textarea>
 <button type="submit">Try it</button>

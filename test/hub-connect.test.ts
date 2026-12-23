@@ -382,13 +382,11 @@ describe('connect: what the owner is told, and what the log keeps', () => {
     await hub.store.kvPut(`${OAUTH_PREFIX}grant:financex:g3`, '{}');
     const html = await (await fetch(ASK, { headers: { cookie } })).text();
     expect(html).toContain("The app becomes the bot you pick. It reads that bot's messages and sends as that bot");
-    expect(choiceOf(html, 'calendar')).toBe(
-      "<strong>calendar</strong>: this app will read calendar's messages and send as calendar. Already connected: a key.",
-    );
-    expect(choiceOf(html, 'finance')).toBe(
-      "<strong>finance</strong>: this app will read finance's messages and send as finance. Already connected: a key and 2 other apps.",
-    );
-    expect(choiceOf(html, 'muse')).toBe("<strong>muse</strong>: this app will read muse's messages and send as muse.");
+    // Said once, above the choice, so that a choice is short enough to pick from.
+    expect(html.indexOf('The app becomes the bot you pick.')).toBeLessThan(html.indexOf('Which of your bots is it?'));
+    expect(choiceOf(html, 'calendar')).toBe('<strong>calendar</strong><br>Already connected: a key.');
+    expect(choiceOf(html, 'finance')).toBe('<strong>finance</strong><br>Already connected: a key and 2 other apps.');
+    expect(choiceOf(html, 'muse')).toBe('<strong>muse</strong>');
   });
 
   it('counts apps up to a limit', async () => {

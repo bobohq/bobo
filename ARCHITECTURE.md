@@ -94,7 +94,7 @@ A bot signs in with a static key, sent as `Authorization: Bearer <key>` on every
 
 ### The owner's passkey
 
-The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Each page for the signed-in owner has the same bar, from `src/hub/page.ts`: Your hub, What happened, Suggestions, and Sign out. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the page that says the owner is signed in, and the page where the owner connects a bot that signs in with OAuth.
+The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Each page for the signed-in owner has the same bar, from `src/hub/page.ts`: Your hub, What happened, Suggestions, and Sign out. The page that connects an app is the exception: an app sent the owner there to decide one thing, so it has the mark alone and no way off it but the two answers. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the page that says the owner is signed in, and the page where the owner connects a bot that signs in with OAuth.
 
 | Route | What it does |
 | --- | --- |
@@ -109,7 +109,7 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `GET /owner/rules` | Rules a bot suggested: see [Rules a bot suggests](#rules-a-bot-suggests). |
 | `POST /owner/rules/try` | The same page, with what the rules now and the suggestion decide for one message. |
 | `POST /owner/rules/answer` | Puts the suggestion in use, or rejects it. |
-| `GET /owner/setup` | The owner's setup page, for a phone: the address the bots connect to, each bot the rule file lists with whether it has a key, and the rule file. |
+| `GET /owner/setup` | The owner's setup page, for a phone: the address the bots connect to, each bot the rule file lists with whether it has a key and how many apps are connected as it, and the rule file. |
 | `POST /owner/setup/key` | A new key for a bot the rule file lists, shown once. |
 | `POST /owner/setup/rules` | Puts a pasted rule file in use. |
 | `POST /owner/setup/telegram/start` | Shows a link that pairs the owner's Telegram chat. Only with `TELEGRAM_BOT_TOKEN`. |
@@ -155,7 +155,7 @@ The hub adds the page where the owner says yes (`src/hub/connect.ts`, `src/hub/c
 
 - **The owner is the only one who connects an app.** The page needs the owner's session, and its answer is taken only as a form, from a page of this hub (its `Origin` header), from the browser that opened the page (the library's consent cookie), within the 10 minutes the library allows.
 - **The app becomes one of the bots the rule file lists, and nothing else.** The bot goes into the grant, and every token from it stands for that bot. A bot that signs in only with OAuth is registered when it is first connected, with a key nobody is shown. The hub notes that, so it does not count that key as one.
-- **The owner is told what connecting gives away.** For each bot the page says that the app will read that bot's messages and send as it, and whether that bot already has a key someone was shown, or other apps connected as it (counted up to 100).
+- **The owner is told what connecting gives away.** Above the choice the page says that the app will read the messages of the bot the owner picks and send as it, and beside each bot whether that bot already has a key someone was shown, or other apps connected as it (counted up to 100).
 - **Every connection is logged.** Before the app gets its code, the hub writes a `connection` entry: the bot, the app's name as the page showed it, the domain that published its details when the library checked one, and where it sends the owner back to. If the connection then fails, the entry stays: a connection the log does not show would be worse.
 - **The library does the protocol.** It requires PKCE with `S256`, accepts only exact redirect URIs that are `https` or on the device itself, binds every code and token to this hub's `/mcp` (RFC 8707), sends `iss` (RFC 9207), rotates refresh tokens, and ends a grant whose code was used twice. Its consent cookie ties the page to the browser that opened it. An app known by a URL has its published details fetched by the library, which needs the `global_fetch_strictly_public` flag: outbound fetches reach public addresses only.
 - **Everything the app says about itself is shown as text.** Its name is escaped, written with its hidden characters shown and cut at 80 characters, and the page says whether anything checked it. A broken request goes back to the app only when the library says the address is safe; otherwise the owner sees one page that says nothing was connected.
@@ -273,11 +273,11 @@ What each ending does:
 
 #### The page
 
-`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom, on what topic, why it waits and until when, and the text.
+`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, then why it waits, and until when the page takes an answer and the message waits. The answers come last, below all of it.
 
 - **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. The two look alike, so that neither is the one to press without reading. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
-- **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the way they offer is to `/owner/setup`, which asks for the passkey.
-- **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which.
+- **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the ways they offer once there is nothing to decide lead to `/owner/setup` and `/owner/log`, which ask for the passkey, and to the docs.
+- **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which, and where a new one comes from.
 - **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
 - **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. Left alone are the joiners that some scripts and emoji need (U+200C, U+200D), and a variation selector (U+FE00 to U+FE0F) that follows a character it can act on. The delivered text is unchanged.
 - **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.

@@ -13,7 +13,7 @@
 
 import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { botWords, escapeHtml, page, sign, signal, when, whenLeft } from './page';
+import { botWords, escapeHtml, gettingStarted, page, sign, signal, when, whenLeft } from './page';
 
 const NAME = /^[a-z0-9_]{1,40}$/;
 
@@ -51,7 +51,7 @@ export function reasonInWords(reason: LogReason, outcome?: string): string {
       if (outcome === 'ask') return 'No rule covers it, and your rule file says to ask you about it.';
       return 'No rule covers it.';
     case 'path_check':
-      return 'Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so nothing passes between them without your yes.';
+      return 'Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.';
     case 'daily_cap':
       return 'The questions that may pass without you today are used up.';
     case 'without_approval':
@@ -102,23 +102,29 @@ export function reasonInWords(reason: LogReason, outcome?: string): string {
   }
 }
 
-
 /**
- * The question, with both answers. Each answer is a form of its own with one
- * large button, and each form posts to the link that carries that answer:
- * `actions.allow` and `actions.deny` are the paths of those two links. Allow
- * always comes first, so the buttons are in the same place on every message.
- * The two look alike, so that neither is the one to press without reading.
+ * The question, with both answers. First who writes to whom and what the bot
+ * wrote, so that a phone shows it without a scroll. Then what to take care
+ * with, why it waits and until when. All of it stands above the answers.
+ *
+ * Each answer is a form of its own with one large button, and each form posts
+ * to the link that carries that answer: `actions.allow` and `actions.deny`
+ * are the paths of those two links. Allow always comes first, so the buttons
+ * are in the same place on every message. The two look alike, so that neither
+ * is the one to press without reading.
  */
 export function askPage(
   message: StoredMessage & { held: NonNullable<StoredMessage['held']> },
   actions: { allow: string; deny: string },
+  /** ISO 8601. Until when this page takes an answer: both links run out then. */
+  until: string,
   now: Date,
 ): string {
-  const reasons = message.held.reasons
+  // Which rule it matched says the least about why it waits, so that comes last.
+  const reasons = [...message.held.reasons]
+    .sort((a, b) => Number(a.code === 'rule') - Number(b.code === 'rule'))
     .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask'))}</li>`)
     .join('\n');
-  const kind = message.kind === 'reply' ? 'Reply' : 'Message';
   return page(
     `${PRODUCT_NAME}: a message is waiting`,
     `<h1>Allow or deny this ${message.kind === 'reply' ? 'reply' : 'message'}?</h1>
@@ -132,21 +138,19 @@ ${signal('ask')}
 </div>
 <dl class="facts">
 <div><dt>Topic</dt><dd>${escapeHtml(message.topic)}</dd></div>
-<div><dt>Kind</dt><dd>${kind}</dd></div>
-<div><dt>Sent</dt><dd>${when(message.sent_at)}</dd></div>
-<div><dt>Waits until</dt><dd>${whenLeft(message.held.expires_at, now)}</dd></div>
 </dl>
 </div>
-<h2>Why it waits</h2>
-<ul>
-${reasons}
-</ul>
-${
+<h2>The text, as a bot wrote it</h2>
+${botWords(message.text)}${
   message.sender_reads_untrusted
     ? '<p class="warn">The sender reads content that strangers can write, so a stranger may be behind these words.</p>\n'
     : ''
-}<h2>The text, as a bot wrote it</h2>
-${botWords(message.text)}<div class="answers">
+}<h2>Why it waits</h2>
+<ul>
+${reasons}
+</ul>
+<p class="hint">Sent ${when(message.sent_at)}. This page takes your answer until ${whenLeft(until, now)}. The message itself waits until ${when(message.held.expires_at)}.</p>
+<div class="answers">
 <form class="allow" method="post" action="${escapeHtml(actions.allow)}">
 <button type="submit">Allow</button>
 </form>
@@ -180,8 +184,8 @@ export function refusedLinkPage(): string {
     `${PRODUCT_NAME}: this link cannot be used`,
     `<h1>This link cannot be used</h1>
 <p>A link works once, and only for a short time. This one may have been used already, or its time may have run out.</p>
-<p>If you have answered the message, there is nothing more to do. If it still waits, it needs a new link.</p>
-${ON}`,
+<p>If you have answered the message, there is nothing more to do. If it still waits, a hub on Cloudflare can give you a new link: ${gettingStarted('cloudflare-held', 'step 8 of Getting started')} says how. A message you do not answer is not delivered.</p>
+<p><a class="button" href="/owner/log">See what happened to it</a></p>`,
   );
 }
 

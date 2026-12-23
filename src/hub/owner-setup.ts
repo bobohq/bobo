@@ -31,10 +31,11 @@ import { PRODUCT_NAME } from './brand';
 import { compareRuleFiles, type BotId } from '../policy';
 import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH } from './doorbell';
 import type { DoorbellKeeper } from './doorbell-keep';
+import { appsOf, MAX_APPS_COUNTED } from './connect';
 import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
 import { isOwner, OWNER_PATH } from './owner';
-import { escapeHtml, foldedFile, FORM_PAGE_HEADERS, page } from './page';
+import { escapeHtml, foldedFile, FORM_PAGE_HEADERS, gettingStarted, page } from './page';
 import { botsInRuleFile, putRulesInUse } from './registration';
 import { MAX_RULE_FILE_BYTES, parseRuleFile, type RuleFileProblem } from './rules';
 import { finishPairing, forgetOwnerChat, hasOwnerChat, startPairing, type TelegramDeps } from './telegram';
@@ -78,8 +79,11 @@ function changedBy(inUse: string | undefined, pasted: string): SetupView['change
 export interface SetupView {
   /** The hub's own origin, for the address the bots connect to. */
   origin: string;
-  /** The bots of the rule file in use, and whether each has a key someone was shown. */
-  bots: { id: string; hasKey: boolean }[];
+  /**
+   * The bots of the rule file in use: whether each has a key someone was
+   * shown, and how many apps are connected as it, up to `MAX_APPS_COUNTED`.
+   */
+  bots: { id: string; hasKey: boolean; apps: number }[];
   /** The text in the box: the file in use, or what the owner pasted and was not put in use. */
   text: string;
   /** A fingerprint of the file in use when the page was made. */
@@ -114,14 +118,14 @@ const doorbellForm = (
   replace: boolean,
 ): string => `<form method="post" action="${SETUP_PAGE_PATH}/doorbell">
 <input type="hidden" name="bot" value="${escapeHtml(bot)}">
-<label for="url-${escapeHtml(bot)}">Its webhook address</label>
-<input type="url" id="url-${escapeHtml(bot)}" name="url" required maxlength="${String(MAX_URL_LENGTH)}" autocomplete="off" autocapitalize="off" spellcheck="false">
-<label for="key-${escapeHtml(bot)}">The webhook's key</label>
-<p class="hint">It comes with the webhook address. It is not the key this hub makes for the bot.</p>
-<input type="password" id="key-${escapeHtml(bot)}" name="key" required maxlength="${String(MAX_KEY_LENGTH)}" autocomplete="off">
+<label for="url-${escapeHtml(bot)}">Webhook address</label>
+<input type="url" id="url-${escapeHtml(bot)}" name="url" aria-label="Webhook address of ${escapeHtml(bot)}" required maxlength="${String(MAX_URL_LENGTH)}" autocomplete="off" autocapitalize="off" spellcheck="false">
+<label for="key-${escapeHtml(bot)}">Webhook key</label>
+<p class="hint" id="key-hint-${escapeHtml(bot)}">It comes with the webhook address. It is not the key this hub makes for the bot.</p>
+<input type="password" id="key-${escapeHtml(bot)}" name="key" aria-label="Webhook key of ${escapeHtml(bot)}" aria-describedby="key-hint-${escapeHtml(bot)}" required maxlength="${String(MAX_KEY_LENGTH)}" autocomplete="off">
 ${
   replace
-    ? `<label class="tick"><input type="checkbox" name="replace" value="yes" required> The old doorbell stops ringing</label>
+    ? `<label class="tick"><input type="checkbox" name="replace" value="yes" required> Yes, stop the old doorbell</label>
 <button type="submit">Replace doorbell</button>`
     : '<button type="submit">Set doorbell</button>'
 }
@@ -134,7 +138,7 @@ const DOORBELL =
 function doorbellPart(id: string, doorbells: NonNullable<SetupView['doorbells']>): string {
   const state = doorbells.bots[id];
   const fold = (now: string, inside: string, open = false): string =>
-    `\n<details${open ? ' open' : ''}>\n<summary>Doorbell: ${now}</summary>\n${DOORBELL}\n${inside}\n</details>`;
+    `\n<details${open ? ' open' : ''}>\n<summary aria-label="Doorbell: ${now}, for ${escapeHtml(id)}">Doorbell: ${now}</summary>\n${DOORBELL}\n${inside}\n</details>`;
   if (state === 'computer') return fold('set', '<p>Set from the computer, so it is changed there.</p>');
   if (!doorbells.on) return '';
   if (state === undefined) return fold('none', doorbellForm(id, false));
@@ -147,30 +151,49 @@ function doorbellPart(id: string, doorbells: NonNullable<SetupView['doorbells']>
 ${doorbellForm(id, true)}
 <form method="post" action="${SETUP_PAGE_PATH}/doorbell/remove">
 <input type="hidden" name="bot" value="${escapeHtml(id)}">
-<label class="tick"><input type="checkbox" name="remove" value="yes" required> The doorbell stops ringing</label>
+<label class="tick"><input type="checkbox" name="remove" value="yes" required> Yes, stop the doorbell</label>
 <button type="submit">Remove doorbell</button>
 </form>`,
     !state.opens,
   );
 }
 
-/** One bot: its name, whether it has a key, the button that makes one, and its doorbell. */
+/** How a bot is connected: by a key, by apps the owner let in, by both, or not yet. */
+function connection(bot: SetupView['bots'][number]): string {
+  const apps = bot.apps >= MAX_APPS_COUNTED ? `${String(MAX_APPS_COUNTED)} or more` : String(bot.apps);
+  const parts = [
+    bot.hasKey ? 'Has a key.' : '',
+    bot.apps === 0 ? '' : `Connected: ${apps} app${bot.apps === 1 ? '' : 's'}.`,
+  ].filter((part) => part !== '');
+  return parts.length === 0 ? 'Not connected yet.' : parts.join(' ');
+}
+
+/**
+ * One bot: its name, how it is connected, the button that makes a key, and
+ * its doorbell. Every card has the same buttons, so each says for which bot
+ * it is to whoever hears the page instead of seeing it.
+ */
 function botCard(bot: SetupView['bots'][number], doorbells: SetupView['doorbells']): string {
   const id = escapeHtml(bot.id);
   const form = (inside: string): string => `<form method="post" action="${SETUP_PAGE_PATH}/key">
 <input type="hidden" name="bot" value="${id}">
 ${inside}
 </form>`;
+  const fold = (words: string, inside: string): string =>
+    `<details>\n<summary aria-label="${words}, for ${id}">${words}</summary>\n${inside}\n</details>`;
+  const makeKey = form(`<button type="submit" aria-label="Make a key for ${id}">Make a key</button>`);
   const key = bot.hasKey
-    ? `<details>
-<summary>Replace its key</summary>
-${form(`<label class="tick"><input type="checkbox" name="replace" value="yes" required> The old key stops working</label>
-<button type="submit">Make a new key</button>`)}
-</details>`
-    : form('<button type="submit">Make a key</button>');
-  return `<div class="card bot" data-key="${bot.hasKey ? 'yes' : 'no'}">
-<h3>${id}</h3>
-<p>${bot.hasKey ? 'Has a key.' : 'No key yet.'}</p>
+    ? fold(
+        'Replace its key',
+        form(`<label class="tick"><input type="checkbox" name="replace" value="yes" required> Yes, stop the old key</label>
+<button type="submit" aria-label="Make a new key for ${id}">Make a new key</button>`),
+      )
+    : bot.apps > 0
+      ? fold('Give it a key too', makeKey)
+      : makeKey;
+  return `<div class="card bot" role="group" aria-labelledby="bot-${id}" data-connected="${bot.hasKey || bot.apps > 0 ? 'yes' : 'no'}">
+<h3 id="bot-${id}">${id}</h3>
+<p>${connection(bot)}</p>
 ${key}${doorbells === undefined ? '' : doorbellPart(bot.id, doorbells)}
 </div>`;
 }
@@ -178,7 +201,7 @@ ${key}${doorbells === undefined ? '' : doorbellPart(bot.id, doorbells)}
 /** The Telegram part of the page: off, on, or half way through pairing. */
 function telegramPart(telegram: SetupView['telegram']): string {
   if (telegram === undefined) {
-    return `<p>Off. Your hub has no Telegram bot token, so it cannot tell you when a message waits for you. Getting started says how to give it one.</p>`;
+    return `<p>Off. Your hub has no Telegram bot token, so it cannot tell you when a message waits for you. ${gettingStarted('cloudflare-held', 'Step 8 of Getting started')} says how to give it one.</p>`;
   }
   if (telegram.link !== undefined) {
     return `<p>Open this link on the phone that has Telegram, and press <strong>Start</strong> there. Then come back and tap <strong>Done</strong>. The link works for 15 minutes.</p>
@@ -191,7 +214,7 @@ function telegramPart(telegram: SetupView['telegram']): string {
   if (telegram.paired) {
     return `<p>On. Your hub tells you on Telegram when a message waits for you. A notice never says what the message says.</p>
 <form method="post" action="${SETUP_PAGE_PATH}/telegram/stop">
-<label class="tick"><input type="checkbox" name="stop" value="yes" required> No notices until I pair again</label>
+<label class="tick"><input type="checkbox" name="stop" value="yes" required> Yes, stop the notices</label>
 <button type="submit">Stop notices</button>
 </form>`;
   }
@@ -219,18 +242,17 @@ function changedSince(inUse: string, changes: SetupView['changes']): string {
   return `${what}${foldedFile('Your rule file now', inUse, true)}`;
 }
 
-/** What is wrong with a pasted file, in one sentence of the hub's. */
+/** What is wrong with a pasted file, in one sentence of the hub's. The message names the line, where there is one. */
 function notInUse(problem: RuleFileProblem): string {
   // The last sentence of some names a file of the repository, which an owner on a phone does not have.
-  const message = problem.message.replace(/\. See docs\/\S+$/, '').replace(/\.$/, '');
-  // What the YAML reader says names the line already.
-  const line = problem.line === undefined || message.startsWith('Line ') ? '' : ` (line ${String(problem.line)})`;
-  return `Not put in use: ${message}${line}.`;
+  return `Not put in use: ${problem.message.replace(/\. See docs\/\S+$/, '').replace(/\.$/, '')}.`;
 }
 
 export function setupPage(view: SetupView): string {
   const { bots, doorbells, notice, problem, telegram } = view;
   const pairing = telegram?.link !== undefined;
+  // What the owner is in the middle of comes first, right where the page opens.
+  const fileFirst = bots.length === 0 || problem !== undefined || view.inUse !== undefined;
   const said =
     (notice === undefined
       ? ''
@@ -241,7 +263,7 @@ export function setupPage(view: SetupView): string {
           }</div>\n`) +
     (problem === undefined
       ? ''
-      : `<p class="warn">${escapeHtml(notInUse(problem))}</p>\n<p>Your rules stay as they were. Correct the file here and try again.</p>\n`);
+      : `<p class="warn" id="problem">${escapeHtml(notInUse(problem))}</p>\n<p>Your rules stay as they were. Correct the file here and try again.</p>\n`);
 
   const address = `<section>
 <h2>The address for your bots</h2>
@@ -263,9 +285,9 @@ ${
   const rules = view.canWrite
     ? `<form method="post" action="${SETUP_PAGE_PATH}/rules">
 <input type="hidden" name="rules" value="${escapeHtml(view.fingerprint)}">
-<textarea name="text" class="code" wrap="off" rows="16" maxlength="${String(MAX_RULE_FILE_BYTES)}" autocapitalize="off" spellcheck="false" aria-label="Rule file" aria-describedby="rule-file-hint">${escapeHtml(view.text)}</textarea>
+<textarea name="text" class="code" wrap="off" rows="16" maxlength="${String(MAX_RULE_FILE_BYTES)}" autocapitalize="off" spellcheck="false" aria-label="Rule file"${problem === undefined ? '' : ' aria-invalid="true"'} aria-describedby="${problem === undefined ? '' : 'problem '}rule-file-hint">${escapeHtml(view.text)}</textarea>
 <p class="hint" id="rule-file-hint">A long line runs on to the right: move the text sideways to read it.</p>
-<button type="submit"${pairing ? '' : ' class="main"'}>Put in use</button>
+<button type="submit"${fileFirst && !pairing ? ' class="main"' : ''}>Put in use</button>
 </form>${view.inUse === undefined ? '' : `\n${changedSince(view.inUse, view.changes)}`}`
     : `<p>This hub reads its rule file from its own disk, so it is changed there, not here.</p>
 <pre>${escapeHtml(view.text)}</pre>`;
@@ -273,7 +295,7 @@ ${
 <h2>Your rule file</h2>
 <p>${
     bots.length === 0
-      ? 'Your rule file lists no bots yet. The file names your bots and says who may write to whom. Paste one here: Getting started, step 4, says where to find one.'
+      ? 'Your rule file lists no bots yet. The file names your bots and says who may write to whom. Paste one here: ' + gettingStarted('cloudflare-rules', 'step 4 of Getting started') + ' says where to find one.'
       : 'It names your bots and says who may write to whom.'
   }</p>
 ${rules}
@@ -283,15 +305,13 @@ ${rules}
 ${telegramPart(telegram)}
 </section>`;
 
-  // What the owner is in the middle of comes first, right where the page opens.
-  const parts =
-    bots.length === 0 || problem !== undefined || view.inUse !== undefined
-      ? [file, address, yourBots, notices]
-      : pairing
-        ? [notices, address, yourBots, file]
-        : [address, yourBots, file, notices];
+  const parts = fileFirst
+    ? [file, address, yourBots, notices]
+    : pairing
+      ? [notices, address, yourBots, file]
+      : [address, yourBots, file, notices];
   return page(
-    `${PRODUCT_NAME}: your hub`,
+    `${problem === undefined && view.inUse === undefined ? '' : 'Not put in use: '}${PRODUCT_NAME}: your hub`,
     `<h1>Your hub</h1>
 ${said}<div class="hub">
 ${parts.filter((part) => part !== '').join('\n')}
@@ -307,11 +327,12 @@ export function keyPage(bot: string, key: string, origin: string): string {
     `<h1>A key for ${escapeHtml(bot)}</h1>
 <p class="warn">Copy it now. ${PRODUCT_NAME} keeps only a fingerprint of it, so it is never shown again.</p>
 <pre>${escapeHtml(key)}</pre>
+<p class="hint">Press and hold the key to select all of it, then choose Copy.</p>
 <h2>Where it goes</h2>
 <p>Give it to ${escapeHtml(bot)} with the address of your hub:</p>
 <pre>${escapeHtml(`${origin}/mcp`)}</pre>
 <p>In the bot's settings, the key goes where it asks for a token or an API key. If it asks for a header instead, the name is <code>Authorization</code> and the value is <code>Bearer</code>, a space and the key.</p>
-<p><a class="button main" href="${SETUP_PAGE_PATH}">Back to your hub</a></p>`,
+<p><a class="button" href="${SETUP_PAGE_PATH}">I copied it. Back to your hub</a></p>`,
     { owner: SETUP_PAGE_PATH },
   );
 }
@@ -337,21 +358,26 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
   const fingerprint = async (text: string | undefined): Promise<string> =>
     sha256Hex(text === undefined ? 'none' : `text:${text}`);
 
-  /** The bots the rule file in use lists, with whether each has a key. */
+  /** The bots the rule file in use lists, with how each is connected. */
   const botsNow = async (text: string | undefined) => {
     if (text === undefined) return [];
     const parsed = parseRuleFile(text);
     if (!parsed.ok) return [];
     const at = deps.now().getTime();
     return Promise.all(
-      botsInRuleFile(parsed.rules).map(async ({ id }) => ({ id, hasKey: await hasKey(store, id, at) })),
+      botsInRuleFile(parsed.rules).map(async ({ id }) => ({
+        id,
+        hasKey: await hasKey(store, id, at),
+        apps: await appsOf(store, id, at),
+      })),
     );
   };
 
   /** What the page may show of each listed bot's doorbell. */
   const doorbellsNow = async (bots: { id: string }[]): Promise<NonNullable<SetupView['doorbells']>> => {
     const { fromComputer, keeper } = deps.doorbells ?? { fromComputer: new Set<BotId>() };
-    const shown: NonNullable<SetupView['doorbells']>['bots'] = {};
+    // No prototype: a bot may be named `constructor`.
+    const shown = Object.create(null) as NonNullable<SetupView['doorbells']>['bots'];
     for (const { id } of bots) {
       if (!isBotId(id)) continue;
       if (fromComputer.has(id)) {

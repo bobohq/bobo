@@ -761,21 +761,24 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('Put in use</button>');
     expect(page).toContain('<h2>Your rule file</h2>');
     expect(page).toContain("text: 'Your rule file is in use.'");
-    expect(page).toContain('return `Not put in use: ${message}${line}.`;');
-    expect(page).toContain('` (line ${String(problem.line)})`');
+    // The page says the problem as the reader of rule files words it, and that names the line.
+    expect(page).toContain('return `Not put in use: ${problem.message.');
+    expect(read('src/hub/rules.ts')).toContain('const where = `Line ${String(found.line)}, column ${String(found.column)}`;');
     expect(page).toContain('so nothing was put in use. Your text is in the box, and the file in use now is below it. Compare them before you put yours in use: it replaces the whole file.');
     expect(cloudflare).toContain('paste the file into the box under Your rule file, and press Put in use.');
     expect(cloudflare).toContain('at the top, the page says what the problem is and on which line, and the file in use stays');
     expect(cloudflare).toContain('If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file.');
     // The keys: listed, made once, and an old key replaced only with the tick.
     expect(page).toContain("'Has a key.'");
-    expect(page).toContain("'<button type=\"submit\">Make a key</button>'");
-    expect(page).toContain('The old key stops working</label>');
+    expect(page).toContain('>Make a key</button>');
+    expect(page).toContain('Yes, stop the old key</label>');
     expect(page).toContain('so it is never shown again.');
     expect(page).toContain('Give it to ${escapeHtml(bot)} with the address');
     expect(cloudflare).toContain('Press Make a key under a bot. The key is shown once');
-    expect(page).toContain('<summary>Replace its key</summary>');
-    expect(cloudflare).toContain('For a new key for a bot that has one, open Replace its key and tick The old key stops working');
+    expect(page).toContain("'Replace its key',");
+    expect(cloudflare).toContain('For a new key for a bot that has one, open Replace its key and tick Yes, stop the old key');
+    expect(cloudflare).toContain('Your hub lists each bot in your rule file, and whether it is connected: by a key, or by an app that signs in with your passkey.');
+    expect(page).toContain("'Not connected yet.'");
     // Day to day the page needs no setup token: only the owner's passkey session.
     expect(page).not.toMatch(/SETUP_TOKEN|isSetupToken|setupToken/);
     expect(cloudflare).toContain('use Your hub on your phone: it needs no setup token.');
@@ -918,7 +921,7 @@ describe('docs pages: honest about what exists', () => {
 
     it('show words the hub really says', () => {
       const hub = ['first-run', 'owner-page', 'owner-setup', 'owner-log', 'approval-page'].map((name) => read(`src/hub/${name}.ts`)).join('\n');
-      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'No key yet.', 'Make a key', 'Has a key.', 'Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
+      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'Not connected yet.', 'Make a key', 'Has a key.', 'Press and hold the key to select all of it, then choose Copy.', 'I copied it. Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
         expect(hub, words).toContain(words);
       }
     });

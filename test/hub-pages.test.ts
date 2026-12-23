@@ -3,19 +3,20 @@
 // bar leads where the pages are and only on the owner's pages, and the way
 // out in it works in a browser.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
 import { createHub, newEnrollLink, SESSION_COOKIE } from '../src/hub/index';
 import { failedAnswerPage, refusedLinkPage } from '../src/hub/approval-page';
-import { connectFailedPage } from '../src/hub/connect-page';
+import { connectFailedPage, connectPage } from '../src/hub/connect-page';
+import { firstRunPage, ownedPage } from '../src/hub/first-run';
 import { OWNER_PATH } from '../src/hub/owner';
 import { LOG_PAGE_PATH } from '../src/hub/owner-log';
-import { enrollPage, signInPage } from '../src/hub/owner-page';
-import { SETUP_PAGE_PATH } from '../src/hub/owner-setup';
+import { deadLinkPage, enrollPage, signInPage } from '../src/hub/owner-page';
+import { SETUP_PAGE_PATH, setupFailedPage } from '../src/hub/owner-setup';
 import { page, PAGE_STYLE, signal, when, whenLeft } from '../src/hub/page';
-import { RULES_PAGE_PATH, rulesFailedPage } from '../src/hub/rules-page';
+import { RULES_PAGE_PATH, rulesFailedPage, rulesPage } from '../src/hub/rules-page';
 import { MemoryStore } from '../src/store/index';
 import { SIGNAL_ICONS } from '../site/src/playground/signal-icons';
 import { softPasskey } from './helpers/passkey';
@@ -37,6 +38,14 @@ function schemes(css: string, light: RegExp, dark: RegExp): { light: Map<string,
   return { light: base, dark: new Map([...base, ...tokensOf(dark.exec(css)?.[1] ?? '')]) };
 }
 
+/** The page where the owner connects an app. */
+const connect = connectPage(
+  { clientName: 'Claude', redirectHost: 'claude.ai', redirectUri: 'https://claude.ai/back', redirectIsLoopback: false },
+  { action: '/authorize', handle: 'h' },
+  [{ id: 'muse', hasKey: false, apps: 0 }],
+  100,
+);
+
 const DARK = '@media \\(prefers-color-scheme: dark\\)\\{\\s*';
 const site = schemes(
   read('site/src/styles/tokens.css'),
@@ -57,12 +66,58 @@ describe('the look of the hub’s pages', () => {
 
   it('names a colour nowhere else, and defines no token it does not use', () => {
     const rules = PAGE_STYLE.replace(/^:root\{[\s\S]*?\}/, '').replace(new RegExp(`${DARK}:root\\{[\\s\\S]*?\\}\\}`), '');
-    expect(rules).not.toMatch(/#[0-9a-f]{3}|rgba?\(|hsla?\(|:\s*(white|black|red|green)\b/i);
+    // Every word in a value that can hold a colour is one of these: none names a colour, and no function makes one.
+    const words = new Set(
+      'auto calc circle color-mix in inherit linear-gradient none radial-gradient repeating-linear-gradient right solid srgb to transparent underline'.split(' '),
+    );
+    const painted = [...rules.matchAll(/[;{]\s*(--[a-z-]+|[a-z-]*(?:color|background|border|outline|fill|stroke|shadow|decoration)[a-z-]*):([^;}]+)/g)];
+    expect(painted.length).toBeGreaterThan(50);
+    for (const [, property = '', value = ''] of painted) {
+      expect(value, property).not.toContain('#');
+      const used = value.replace(/var\(--[a-z-]+\)/g, '').replace(/[\d.]+[a-z%]*/g, '').match(/[a-z][a-z-]*/gi) ?? [];
+      expect(used.filter((word) => !words.has(word)), `${property}:${value}`).toEqual([]);
+    }
     for (const name of hub.light.keys()) expect(PAGE_STYLE, name).toContain(`var(--${name})`);
     // And the other way: what a rule asks for is a token, or set in the rules themselves.
     for (const [, name] of rules.matchAll(/var\(--([a-z-]+)\)/g)) {
       expect(hub.light.has(name ?? '') || rules.includes(`--${name ?? ''}:`), name).toBe(true);
     }
+  });
+
+  it('keeps the panel green on a browser that does not know color-mix()', () => {
+    // A value with var() in it is dropped only when it is used, and takes the whole declaration with it.
+    // So what a colour must not be lost with stands in a declaration of its own.
+    expect(/\.panel\{([^}]*)\}/.exec(PAGE_STYLE)?.[1]).toContain(';background-color:var(--panel);');
+    for (const [, property] of PAGE_STYLE.matchAll(/[;{\n]([a-z-]+):[^;{}]*color-mix\(/g)) {
+      if (property?.startsWith('--') !== true) expect(['background-image', 'border-top']).toContain(property);
+    }
+  });
+
+  it('gives no answer of the owner more weight than the other', () => {
+    // The only thing the sheet says of one answer and not of both is the small sign before its word.
+    const selectors = [...PAGE_STYLE.matchAll(/(?:^|[{}])\s*([^{}@]+)\{/g)].flatMap((match) => (match[1] ?? '').split(',')).map((each) => each.trim());
+    const about = (part: RegExp) => [...new Set(selectors.filter((each) => part.test(each)))];
+    expect(about(/\.allow|\.deny/)).toEqual(['.allow button::before', '.deny button::before']);
+    expect(about(/\.answers/)).toEqual(['.answers', '.answers>*', '.answers button']);
+    expect(about(/\[(value|name|formnovalidate|action)|button:(first|last|nth|only)/)).toEqual([]);
+    const suggestion = rulesPage({
+      proposal: { id: 'p', from: 'duet', at: '2026-12-01T10:00:00.000Z', expires_at: '2026-12-08T10:00:00.000Z', text: 'bots: {}' },
+      at: new Date('2026-12-01T10:00:00.000Z'),
+      changes: { added: [], removed: [], widens: false },
+      bots: ['duet'],
+      canAccept: true,
+      rulesInUse: 'f',
+    });
+    for (const [html, answers] of [[connect, ['Connect', 'Refuse']], [suggestion, ['Put these rules in use', 'Reject']]] as const) {
+      const part = html.slice(html.indexOf('<div class="answers">'));
+      const buttons = [...part.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)].slice(0, 2);
+      expect(buttons.map((button) => button[2])).toEqual([...answers]);
+      for (const button of buttons) expect(button[1]).not.toContain('class');
+    }
+  });
+
+  it('hides nothing from the owner', () => {
+    expect(PAGE_STYLE.match(/[^{}\n]*\{[^}]*(display:none|visibility:|font-size:0)[^}]*\}/g)).toEqual(['summary::-webkit-details-marker{display:none}']);
   });
 
   it('loads nothing', () => {
@@ -101,8 +156,13 @@ describe('the bar', () => {
     for (const html of [
       refusedLinkPage(),
       failedAnswerPage(),
+      connect,
       connectFailedPage(),
       rulesFailedPage(),
+      setupFailedPage(),
+      firstRunPage(),
+      ownedPage(),
+      deadLinkPage(),
       signInPage({ options: '/o', submit: '/s' }, '/owner'),
       enrollPage({ options: '/o', submit: '/s' }, now.toISOString(), now),
     ]) {
@@ -141,22 +201,43 @@ describe('the bar', () => {
   });
 });
 
+describe('the ways on', () => {
+  it('lead to a step of Getting started that is there, by its number', () => {
+    const docs = read('site/docs/getting-started/index.html');
+    const sources = readdirSync(new URL('../src/hub', import.meta.url)).map((name) => read(`src/hub/${name}`));
+    const links = sources.flatMap((source) => [...source.matchAll(/gettingStarted\('([^']+)', '[Ss]tep (\d) of Getting started'\)/g)]);
+    expect(links.length).toBeGreaterThan(3);
+    for (const [, anchor, step] of links) expect(docs).toContain(`<h3 id="${anchor ?? ''}"><span class="stop">${step ?? ''}<`);
+    expect(firstRunPage()).toContain('<a href="https://bobo.fyi/docs/getting-started/#cloudflare-secrets">step 2 of Getting started</a>');
+  });
+
+  it('are none while an app waits for the owner’s answer, and lead from a used link to what happened', () => {
+    expect(connect).not.toMatch(/<a\b/);
+    expect(refusedLinkPage()).toContain(`href="${LOG_PAGE_PATH}"`);
+  });
+});
+
 describe('a time on a page', () => {
   it('is one a person can read, says it is UTC, and how long is left', () => {
     const iso = '2026-12-01T09:05:00.000Z';
     expect(when(iso)).toBe(`<time datetime="${iso}">1 Dec 2026, 09:05 UTC</time>`);
     const left = (minutes: number) => whenLeft(iso, new Date(Date.parse(iso) - minutes * 60_000)).split('</time>, ')[1];
-    expect([0, 1, 15, 60, 23 * 60 + 50, 7 * 24 * 60].map(left)).toEqual([
+    // Never more than there is: a page that promises a minute too much costs the owner the answer.
+    expect([-1, 0.9, 1, 14.9, 60, 91, 24 * 60, 6 * 24 * 60 + 1400, 7 * 24 * 60].map(left)).toEqual([
+      'less than a minute from now',
+      'less than a minute from now',
       '1 minute from now',
-      '1 minute from now',
-      '15 minutes from now',
+      '14 minutes from now',
+      '1 hour from now',
       '1 hour from now',
       '24 hours from now',
+      '6 days from now',
       '7 days from now',
     ]);
   });
 
   it('is shown as it is, escaped, when it is no time', () => {
     expect(when('<b>soon</b>')).toBe('&lt;b&gt;soon&lt;/b&gt;');
+    expect(when('1')).toBe('1');
   });
 });

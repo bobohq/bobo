@@ -9,8 +9,9 @@ import { describe, expect, it } from 'vitest';
 
 import { createHub, newEnrollLink, SESSION_COOKIE } from '../src/hub/index';
 import { identify, registerBot } from '../src/hub/keys';
+import { OAUTH_PREFIX } from '../src/hub/oauth-store';
 import { OWNER_PATH } from '../src/hub/owner';
-import { SETUP_PAGE_PATH } from '../src/hub/owner-setup';
+import { SETUP_PAGE_PATH, setupPage } from '../src/hub/owner-setup';
 import { parseRuleFile } from '../src/hub/rules';
 import { MemoryStore } from '../src/store/index';
 import { softPasskey } from './helpers/passkey';
@@ -122,15 +123,56 @@ describe('the owner setup page', () => {
     const html = await response.text();
     expect(html).toContain(`<pre>${ORIGIN}/mcp</pre>`);
     expect(html).toMatch(
-      /<h3>duet<\/h3>\n<p>Has a key\.<\/p>[\s\S]*?name="replace" value="yes" required[\s\S]*?Make a new key/,
+      /<h3 id="bot-duet">duet<\/h3>\n<p>Has a key\.<\/p>[\s\S]*?name="replace" value="yes" required[\s\S]*?Make a new key/,
     );
-    expect(html).toMatch(/<h3>muse<\/h3>\n<p>No key yet\.[\s\S]*?Make a key<\/button>/);
+    expect(html).toMatch(/<h3 id="bot-muse">muse<\/h3>\n<p>Not connected yet\.[\s\S]*?Make a key<\/button>/);
+    // Every card has the same buttons: each says for which bot it is.
+    expect(html).toContain('<div class="card bot" role="group" aria-labelledby="bot-muse" data-connected="no">');
+    expect(html).toContain('<button type="submit" aria-label="Make a key for muse">');
+    // Nothing on it presses for a step the owner is not in: the file in use needs no pressing.
+    expect(html).not.toMatch(/class="(button )?main"/);
     expect(html).toContain('compare-quotes');
     // YAML keeps its indentation on a phone: monospace, scrolled sideways, never wrapped.
     expect(html).toContain('<textarea name="text" class="code" wrap="off"');
     expect(html).not.toContain('<script');
     // The signed-in page leads here.
     expect(await (await fetch(OWNER_PATH, { headers: { cookie } })).text()).toContain(`href="${SETUP_PAGE_PATH}"`);
+  });
+
+  it('says of each bot how it is connected: by a key, by apps, by both, or not yet', async () => {
+    const { fetch, signIn, store } = world();
+    const cookie = await signIn();
+    const muse = async () => {
+      const html = await (await fetch(SETUP_PAGE_PATH, { headers: { cookie } })).text();
+      return /<h3 id="bot-muse">[\s\S]*?\n<\/div>/.exec(html)?.[0] ?? '';
+    };
+    const facts = { reads_untrusted: true, holds_sensitive: true, acts_outside: true };
+    expect(await muse()).toContain('<p>Not connected yet.</p>');
+    // An app the owner let in: the bot is registered with a key that nobody was shown.
+    await registerBot(store, { id: 'muse', facts }, { shown: false });
+    await store.kvPut(`${OAUTH_PREFIX}grant:muse:g1`, '{}');
+    await store.kvPut(`${OAUTH_PREFIX}grant:musette:g2`, '{}');
+    const app = await muse();
+    expect(app).toContain('<p>Connected: 1 app.</p>');
+    // A key is then an extra, folded away, and never asks to stop one that is not there.
+    expect(app).toContain('>Give it a key too</summary>');
+    expect(app).not.toContain('name="replace"');
+    await store.kvPut(`${OAUTH_PREFIX}grant:muse:g3`, '{}');
+    await registerBot(store, { id: 'muse', facts });
+    expect(await muse()).toContain('<p>Has a key. Connected: 2 apps.</p>');
+  });
+
+  it('has at most one main button: the step the owner is in', () => {
+    const base = { origin: ORIGIN, bots: [], text: '', fingerprint: 'f', canWrite: true };
+    const bots = [{ id: 'duet', hasKey: true, apps: 0 }];
+    const link = `https://t.me/a_bot?start=${'0'.repeat(32)}`;
+    const main = (view: Partial<Parameters<typeof setupPage>[0]>) =>
+      [...setupPage({ ...base, ...view }).matchAll(/class="(?:button )?main"[^>]*>([^<]+)</g)].map((match) => match[1]);
+    expect(main({})).toEqual(['Put in use']);
+    expect(main({ bots })).toEqual([]);
+    expect(main({ bots, inUse: RULES })).toEqual(['Put in use']);
+    expect(main({ bots, telegram: { paired: false, link } })).toEqual(['Open Telegram']);
+    expect(main({ telegram: { paired: false, link } })).toEqual(['Open Telegram']);
   });
 
   it('makes a key once and shows it once; a second needs the owner to say the old one stops', async () => {
@@ -179,7 +221,9 @@ describe('the owner setup page', () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('<p>Your rule file is in use.</p>');
-    expect(html).toContain('<h3>calm</h3>');
+    expect(html).toContain('<h3 id="bot-calm">calm</h3>');
+    // The next step is a key, not the same file once more.
+    expect(html).not.toMatch(/class="(button )?main"/);
     expect(state.text).toBe(changed);
     expect(state.writes).toBe(1);
     expect((await store.getBot('muse'))?.facts.holds_sensitive).toBe(false);
@@ -192,7 +236,11 @@ describe('the owner setup page', () => {
     const response = await post(`${SETUP_PAGE_PATH}/rules`, { text: broken, rules: await shown(cookie) }, { cookie });
     expect(response.status).toBe(400);
     const html = await response.text();
-    expect(html).toMatch(/<p class="warn">Not put in use: .*\bline \d+\b.*<\/p>/i);
+    expect(html).toMatch(/<p class="warn" id="problem">Not put in use: Line \d+, column \d+: .*<\/p>/);
+    // Said in the title too, and tied to the box, for whoever hears the page.
+    expect(html).toContain('<title>Not put in use: bobo: your hub</title>');
+    expect(html).toContain('aria-invalid="true" aria-describedby="problem rule-file-hint"');
+    expect(html).toContain('<button type="submit" class="main">Put in use</button>');
     // A path in the repository is of no use on a phone.
     expect(html).not.toContain('docs/policy');
     // At the top, with the file right under it: the owner has nothing to look for.

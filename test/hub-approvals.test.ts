@@ -669,18 +669,27 @@ describe('approvals: what the owner is shown', () => {
       '<dt>From</dt><dd>whatsapp</dd>',
       '<dt>To</dt><dd>finance</dd>',
       '<dt>Topic</dt><dd>spending</dd>',
-      '<dt>Kind</dt><dd>Message</dd>',
-      '<dt>Sent</dt><dd><time datetime="2026-12-01T10:00:00.000Z">1 Dec 2026, 10:00 UTC</time></dd>',
-      '<dt>Waits until</dt><dd><time datetime="2026-12-02T10:00:00.000Z">2 Dec 2026, 10:00 UTC</time>, 24 hours from now</dd>',
-      '<li>It matched rule 3 of your rule file.</li>',
-      '<li>Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so nothing passes between them without your yes.</li>',
-      '<li>The questions that may pass without you today are used up.</li>',
+      '<h1>Allow or deny this message?</h1>',
+      'Sent <time datetime="2026-12-01T10:00:00.000Z">1 Dec 2026, 10:00 UTC</time>.',
+      // The buttons stop long before the message does, so the page says both.
+      'This page takes your answer until <time datetime="2026-12-01T10:15:00.000Z">1 Dec 2026, 10:15 UTC</time>, 15 minutes from now.',
+      'The message itself waits until <time datetime="2026-12-02T10:00:00.000Z">2 Dec 2026, 10:00 UTC</time>.',
+      // The rule it matched says the least about why it waits, so it comes last.
+      '<li>Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.</li>\n<li>The questions that may pass without you today are used up.</li>\n<li>It matched rule 3 of your rule file.</li>',
       '<p class="warn">The sender reads content that strangers can write, so a stranger may be behind these words.</p>',
       '<button type="submit">Allow</button>',
       '<button type="submit">Deny</button>',
     ]) {
       expect(page).toContain(line);
     }
+    // Who and to whom, then what the bot wrote, then the rest, and all of it above both answers.
+    const order = ['<dt>From</dt>', '<dt>To</dt>', '<dt>Topic</dt>', '<div class="words">', 'a stranger may be behind', 'Why it waits', 'This page takes your answer until', '<div class="answers">'];
+    const places = order.map((part) => page.indexOf(part));
+    expect(places.every((at) => at >= 0)).toBe(true);
+    expect([...places].sort((a, b) => a - b)).toEqual(places);
+    // Opened later, it says how long is left then, not how long a link lasts.
+    hub.clock.now = START + 10 * MINUTE + 1;
+    expect(await (await hub.open(held.allow_path)).text()).toContain('10:15 UTC</time>, 4 minutes from now.');
   });
 
   it('places a reason it does not know on the page only as a plain name', async () => {
@@ -880,7 +889,7 @@ describe('approvals: a held reply follows the same path', () => {
     expect(await hub.inbox('calendar')).toEqual([]);
 
     const page = await (await hub.open(reply.allow_path)).text();
-    expect(page).toContain('<dt>Kind</dt><dd>Reply</dd>');
+    expect(page).toContain('<h1>Allow or deny this reply?</h1>');
     expect(page).toContain('<dt>From</dt><dd>finance</dd>');
     expect(page).toContain('<pre>yes</pre>');
 

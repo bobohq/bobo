@@ -158,7 +158,7 @@ details>:last-child:not(summary){margin-bottom:.75rem}
 .bot>details{margin-top:0}
 .bot>p{display:flex;align-items:center;gap:.5rem;margin-top:.25rem}
 .bot>p::before{content:"";width:.75rem;height:.75rem;border:3px solid var(--accent);border-radius:50%}
-.bot[data-key=yes]>p::before{background:var(--accent)}
+.bot[data-connected=yes]>p::before{background:var(--accent)}
 .bot>:is(p,form)+details{margin-top:1rem}
 .bot>:last-child:is(details){margin-bottom:-1.125rem}
 
@@ -197,7 +197,7 @@ button,.button{width:fit-content;min-width:13rem}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = '5rYlLKyy0JOp17EksJwPSZhz2IppRccupsNyOvtvrT0=';
+export const PAGE_STYLE_HASH = 'U4BTZgy9ByReEJ4gNPziAt+/9mGbBMcb2juuOZ0KYZQ=';
 
 /**
  * Sent with every page that has no script. No script, image or frame can
@@ -315,25 +315,36 @@ export function foldedFile(name: string, text: string, open = false): string {
 ${shown.found ? HIDDEN_SHOWN : ''}</details>`;
 }
 
+/**
+ * A link to a step of Getting started, in the docs. It loads nothing. Never
+ * on a page where the owner decides about a message or an app.
+ */
+export const gettingStarted = (anchor: string, words: string): string =>
+  `<a href="https://bobo.fyi/docs/getting-started/#${anchor}">${words}</a>`;
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** `2026-12-01T10:00:00.000Z` as `1 Dec 2026, 10:00 UTC`. What is not a time is shown as it is. */
+/** `2026-12-01T10:00:00.000Z` as `1 Dec 2026, 10:00 UTC`. What is not written like that is shown as it is. */
 export function when(iso: string): string {
   const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return escapeHtml(showHidden(iso).text);
+  if (!/^\d{4}-\d\d-\d\dT/.test(iso) || Number.isNaN(at.getTime())) return escapeHtml(showHidden(iso).text);
   const exact = at.toISOString();
   return `<time datetime="${exact}">${String(at.getUTCDate())} ${MONTHS[at.getUTCMonth()] ?? ''} ${String(at.getUTCFullYear())}, ${exact.slice(11, 16)} UTC</time>`;
 }
 
-/** The same, with how long that still is: no owner should have to work UTC out to know. */
+/**
+ * The same, with how long that still is: no owner should have to work UTC out
+ * to know. Rounded down, so a page never promises more time than there is.
+ */
 export function whenLeft(iso: string, now: Date): string {
-  const minutes = Math.round((Date.parse(iso) - now.getTime()) / 60_000);
+  const minutes = Math.floor((Date.parse(iso) - now.getTime()) / 60_000);
+  if (minutes < 1) return `${when(iso)}, less than a minute from now`;
   const [left, unit] =
     minutes < 60
-      ? [Math.max(minutes, 1), 'minute']
+      ? [minutes, 'minute']
       : minutes < 48 * 60
-        ? [Math.round(minutes / 60), 'hour']
-        : [Math.round(minutes / (24 * 60)), 'day'];
+        ? [Math.floor(minutes / 60), 'hour']
+        : [Math.floor(minutes / (24 * 60)), 'day'];
   return `${when(iso)}, ${String(left)} ${unit}${left === 1 ? '' : 's'} from now`;
 }
 
@@ -365,7 +376,7 @@ const WAYS = [
 ] as const;
 
 /** A page of the signed-in owner: one the bar leads to, or `/owner`, where the mark leads. */
-export type OwnerPath = (typeof WAYS)[number]['path'] | '/owner';
+type OwnerPath = (typeof WAYS)[number]['path'] | '/owner';
 
 const ownerBar = (at: OwnerPath): string => `<header class="top"><div>
 <a class="brand" href="/owner">${MARK}${PRODUCT_NAME}</a>

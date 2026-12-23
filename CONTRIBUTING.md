@@ -204,7 +204,9 @@ The pages the hub serves (`/setup/start`, `/owner/...`, `/approvals/...` and `/a
 
 - The colours are those of `site/src/styles/tokens.css`. `test/hub-pages.test.ts` compares them, in light and in dark, so change a colour there and here together. The font is the system's: a page of the hub loads nothing.
 - The content policy lets the style sheet through by its hash. After changing `PAGE_STYLE`, run `npx vitest run test/hub-approvals.test.ts`: it fails with the new hash, which goes into `PAGE_STYLE_HASH`. A style on an element does not work, and must not.
-- Where the owner decides, both answers look alike. The main button is for steps that decide nothing about a bot's request.
+- Where the owner decides, both answers look alike. The main button is for steps that decide nothing about a bot's request, and only for the step the owner is in: a page with none is fine.
+- A colour that text needs behind it is not mixed with `color-mix()` in the same declaration: a browser that does not know it drops the whole declaration, and the text is lost with it.
+- `gettingStarted()` links to a step of the docs. Do not put such a link, or any other, on a page while the owner decides about a message or an app.
 - Anything from a bot or an app goes through `escapeHtml()`, and text a bot wrote through `botWords()`.
 - `test/site-docs.test.js` holds getting started to the words of these pages. If you change a sentence the docs quote, change both.
 

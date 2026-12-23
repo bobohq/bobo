@@ -294,7 +294,8 @@ export async function showApproval(deps: ApprovalDeps, link: string): Promise<Re
       answer === claim.answer
         ? `${APPROVALS_PATH}/${link}`
         : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
-    return page(askPage(message, { allow: await path('allow'), deny: await path('deny') }, now));
+    const until = new Date(claim.until).toISOString();
+    return page(askPage(message, { allow: await path('allow'), deny: await path('deny') }, until, now));
   } catch {
     return failed();
   }

@@ -45,7 +45,7 @@ The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `r
 | 1. Identify | Before `submit()`: see [Sign-in](#sign-in). The sender is the caller. A submission has no field for it. |
 | 2 to 4 | One call to the policy's `evaluate(rules, input)`, which returns a decision: `allow`, `ask` or `block`, the reasons, and the text to deliver after redaction. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). The call goes through `decide()` in `src/hub/decide.ts`, which turns a failure into a block. |
 | 5. Deliver | `allow`: the message is stored as `delivered` and shows in the receiver's inbox. `ask`: it is stored as `pending` and shows nowhere unless the owner allows it: see [Approvals](#approvals). `block`: nothing is stored. |
-| 6. Log | One entry per submission, whatever the outcome, written together with the message: see [The store](#the-store). The one exception: of the sends a rate limit blocks, only the first in a window is logged. |
+| 6. Log | One entry per submission, whatever the outcome, written together with the message if one is stored: see [The store](#the-store). The one exception: of the sends a rate limit blocks, only the first in a window is logged. |
 
 What `submit()` guarantees:
 
@@ -55,6 +55,7 @@ What `submit()` guarantees:
 - **A message text is at most 16 KiB** (UTF-8 bytes). A longer one is blocked and logged before the policy is asked.
 - **A bot sends at most 30 a minute and 300 an hour.** Past that, a send is blocked with `rate_limited` before anything else is looked at: see [Rate limits](#rate-limits).
 - **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered: the bot that received one gets `reply_to_reply`, and goes on with `send`. An answer to a reply would open a line of talk that no rule covers and no cap counts. A blocked reply does not use up the one answer. A held reply does, whatever the owner then decides.
+- **The same message sent again within 5 minutes is one message.** A bot that got an error or no result does not know whether its message arrived, so it may send it again. If the first one still stands (same sender, receiver, topic and stored text; delivered without the owner, or still waiting for them) and the rules of now decide it the same way, the bot gets the first receipt with `duplicate: true`. Nothing is delivered, no doorbell rings, the owner is not asked, and no place under `per_day` is taken. The try counts for the rate limit and is logged with the reason `duplicate`. If the rules now decide otherwise, or the owner has answered the first one, it is a new message: an approval is for one message only.
 - **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log.
 
 The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule`, `too_large` or `rate_limited`. Which rule matched and which detector fired stay in the log, for the owner.

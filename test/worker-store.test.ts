@@ -19,6 +19,7 @@ import {
   type LogEvent,
   type LogPage,
   type SaveResult,
+  type SentAs,
   type SettleResult,
   type Store,
   type StoredMessage,
@@ -102,6 +103,7 @@ class RemoteStore implements Store {
   countInbox = (id: string, side: InboxSide) => this.#call('countInbox', id, side) as Promise<number>;
   listUnanswered = (id: string, among: number) =>
     this.#call('listUnanswered', id, among) as Promise<{ id: string; sent_at: string }[]>;
+  findSent = (same: SentAs, since: string) => this.#call('findSent', same, since) as Promise<StoredMessage[]>;
   listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;
   settleMessage = (id: string, state: 'delivered' | 'denied' | 'expired', event: LogEvent) =>
     this.#call('settleMessage', id, state, event) as Promise<SettleResult>;

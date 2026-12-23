@@ -21,7 +21,7 @@
 
 import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
 import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
-import { expireHeld } from './approvals';
+import { expireHeld, isWaiting } from './approvals';
 import { countPassed, DAY_MS, oneAtATime } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
@@ -30,6 +30,12 @@ import { DEFAULT_RATE_LIMITS, take, type RateLimits } from './rate';
 
 /** The largest message text, in UTF-8 bytes. */
 export const DEFAULT_MAX_TEXT_BYTES = 16 * 1024;
+
+/**
+ * The same message sent again within this time is the same message: a bot that
+ * got no receipt can send it again and it is delivered once.
+ */
+export const DUPLICATE_MS = 5 * 60 * 1000;
 
 /** Longer than any id the hub issues. */
 const MAX_ID_LENGTH = 64;
@@ -113,7 +119,9 @@ export type HubReason =
   | { code: 'no_such_message' }
   /** An answer to a reply the caller received. Only a message can be answered. */
   | { code: 'reply_to_reply' }
-  | { code: 'already_replied' };
+  | { code: 'already_replied' }
+  /** The same message again, soon after the first. The first one stands. */
+  | { code: 'duplicate' };
 
 /** What the sender is told. Reason codes only: which rule or which detector stays with the owner. */
 export interface Receipt {
@@ -121,13 +129,21 @@ export interface Receipt {
   reasons: string[];
   /** Present when the message was delivered or held. */
   message_id?: string;
+  /** This message was sent before: `message_id` and `status` are those of the first one, and nothing more happened. */
+  duplicate?: true;
 }
 
-const codes = (reasons: readonly HubReason[]): string[] => [
+const codes = (reasons: readonly { code: string }[]): string[] => [
   ...new Set(reasons.map((reason) => reason.code)),
 ];
 
 const utf8Bytes = (text: string): number => new TextEncoder().encode(text).length;
+
+/** What a submission came to, and what was stored, if anything was. */
+interface Finished {
+  receipt: Receipt;
+  stored?: StoredMessage;
+}
 
 interface Route {
   to: BotId | null;
@@ -222,12 +238,12 @@ export async function submit(
 
     // Steps 5 and 6, as one write: the text the decision returned, never the
     // text that was sent.
-    const finish = async (decision: Decision): Promise<Receipt> => {
+    const finish = async (decision: Decision): Promise<Finished> => {
       if (decision.outcome === 'block' || decision.text === undefined) {
-        return block(route, decision.reasons);
+        return { receipt: await block(route, decision.reasons) };
       }
       if (utf8Bytes(decision.text) > deps.maxTextBytes) {
-        return block(route, [{ code: 'error' }]);
+        return { receipt: await block(route, [{ code: 'error' }]) };
       }
       const delivered = decision.outcome === 'allow';
       const message: StoredMessage = {
@@ -256,46 +272,79 @@ export async function submit(
         ...event(route, decision.outcome, decision.reasons),
         message_id: message.id,
       });
-      if (!saved.saved) return block(route, [{ code: saved.why }]);
+      if (!saved.saved) return { receipt: await block(route, [{ code: saved.why }]) };
+      return {
+        receipt: {
+          status: delivered ? 'delivered' : 'held',
+          reasons: codes(decision.reasons),
+          message_id: message.id,
+        },
+        stored: message,
+      };
+    };
 
-      if (delivered && deps.onDelivered !== undefined) {
+    // Rings, or tells the owner. Never while other messages wait their turn.
+    const announce = async ({ receipt, stored }: Finished): Promise<Receipt> => {
+      if (stored?.state === 'delivered' && deps.onDelivered !== undefined) {
         try {
-          deps.onDelivered(message.to);
+          deps.onDelivered(stored.to);
         } catch {
           // The message is delivered and logged. Ringing is not part of the decision.
         }
       }
-
-      if (!delivered && deps.onHeld !== undefined) {
+      if (stored?.state === 'pending' && deps.onHeld !== undefined) {
         try {
-          await deps.onHeld(message);
+          await deps.onHeld(stored);
         } catch {
           // The message is held and logged. Telling the owner is not part of the decision.
         }
       }
-
-      return {
-        status: delivered ? 'delivered' : 'held',
-        reasons: codes(decision.reasons),
-        message_id: message.id,
-      };
+      return receipt;
     };
 
     // Steps 2 to 4. `from` is the caller, whatever the text claims.
     const input = { kind, from: caller.id, to, topic, text };
     const decision = await decide(deps, input);
+    if (kind === 'reply' || decision.outcome === 'block') return await announce(await finish(decision));
 
-    // A rule may let a few questions a day pass without the owner. The policy
-    // says so by holding the message with `daily_cap` until it is told how
-    // many have passed. Counting, deciding again and storing then happen one
-    // message at a time, so that two cannot take the same last place.
-    if (kind === 'message' && decision.reasons.some((reason) => reason.code === 'daily_cap')) {
-      return await oneAtATime(deps.store, async () => {
-        const passed = await countPassed(deps.store, caller.id, to, Date.parse(at) - DAY_MS);
-        return finish(await decide(deps, { ...input, passed_without_approval: passed }));
-      });
-    }
-    return await finish(decision);
+    // Counting, looking for the same message and storing happen one message
+    // at a time, so that two that arrive together cannot take the same last
+    // place, or both be the first.
+    const finished = await oneAtATime(deps.store, async (): Promise<Finished> => {
+      // A rule may let a few questions a day pass without the owner. The
+      // policy says so by holding the message with `daily_cap` until it is
+      // told how many have passed.
+      const capped = decision.reasons.some((reason) => reason.code === 'daily_cap');
+      const passed = capped ? await countPassed(deps.store, caller.id, to, Date.parse(at) - DAY_MS) : 0;
+      const decideAfter = async (count: number): Promise<Decision> =>
+        capped ? decide(deps, { ...input, passed_without_approval: count }) : decision;
+
+      // The same message again, if the rules of now decide it as they did the
+      // first time. One the owner has allowed is not looked at: an approval is
+      // for one message, so the next one like it is held again. One that took
+      // a place under the cap does not count against itself.
+      if (decision.text !== undefined) {
+        const since = new Date(Date.parse(at) - DUPLICATE_MS).toISOString();
+        for (const first of await deps.store.findSent({ from: caller.id, to, topic, text: decision.text }, since)) {
+          const held = isWaiting(first, Date.parse(at));
+          const passedAlone = first.state === 'delivered' && first.held === undefined;
+          if (!held && !passedAlone) continue;
+          const again = await decideAfter(held ? passed : Math.max(0, passed - 1));
+          if (again.outcome !== (held ? 'ask' : 'allow') || again.text !== first.text) continue;
+          await deps.store.appendLog({ ...event(route, 'block', [{ code: 'duplicate' }]), message_id: first.id });
+          return {
+            receipt: {
+              status: held ? 'held' : 'delivered',
+              reasons: codes(first.held?.reasons ?? again.reasons),
+              message_id: first.id,
+              duplicate: true,
+            },
+          };
+        }
+      }
+      return finish(await decideAfter(passed));
+    });
+    return await announce(finished);
   } catch {
     // Something failed that should not have. Record a block. If even that
     // cannot be written, the error goes up and the caller gets no receipt.

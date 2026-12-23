@@ -13,6 +13,7 @@ import type {
   LogEvent,
   LogPage,
   SaveResult,
+  SentAs,
   SettleResult,
   Store,
   StoredMessage,
@@ -107,6 +108,20 @@ export class MemoryStore implements Store {
     return (await this.listInbox(bot, { limit: among }))
       .filter((m) => m.kind === 'message' && !answered.has(m.id))
       .map(({ id, sent_at }) => ({ id, sent_at }));
+  }
+
+  findSent(same: SentAs, since: string): Promise<StoredMessage[]> {
+    const found = this.#messages.filter(
+      (m) =>
+        m.kind === 'message' &&
+        m.from === same.from &&
+        m.to === same.to &&
+        m.topic === same.topic &&
+        m.text === same.text &&
+        m.sent_at >= since &&
+        (m.state === 'delivered' || m.state === 'pending'),
+    );
+    return Promise.resolve(structuredClone(found.reverse()));
   }
 
   #inbox(bot: BotId): StoredMessage[] {

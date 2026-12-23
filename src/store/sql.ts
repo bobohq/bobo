@@ -28,6 +28,7 @@ import type {
   LogPage,
   LogReason,
   SaveResult,
+  SentAs,
   SettleResult,
   Store,
   StoredMessage,
@@ -91,6 +92,8 @@ const SCHEMA = [
    )`,
   `CREATE INDEX IF NOT EXISTS messages_inbox ON messages (to_bot, state, arrival)`,
   `CREATE INDEX IF NOT EXISTS messages_state ON messages (state, arrival)`,
+  // Finds what a bot sent in the last minutes, however much it sent before.
+  `CREATE INDEX IF NOT EXISTS messages_sent ON messages (from_bot, sent_at)`,
   // What is kept with a held message, in a table of its own so that a
   // database made before approvals existed needs no change. The row stays
   // after the owner's answer.
@@ -516,6 +519,21 @@ export class SqlStore implements Store {
           [bot, wholeLimit(among)],
         )
         .map((row) => ({ id: textIn(row, 'id'), sent_at: textIn(row, 'sent_at') }));
+    });
+  }
+
+  findSent(same: SentAs, since: string): Promise<StoredMessage[]> {
+    return this.#answer(() => {
+      if (!isExact(same.from) || !isExact(same.to) || !isExact(same.topic)) return [];
+      return this.#db
+        .query(
+          `${SELECT_MESSAGE}
+           WHERE m.from_bot = ? AND m.sent_at >= ? AND m.to_bot = ? AND m.topic = ? AND m.text_json = ?
+             AND m.kind = 'message' AND m.state IN ('delivered', 'pending')
+           ORDER BY m.arrival DESC`,
+          [same.from, since, same.to, same.topic, JSON.stringify(same.text)],
+        )
+        .map(messageIn);
     });
   }
 

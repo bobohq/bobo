@@ -142,7 +142,7 @@ rules:
       <li>If another rule covers the same question without <code>without_approval</code>, the question is held. If two rules with it cover the question, the lower <code>per_day</code> counts.</li>
       <li>Detectors and <code>never_leaves</code> run as always.</li>
       <li>The log names the rule on every message that passed this way, with the reason <code>without_approval</code>.</li>
-      <li>A question that was held and that you then allowed yourself does not count toward <code>per_day</code>.</li>
+      <li>A question that was held and that you then allowed yourself does not count toward <code>per_day</code>. Neither does the same question sent again within 5 minutes: the hub takes the two for one.</li>
     </ul>
     <div class="callout" data-kind="warning">
       <p data-cost="without-approval"><strong>What it costs you:</strong> each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>

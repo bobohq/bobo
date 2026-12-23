@@ -44,6 +44,7 @@ const receiptSchema = z.object({
   status: z.enum(['delivered', 'held', 'blocked']),
   reasons: z.array(z.string()),
   message_id: z.string().optional(),
+  duplicate: z.boolean().optional(),
   help: z.string().optional(),
 });
 
@@ -64,6 +65,10 @@ const RECEIPT_HELP =
   '"blocked" (dropped; do not retry unchanged). A block with the reason "rate_limited" means ' +
   'you sent too many in a short time: wait a minute before you send again.';
 
+const DUPLICATE_HELP =
+  'You sent this same message a moment ago. It was not sent twice: this is how the first one stands. ' +
+  'To send it once more on purpose, change its words.';
+
 /** What to do about a block, for the reasons a bot can do something about. The hub's own fixed words. */
 const HELP: Readonly<Record<string, string>> = {
   reply_to_reply:
@@ -71,7 +76,10 @@ const HELP: Readonly<Record<string, string>> = {
 };
 
 const receiptResult = (receipt: Receipt): CallToolResult => {
-  const help = receipt.reasons.map((code) => HELP[code]).find((words) => words !== undefined);
+  const help =
+    receipt.duplicate === true
+      ? DUPLICATE_HELP
+      : receipt.reasons.map((code) => HELP[code]).find((words) => words !== undefined);
   return jsonResult({ ...receipt, ...(help === undefined ? {} : { help }) });
 };
 
@@ -170,6 +178,8 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       description:
         'Sends a message to another bot on a named topic. You are the sender: it cannot be set. ' +
         "The owner's rules decide what happens, and anything they do not list is blocked. " +
+        'If you got an error or no result, send the same message again: within 5 minutes it is delivered ' +
+        'only once, and the result has "duplicate". ' +
         RECEIPT_HELP,
       inputSchema: z.object({
         to: nameSchema.describe('The id of the bot to send to: "bot" in list_peers, never its "name".'),
@@ -263,7 +273,8 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       description:
         'Answers a message from your inbox. The reply goes to the sender of that message, on its topic. ' +
         'A message can be answered once. A reply cannot be answered: to go on, use "send". The rule that allowed the message may limit the form of ' +
-        'the reply, for example to yes or no. ' +
+        'the reply, for example to yes or no. If you got an error or no result, send the reply again: ' +
+        '"already_replied" then means the first one counted. ' +
         RECEIPT_HELP,
       inputSchema: z.object({
         message_id: idSchema.describe('The "id" of the message being answered.'),

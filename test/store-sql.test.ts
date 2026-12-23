@@ -228,6 +228,11 @@ describe('SqlStore: held messages in a database', () => {
     expect((await store.listInbox('finance', { limit: 10 })).map((each) => each.id)).toEqual([
       'old-delivered',
     ]);
+    // What only reads the messages in another way works on the old rows too.
+    const same = { from: 'calendar', to: 'finance', topic: 'budget-check', text: 'old' };
+    expect((await store.findSent(same, 'the')).map((each) => each.id)).toEqual(['old-pending', 'old-delivered']);
+    expect(await store.listUnanswered('finance', 10)).toEqual([{ id: 'old-delivered', sent_at: 'then' }]);
+    expect(await store.countInbox('finance', { before: 'old-delivered' })).toBe(0);
     // The old pending message is there, and has nothing that says until when it may be allowed.
     const [old] = await store.listPending();
     expect(old).toMatchObject({ id: 'old-pending', state: 'pending' });

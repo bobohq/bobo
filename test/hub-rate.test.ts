@@ -224,8 +224,10 @@ async function pipeline(rateLimits?: RateLimits) {
     ...(rateLimits === undefined ? {} : { rateLimits }),
   };
   const caller = (id: BotName): Caller => ({ id, facts: BOTS[id] });
+  let sends = 0;
+  // Words of their own: the same message twice within minutes is one message.
   const send = (from: BotName, to: unknown = 'grok') =>
-    submit(deps, caller(from), { kind: 'message', to, topic: 'ping', text: 'hello' });
+    submit(deps, caller(from), { kind: 'message', to, topic: 'ping', text: `hello ${String((sends += 1))}` });
   return { store, clock, deps, caller, send };
 }
 

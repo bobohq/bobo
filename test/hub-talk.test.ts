@@ -354,3 +354,163 @@ describe('a bot that answers a reply', () => {
     expect(await toolText('reply')).toContain('A reply cannot be answered: to go on, use "send".');
   });
 });
+
+describe('a message sent again because its receipt was lost', () => {
+  const RULES = {
+    bots: {
+      calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+      finance: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+      whatsapp: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+    },
+    rules: [
+      { from: 'calendar', to: 'finance', topics: ['budget-check', 'dinner'], decision: 'allow' },
+      { from: 'whatsapp', to: 'finance', topics: ['budget-check'], decision: 'ask' },
+    ],
+  };
+  const MINUTE = 60_000;
+
+  async function retry(changes: Parameters<typeof startHub>[0] = {}) {
+    const rang: string[] = [];
+    const asked: { allow_path: string; deny_path: string }[] = [];
+    let rules: unknown = RULES;
+    const world = await talk({
+      evaluate,
+      loadRules: () => rules,
+      approvalSecret: 'approval-secret-0123456789abcdef-0123456789',
+      doorbells: new Map([['finance', { url: 'https://bots.example/finance', key: 'whsec_test-key-0123456789' }]]),
+      doorbellFetch: () => {
+        rang.push('finance');
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+      onHeld: (notice) => void asked.push(notice),
+      ...changes,
+    });
+    const press = (path: string | undefined) =>
+      world.app.fetch(new Request(`http://hub.test${path ?? ''}`, { method: 'POST' }));
+    return { ...world, rang, asked, press, use: (next: unknown) => (rules = next) };
+  }
+
+  it('is delivered once, rings once, and gets the first receipt', async () => {
+    const { calendar, finance, send, inbox, rang, clock, store } = await retry();
+    const first = await send(calendar, 'finance', 'Is there budget left?');
+    clock.now += 4 * MINUTE;
+    const again = await send(calendar, 'finance', 'Is there budget left?');
+    expect(again).toEqual({ ...first, duplicate: true, help: expect.stringContaining('not sent twice') as unknown });
+    expect((await inbox(finance)).messages).toHaveLength(1);
+    expect(rang).toEqual(['finance']);
+    // The owner reads that it came again, and that nothing was delivered.
+    const entry = (await store.readLog()).at(-1);
+    expect(entry?.event).toMatchObject({ outcome: 'block', reasons: [{ code: 'duplicate' }], message_id: first['message_id'] });
+    expect(entry === undefined ? '' : entryInWords(entry)).toContain(
+      'The bot sent the same message again within 5 minutes. It was not delivered twice.',
+    );
+  });
+
+  it('is one message too when both arrive at once', async () => {
+    const { calendar, finance, send, inbox } = await retry();
+    const receipts = await Promise.all([1, 2, 3].map(() => send(calendar, 'finance', 'Is there budget left?')));
+    expect(new Set(receipts.map((receipt) => receipt['message_id'])).size).toBe(1);
+    expect(receipts.filter((receipt) => receipt['duplicate'] === true)).toHaveLength(2);
+    expect((await inbox(finance)).messages).toHaveLength(1);
+  });
+
+  it('is a new message with another text, topic, receiver or sender, and after five minutes', async () => {
+    const { calendar, send, clock } = await retry();
+    const text = 'Is there budget left?';
+    await send(calendar, 'finance', text);
+    expect((await send(calendar, 'finance', `${text}!`))['duplicate']).toBeUndefined();
+    expect((await send(calendar, 'finance', text, 'dinner'))['duplicate']).toBeUndefined();
+    clock.now += 5 * MINUTE + 1000;
+    const later = await send(calendar, 'finance', text);
+    expect(later['status']).toBe('delivered');
+    expect(later['duplicate']).toBeUndefined();
+  });
+
+  it('asks the owner once while the first one waits, and again after an answer', async () => {
+    const { whatsapp, finance, send, inbox, asked, press, store } = await retry();
+    const first = await send(whatsapp, 'finance', 'Is there budget left?');
+    expect(first['status']).toBe('held');
+    expect(await send(whatsapp, 'finance', 'Is there budget left?')).toMatchObject({ ...first, duplicate: true });
+    expect(asked).toHaveLength(1);
+    expect(await store.listPending()).toHaveLength(1);
+
+    // An approval is for one message. The next one like it is a new question to the owner.
+    const ids = new Set([first['message_id']]);
+    for (const answer of ['allow_path', 'deny_path'] as const) {
+      await press(asked.at(-1)?.[answer]);
+      const next = await send(whatsapp, 'finance', 'Is there budget left?');
+      expect(next['status']).toBe('held');
+      expect(next['duplicate']).toBeUndefined();
+      ids.add(next['message_id']);
+    }
+    expect(ids.size).toBe(3);
+    expect((await inbox(finance)).messages).toHaveLength(1);
+  });
+
+  it('is decided by the rules as they are now', async () => {
+    const { calendar, whatsapp, send, use, asked } = await retry();
+    const sent = await send(calendar, 'finance', 'one');
+    const held = await send(whatsapp, 'finance', 'two');
+    const decision = (from: string, how: string) => ({ from, to: 'finance', topics: ['budget-check'], decision: how });
+
+    use({ ...RULES, rules: [decision('calendar', 'block'), decision('whatsapp', 'block')] });
+    expect(await send(calendar, 'finance', 'one')).toEqual({ status: 'blocked', reasons: ['rule'] });
+    expect(await send(whatsapp, 'finance', 'two')).toEqual({ status: 'blocked', reasons: ['rule'] });
+
+    use({ ...RULES, rules: [decision('calendar', 'ask'), decision('whatsapp', 'allow')] });
+    const nowHeld = await send(calendar, 'finance', 'one');
+    expect(nowHeld['status']).toBe('held');
+    expect(nowHeld['message_id']).not.toBe(sent['message_id']);
+    const nowSent = await send(whatsapp, 'finance', 'two');
+    expect(nowSent['status']).toBe('delivered');
+    expect(nowSent['message_id']).not.toBe(held['message_id']);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('takes no second place under a daily cap, and gets the first receipt when the cap is used up', async () => {
+    // The two bots hold all three risks between them, and one yes-or-no question a day passes alone.
+    const { calendar, send, store, asked } = await retry({
+      loadRules: () => ({
+        bots: {
+          calendar: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+          finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
+        },
+        rules: [
+          {
+            from: 'calendar',
+            to: 'finance',
+            topics: ['budget-check'],
+            answer: 'yes-no',
+            decision: 'allow',
+            without_approval: { per_day: 1 },
+          },
+        ],
+      }),
+    });
+    const first = await send(calendar, 'finance', 'Is there budget left?');
+    expect(first).toMatchObject({ status: 'delivered' });
+    expect(await send(calendar, 'finance', 'Is there budget left?')).toMatchObject({ ...first, duplicate: true });
+    expect(asked).toHaveLength(0);
+    // The cap itself still holds, for a new question and for that one sent again.
+    const next = await send(calendar, 'finance', 'Is there any left?');
+    expect(next).toMatchObject({ status: 'held', reasons: expect.arrayContaining(['daily_cap']) as unknown });
+    expect(await send(calendar, 'finance', 'Is there any left?')).toMatchObject({ ...next, duplicate: true });
+    expect(await store.listPending()).toHaveLength(1);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('still counts for the rate limit, every time', async () => {
+    const { calendar, send } = await retry();
+    const statuses: unknown[] = [];
+    for (let n = 0; n < 31; n += 1) statuses.push((await send(calendar, 'finance', 'tick'))['status']);
+    expect(statuses.filter((status) => status === 'delivered')).toHaveLength(30);
+    expect(statuses.at(-1)).toBe('blocked');
+  });
+
+  it('is said to be safe by the send tool, and what a reply sent again means by the reply tool', async () => {
+    const words = await toolText('send');
+    expect(words).toContain('If you got an error or no result, send the same message again: within 5 minutes it is delivered only once');
+    expect(words).toContain('"duplicate"');
+    expect(await toolText('reply')).toContain('"already_replied" then means the first one counted');
+  });
+});

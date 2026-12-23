@@ -61,7 +61,10 @@ const caller = (id: BotName): Caller => ({ id, facts: BOTS[id] });
 
 type Message = Extract<Submission, { kind: 'message' }>;
 
-const question = (to: BotName = 'money', text = 'Can I afford it?'): Message => ({
+let asks = 0;
+
+/** A question with words of its own: the same one twice within minutes is one message. */
+const question = (to: BotName = 'money', text = `Can I afford it? (${String((asks += 1))})`): Message => ({
   kind: 'message',
   to,
   topic: 'budget-check',

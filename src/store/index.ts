@@ -23,6 +23,7 @@ export type {
   LogPage,
   LogReason,
   SaveResult,
+  SentAs,
   SettleResult,
   Store,
   StoredMessage,

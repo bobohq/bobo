@@ -202,6 +202,8 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
       return 'It answers a reply, and only a message can be answered. The bot was told to send a new message.';
     case 'already_replied':
       return 'That message already has a reply.';
+    case 'duplicate':
+      return 'The bot sent the same message again within 5 minutes. It was not delivered twice.';
     case 'error':
       return 'Something went wrong while it was checked.';
     default:

@@ -70,7 +70,7 @@ export interface DecisionEvent {
   topic: Topic | null;
   outcome: Outcome;
   reasons: LogReason[];
-  /** The stored message, when the outcome is `allow` or `ask`. */
+  /** The stored message, when the outcome is `allow` or `ask`. With the reason `duplicate`, the earlier one. */
   message_id?: string;
   in_reply_to?: string;
 }
@@ -163,6 +163,9 @@ export interface InboxPage {
   limit: number;
 }
 
+/** What makes two messages the same: who wrote what to whom, on which topic. The text is the stored one. */
+export type SentAs = Pick<StoredMessage, 'from' | 'to' | 'topic' | 'text'>;
+
 /** One side of a message in an inbox: what arrived before it, or after it. */
 export type InboxSide = { before: string } | { after: string };
 
@@ -215,6 +218,11 @@ export interface Store {
    * listed. It leaves out the text, because it is asked for again and again.
    */
   listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]>;
+  /**
+   * The messages, not replies, that are the same as this one, were sent at
+   * `since` (ISO 8601) or later, and are delivered or pending. Newest first.
+   */
+  findSent(same: SentAs, since: string): Promise<StoredMessage[]>;
   /** Every pending message, oldest first. */
   listPending(): Promise<StoredMessage[]>;
   /**

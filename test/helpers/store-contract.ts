@@ -317,6 +317,30 @@ export function storeContract(name: string, open: () => Store): void {
       }
     });
 
+    it('finds what was sent before with the same words, newest first, if it still stands', async () => {
+      const store = open();
+      const odd = 'say "hi" \u05e9\u05dc\u05d5\u05dd \ud800 \u0000';
+      const at = (minute: number) => `2026-12-01T09:${String(minute).padStart(2, '0')}:00.000Z`;
+      const first = message({ text: odd, sent_at: at(10) });
+      const held = message({ text: odd, sent_at: at(12), state: 'pending' });
+      const others = [
+        message({ text: odd, sent_at: at(5) }),
+        message({ text: `${odd}.`, sent_at: at(11) }),
+        message({ text: odd, sent_at: at(11), topic: 'other' }),
+        message({ text: odd, sent_at: at(11), to: 'assistant' }),
+        message({ text: odd, sent_at: at(11), from: 'assistant' }),
+        message({ text: odd, sent_at: at(11), state: 'denied' }),
+        message({ text: odd, sent_at: at(11), state: 'expired' }),
+        message({ text: odd, sent_at: at(11), kind: 'reply', in_reply_to: 'some-id' }),
+      ];
+      for (const stored of [first, ...others, held]) await save(store, stored);
+      const same = { from: first.from, to: first.to, topic: first.topic, text: odd };
+      expect(await store.findSent(same, at(10))).toEqual([held, first]);
+      expect(await store.findSent(same, at(11))).toEqual([held]);
+      expect(await store.findSent(same, at(13))).toEqual([]);
+      expect(await store.findSent({ ...same, from: 'odd\u0000id' }, at(0))).toEqual([]);
+    });
+
     it('lists the newest messages of an inbox that its bot has not replied to', async () => {
       const store = open();
       const old = message({ sent_at: '2026-12-01T08:00:00.000Z' });

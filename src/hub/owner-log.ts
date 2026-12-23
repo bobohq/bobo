@@ -14,6 +14,10 @@
 // so a page costs the same on a hub used for years as on a new one. Names,
 // topics and app names come from bots and apps, so all of it is escaped, and
 // characters that hide or turn text around are written out.
+//
+// An entry holds a bot's id and never its display name. The page puts the
+// name the rule file gives now after the id, as "now", so that nobody reads
+// it as something the log recorded.
 
 import { Hono, type Context } from 'hono';
 
@@ -21,6 +25,7 @@ import type { LogEntry, Store } from '../store';
 import { verifyLogPage } from '../store';
 import { PRODUCT_NAME } from './brand';
 import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, reasonInWords, showHidden } from './approval-page';
+import { called, type BotNames } from './names';
 import { isOwner, OWNER_PATH } from './owner';
 
 export const LOG_PAGE_PATH = `${OWNER_PATH}/log`;
@@ -31,6 +36,8 @@ export const OWNER_LOG_PAGE = 25;
 export interface OwnerLogDeps {
   store: Store;
   now: () => Date;
+  /** What the owner calls each bot now. */
+  names?: () => Promise<BotNames>;
 }
 
 const HEADERS: Record<string, string> = { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8' };
@@ -67,18 +74,21 @@ const OUTCOME: Record<string, string> = {
 };
 
 /** One entry, in the hub's words. */
-export function entryInWords(entry: LogEntry): string {
+export function entryInWords(entry: LogEntry, names?: BotNames): string {
   const { event } = entry;
+  // The names of today, marked as such: the entry itself holds only ids.
+  const now: BotNames = new Map(Array.from(names ?? [], ([id, name]) => [id, `now ${name}`]));
+  const bot = (id: string): string => shown(called(id, now));
   const head = `<p><b>${when(event.at)}</b>`;
   switch (event.type) {
     case 'decision': {
       const what = event.kind === 'reply' ? 'A reply' : 'A message';
-      const to = event.to === null ? 'no bot it could name' : shown(event.to);
+      const to = event.to === null ? 'no bot it could name' : bot(event.to);
       const topic = event.topic === null ? '' : ` on &quot;${shown(event.topic)}&quot;`;
       const reasons = event.reasons
-        .map((reason) => `<li>${escapeHtml(reasonInWords(reason, event.outcome))}</li>`)
+        .map((reason) => `<li>${escapeHtml(reasonInWords(reason, event.outcome, now))}</li>`)
         .join('');
-      return `${head}<br>${what} from ${shown(event.from)} to ${to}${topic}: ${OUTCOME[event.outcome] ?? 'it was blocked'}.</p>${
+      return `${head}<br>${what} from ${bot(event.from)} to ${to}${topic}: ${OUTCOME[event.outcome] ?? 'it was blocked'}.</p>${
         reasons === '' ? '' : `\n<ul>${reasons}</ul>`
       }`;
     }
@@ -88,14 +98,14 @@ export function entryInWords(entry: LogEntry): string {
         : event.outcome === 'allow'
           ? 'you allowed it'
           : 'you denied it';
-      return `${head}<br>The ${event.kind === 'reply' ? 'reply' : 'message'} from ${shown(event.from)} to ${shown(event.to)} on &quot;${shown(event.topic)}&quot;: ${answer}.</p>`;
+      return `${head}<br>The ${event.kind === 'reply' ? 'reply' : 'message'} from ${bot(event.from)} to ${bot(event.to)} on &quot;${shown(event.topic)}&quot;: ${answer}.</p>`;
     }
     case 'connection':
-      return `${head}<br>An app connected as ${shown(event.bot)}: &quot;${shown(event.client)}&quot;${
+      return `${head}<br>An app connected as ${bot(event.bot)}: &quot;${shown(event.client)}&quot;${
         event.client_domain === null ? ', a name the app gave itself' : `, from ${shown(event.client_domain)}`
       }. You were sent back to ${shown(event.redirect_host)}.</p>`;
     case 'doorbell':
-      return `${head}<br>You ${event.change === 'removed' ? 'removed' : event.change === 'replaced' ? 'replaced' : 'set'} the doorbell of ${shown(event.bot)}.</p>`;
+      return `${head}<br>You ${event.change === 'removed' ? 'removed' : event.change === 'replaced' ? 'replaced' : 'set'} the doorbell of ${bot(event.bot)}.</p>`;
     default:
       return `${head}<br>Something this page cannot show yet.</p>`;
   }
@@ -108,6 +118,8 @@ export function logPage(view: {
   first: boolean;
   /** Whether this page leads on to the newer page the owner came from. Absent on the newest page. */
   joins?: boolean;
+  /** What the owner calls each bot now. */
+  names?: BotNames;
 }): string {
   const fits = (): string => {
     if (!view.check.ok) {
@@ -131,12 +143,16 @@ export function logPage(view: {
       ? `<p>${view.first ? 'Nothing has happened yet.' : 'There is nothing before this.'}</p>`
       : `<ol reversed>\n${[...view.entries]
           .reverse()
-          .map((entry) => `<li value="${String(entry.seq)}">${entryInWords(entry)}</li>`)
+          .map((entry) => `<li value="${String(entry.seq)}">${entryInWords(entry, view.names)}</li>`)
           .join('\n')}\n</ol>`;
   return page(
     `${PRODUCT_NAME}: what happened`,
     `<h1>What happened</h1>
-<p>Newest first. Names, topics and app names are as bots and apps gave them.</p>
+<p>Newest first. Names, topics and app names are as bots and apps gave them.${
+      view.names === undefined || view.names.size === 0
+        ? ''
+        : ' The log keeps a bot’s id. The name after it, marked now, is from your rule file today.'
+    }</p>
 ${check}
 ${list}
 ${view.nextBefore === undefined ? '' : `<p><a href="${LOG_PAGE_PATH}?before=${String(view.nextBefore)}">Older</a></p>\n`}<p><a href="${OWNER_PATH}/setup">Your hub</a></p>`,
@@ -172,6 +188,7 @@ export function ownerLogRoutes(deps: OwnerLogDeps): Hono {
     const newestFirst = (joiner === undefined ? read : read.slice(1)).slice(0, OWNER_LOG_PAGE);
     const entries = [...newestFirst].reverse();
     const check = await verifyLogPage(entries);
+    const names = await deps.names?.();
     const oldest = entries[0]?.seq;
     const last = entries.at(-1);
     const joins =
@@ -185,6 +202,7 @@ export function ownerLogRoutes(deps: OwnerLogDeps): Hono {
         check,
         ...(oldest !== undefined && oldest > 1 ? { nextBefore: oldest } : {}),
         first: before === undefined,
+        ...(names === undefined ? {} : { names }),
         ...(joins === undefined ? {} : { joins }),
       }),
     );

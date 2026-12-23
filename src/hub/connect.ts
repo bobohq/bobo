@@ -101,8 +101,9 @@ export function connectRoutes<Asked>(deps: ConnectDeps): Hono<{ Bindings: Connec
   const choices = async (): Promise<BotChoice[]> => {
     const at = deps.now().getTime();
     return Promise.all(
-      (await ownBots()).map(async ({ id }) => ({
+      (await ownBots()).map(async ({ id, name }) => ({
         id,
+        ...(name === undefined ? {} : { name }),
         hasKey: await hasKey(store, id, at),
         apps: (await store.kvList(`${OAUTH_PREFIX}grant:${id}:`, at, { limit: MAX_APPS_COUNTED })).length,
       })),

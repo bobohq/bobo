@@ -245,6 +245,26 @@ ${state.text}`;
     expect((await post(`${RULES_PAGE_PATH}/answer`, { id: other, decision: 'reject' }, { cookie })).status).toBe(200);
   });
 
+  it('never undoes a file put in use at the same moment, and then the suggestion still waits', async () => {
+    const other = `# mine\n${RULES}`;
+    for (const order of ['accept first', 'paste first']) {
+      const { post, signIn, suggest, state, store, shownRules, fetch } = await world();
+      const cookie = await signIn();
+      const id = await suggest(MORE);
+      const rules = await shownRules(cookie);
+      const setup = await (await fetch('/owner/setup', { headers: { cookie } })).text();
+      const seen = /name="rules" value="([0-9a-f]{64})"/.exec(setup)?.[1] ?? '';
+      const accept = () => post(`${RULES_PAGE_PATH}/answer`, { id, decision: 'accept', rules }, { cookie });
+      const paste = () => post('/owner/setup/rules', { text: other, rules: seen }, { cookie });
+      const answers = await Promise.all((order === 'accept first' ? [accept, paste] : [paste, accept]).map(async (send) => send()));
+      expect(answers.map((answer) => answer.status).sort(), order).toEqual([200, 409]);
+      expect(state.writes, order).toBe(1);
+      const accepted = answers[order === 'accept first' ? 0 : 1]?.status === 200;
+      expect(state.text, order).toBe(accepted ? MORE : other);
+      expect((await readProposal(store, START))?.id, order).toBe(accepted ? undefined : id);
+    }
+  });
+
   it('shows a block, not an error, when the policy throws while trying a message', async () => {
     const { post, signIn, suggest } = await world({
       evaluate: (rules, input) => {

@@ -6,6 +6,7 @@
 //   GET  /owner/setup       -> the page
 //   POST /owner/setup/rules -> puts a pasted rule file in use
 //   POST /owner/setup/key   -> a new key for a bot, shown once
+//   POST /owner/setup/name  -> changes a bot's name in the rule file in use, or removes it
 //   POST /owner/setup/telegram/start  -> a link that pairs the owner's Telegram chat
 //   POST /owner/setup/telegram/finish -> keeps the chat that pressed Start with it
 //   POST /owner/setup/telegram/stop   -> no more notices, until the owner pairs again
@@ -16,7 +17,8 @@
 // this hub (its Origin header), so another site cannot send one. A rule file
 // goes through the same `parseRuleFile` and `putRulesInUse` as
 // `PUT /setup/rules`, and replaces the file in use only if that file is still
-// the one the page was made with. A key replaces a bot's old key only when the
+// the one the page was made with. A bot's name is part of that file, so changing
+// it goes the same way (bot-names.ts edits the text). A key replaces a bot's old key only when the
 // owner ticks that the old one stops working. Telegram is paired as
 // `POST /setup/telegram/start` and `finish` do it, with `telegram.ts`; the
 // routes exist only where the hub has a Telegram bot token. A doorbell's key is
@@ -28,14 +30,15 @@ import { bodyLimit } from 'hono/body-limit';
 
 import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { compareRuleFiles, type BotId } from '../policy';
+import { compareRuleFiles, withName, type BotId } from '../policy';
 import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, showHidden } from './approval-page';
+import { nameForm, renameBot, typedName } from './bot-names';
 import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH } from './doorbell';
 import type { DoorbellKeeper } from './doorbell-keep';
 import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
 import { isOwner, OWNER_PATH } from './owner';
-import { botsInRuleFile, putRulesInUse } from './registration';
+import { botsInRuleFile, replaceRulesInUse } from './registration';
 import { MAX_RULE_FILE_BYTES, parseRuleFile, type RuleFileProblem } from './rules';
 import { RULES_PAGE_PATH } from './rules-page';
 import { finishPairing, forgetOwnerChat, hasOwnerChat, startPairing, type TelegramDeps } from './telegram';
@@ -104,8 +107,8 @@ ${body}
 export interface SetupView {
   /** The hub's own origin, for the address the bots connect to. */
   origin: string;
-  /** The bots of the rule file in use, and whether each has a key someone was shown. */
-  bots: { id: string; hasKey: boolean }[];
+  /** The bots of the rule file in use, the name of each that has one, and whether it has a key someone was shown. */
+  bots: { id: string; name?: string; hasKey: boolean; typed?: string }[];
   /** The text in the box: the file in use, or what the owner pasted and was not put in use. */
   text: string;
   /** A fingerprint of the file in use when the page was made. */
@@ -157,9 +160,9 @@ function doorbellPart(doorbells: SetupView['doorbells'], bots: SetupView['bots']
   if (doorbells === undefined || bots.length === 0) return '';
   const intro =
     '<p>A doorbell wakes a bot that runs only when something starts it. When a message reaches the bot, your hub calls its webhook. The call says only that there is mail.</p>';
-  const each = bots.map(({ id }) => {
+  const each = bots.map(({ id, name }) => {
     const state = doorbells.bots[id];
-    const head = `<h3>${escapeHtml(id)}</h3>\n`;
+    const head = `<h3>${escapeHtml(withName(id, name))}</h3>\n`;
     if (state === 'computer') return `${head}<p>Set from the computer, so it is changed there.</p>`;
     if (!doorbells.on) return '';
     if (state === undefined) return `${head}<p>No doorbell.</p>\n${doorbellForm(id, false)}`;
@@ -236,7 +239,7 @@ export function setupPage(view: SetupView): string {
       : view.bots
           .map(
             (bot) => `<form method="post" action="${SETUP_PAGE_PATH}/key">
-<h3>${escapeHtml(bot.id)}</h3>
+<h3>${escapeHtml(withName(bot.id, bot.name))}</h3>
 <p>${bot.hasKey ? 'Has a key.' : 'No key yet. A bot that signs in with your passkey needs none.'}</p>
 <input type="hidden" name="bot" value="${escapeHtml(bot.id)}">
 ${
@@ -245,7 +248,7 @@ ${
 <button type="submit">Make a new key</button>`
     : '<button type="submit">Make a key</button>'
 }
-</form>`,
+</form>${view.canWrite ? `\n${nameForm(`${SETUP_PAGE_PATH}/name`, bot, view.fingerprint)}` : ''}`,
           )
           .join('\n');
   const problem =
@@ -322,7 +325,11 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     if (!parsed.ok) return [];
     const at = deps.now().getTime();
     return Promise.all(
-      botsInRuleFile(parsed.rules).map(async ({ id }) => ({ id, hasKey: await hasKey(store, id, at) })),
+      botsInRuleFile(parsed.rules).map(async ({ id, name }) => ({
+        id,
+        ...(name === undefined ? {} : { name }),
+        hasKey: await hasKey(store, id, at),
+      })),
     );
   };
 
@@ -343,8 +350,8 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
   };
 
   /** A bot the rule file in use lists, by the id a form gave; `undefined` if none. */
-  const listedBot = async (id: string) => {
-    const text = await textInUse();
+  const listedBot = async (id: string, inUse?: string) => {
+    const text = inUse ?? (await textInUse());
     const parsed = text === undefined ? undefined : parseRuleFile(text);
     return parsed?.ok === true && isBotId(id) ? botsInRuleFile(parsed.rules).find((each) => each.id === id) : undefined;
   };
@@ -357,11 +364,13 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       pasted?: string;
       showInUse?: boolean;
       link?: string;
+      typed?: { bot: BotId; name: string };
     } = {},
     status: 200 | 400 | 409 | 413 | 502 = 200,
   ) => {
     const text = await textInUse();
-    const bots = await botsNow(text);
+    const { typed } = more;
+    const bots = (await botsNow(text)).map((bot) => (bot.id === typed?.bot ? { ...bot, typed: typed.name } : bot));
     const changes = more.showInUse === true && more.pasted !== undefined ? changedBy(text, more.pasted) : undefined;
     return html(
       c,
@@ -423,8 +432,9 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     const pasted = fields.get('text');
     if (writeRules === undefined || pasted === null) return failed(c, 400);
     // The whole file is replaced: only if it is still the one the owner saw.
-    if (fields.get('rules') !== (await fingerprint(await textInUse()))) {
-      return show(
+    const seen = await textInUse();
+    const stale = () =>
+      show(
         c,
         {
           notice: {
@@ -436,12 +446,40 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         },
         409,
       );
-    }
+    if (fields.get('rules') !== (await fingerprint(seen))) return stale();
     // A file with a problem never replaces the one in use.
     const parsed = parseRuleFile(pasted);
     if (!parsed.ok) return show(c, { problem: parsed.problem, pasted }, 400);
-    await putRulesInUse(store, writeRules, pasted, parsed.rules, deps.now());
+    const file = { read: () => deps.readRulesText?.(), writeRules };
+    if ((await replaceRulesInUse(store, file, seen, pasted, parsed.rules, deps.now())) === undefined) return stale();
     return show(c, { notice: { text: 'Your rule file is in use.', warn: false } });
+  });
+
+  app.post(`${SETUP_PAGE_PATH}/name`, limit, async (c) => {
+    const fields = await form(c);
+    if (fields === undefined) return failed(c);
+    const { writeRules } = deps;
+    const given = fields.get('name');
+    const text = await textInUse();
+    const bot = await listedBot(fields.get('bot') ?? '', text);
+    if (writeRules === undefined || given === null || text === undefined || bot === undefined) return failed(c, 400);
+    const warn = (words: string, status: 400 | 409) =>
+      show(c, { notice: { text: words, warn: true }, typed: { bot: bot.id, name: given } }, status);
+    // Only in the file the owner saw, as with a pasted one.
+    const stale = () =>
+      warn('Your rule file changed since you opened this page, so no name was changed. Look at it, then try again.', 409);
+    if (fields.get('rules') !== (await fingerprint(text))) return stale();
+    const name = typedName(given);
+    const renamed = renameBot(text, bot.id, name);
+    if (!renamed.ok) {
+      if (renamed.reason === 'refused') return warn(`The name of ${bot.id} was not changed. ${renamed.message}`, 400);
+      const same = name === undefined ? `${bot.id} has no name.` : `${bot.id} has that name already.`;
+      return show(c, { notice: { text: same, warn: false } });
+    }
+    const file = { read: () => deps.readRulesText?.(), writeRules };
+    if ((await replaceRulesInUse(store, file, text, renamed.text, renamed.rules, deps.now())) === undefined) return stale();
+    const done = name === undefined ? `${bot.id} has no name now.` : `${bot.id} is now shown with the name "${name}".`;
+    return show(c, { notice: { text: `${done} Its id, its key and your rules are as they were.`, warn: false } });
   });
 
   app.post(`${SETUP_PAGE_PATH}/key`, limit, async (c) => {
@@ -457,12 +495,12 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     if ((await hasKey(store, bot.id, deps.now().getTime())) && fields.get('replace') !== 'yes') {
       return show(
         c,
-        { notice: { text: `${bot.id} has a key. Tick that the old key stops working to make a new one.`, warn: true } },
+        { notice: { text: `${withName(bot.id, bot.name)} has a key. Tick that the old key stops working to make a new one.`, warn: true } },
         400,
       );
     }
     const key = await registerBot(store, bot);
-    return html(c, keyPage(bot.id, key, new URL(c.req.url).origin));
+    return html(c, keyPage(withName(bot.id, bot.name), key, new URL(c.req.url).origin));
   });
 
   const keeper = deps.doorbells?.keeper;
@@ -476,11 +514,11 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       if (bot === undefined) return failed(c, 400);
       const warn = (text: string) => show(c, { notice: { text, warn: true } }, 400);
       if (fromComputer.has(bot.id))
-        return warn(`The doorbell of ${bot.id} is set from the computer, so it is changed there.`);
+        return warn(`The doorbell of ${withName(bot.id, bot.name)} is set from the computer, so it is changed there.`);
       const before = await keeper.shown(bot.id);
       // A new doorbell ends the old one: only when the owner said so.
       if (before !== undefined && fields.get('replace') !== 'yes') {
-        return warn(`${bot.id} has a doorbell. Tick that the old one stops ringing to replace it.`);
+        return warn(`${withName(bot.id, bot.name)} has a doorbell. Tick that the old one stops ringing to replace it.`);
       }
       const url = (fields.get('url') ?? '').trim();
       if (!isDoorbellUrl(url)) {
@@ -495,7 +533,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         bot: bot.id,
         change: before === undefined ? 'set' : 'replaced',
       });
-      return show(c, { notice: { text: `The doorbell of ${bot.id} is set.`, warn: false } });
+      return show(c, { notice: { text: `The doorbell of ${withName(bot.id, bot.name)} is set.`, warn: false } });
     });
 
     app.post(`${SETUP_PAGE_PATH}/doorbell/remove`, limit, async (c) => {
@@ -510,7 +548,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       }
       await keeper.remove(bot.id);
       await store.appendLog({ type: 'doorbell', at: deps.now().toISOString(), bot: bot.id, change: 'removed' });
-      return show(c, { notice: { text: `The doorbell of ${bot.id} is removed.`, warn: false } });
+      return show(c, { notice: { text: `The doorbell of ${withName(bot.id, bot.name)} is removed.`, warn: false } });
     });
   }
 

@@ -2,15 +2,17 @@
 // Pure: no I/O, no dependencies, and no imports from outside src/policy.
 // Lint enforces this (see eslint-rules/policy-purity.js).
 
-/** Version of the rule model. Bump when the rule-file schema changes. */
+/** Version of the rule model. Bump on a change that makes rule files already written invalid, or mean something else. */
 export const POLICY_VERSION = 1;
 
 export { evaluate, exposedOf } from './evaluate';
 export { peersOf } from './peers';
-export { checkRuleFile, type RuleFileCheck } from './validate';
-export { compareRuleFiles, describeRuleFile, type RuleChanges, type Statement } from './describe';
+export { botNameProblem, MAX_BOT_NAME, takenBy, type BotNameProblem } from './bot-name';
+export { checkRuleFile, namesOf, type RuleFileCheck } from './validate';
+export { compareRuleFiles, describeRuleFile, withName, type RuleChanges, type Statement } from './describe';
 export type {
   AnswerShape,
+  BotEntry,
   BotId,
   Decision,
   Defaults,

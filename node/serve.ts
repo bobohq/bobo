@@ -23,9 +23,11 @@ import {
   parseDoorbells,
   generateKey,
   newEnrollLink,
+  keepNames,
   parseRuleFile,
   PRODUCT_NAME,
   registerBot,
+  withName,
 } from '../src/hub';
 import { MemoryStore } from '../src/store';
 
@@ -43,6 +45,7 @@ if (!loaded.ok) {
 }
 const rules = loaded.rules;
 const store = new MemoryStore();
+await keepNames(store, rules);
 
 console.log(`${PRODUCT_NAME}: rules from ${rulesPath}`);
 console.log('Keys for this run. They are not stored, and they change on every start:');
@@ -65,6 +68,9 @@ const app = createHub({
     console.log(`  Open to allow: ${address}${held.allow_path}`);
     console.log(`  Open to deny:  ${address}${held.deny_path}`);
     console.log(`  The links work until ${held.links_expire_at}.`);
+    if (held.from_name !== undefined || held.to_name !== undefined) {
+      console.log(`  You call them: ${withName(held.from, held.from_name)}, ${withName(held.to, held.to_name)}.`);
+    }
   },
 });
 

@@ -10,7 +10,9 @@
 // ends early when a message waits in the caller's own inbox, with
 // `inbox_waiting`. A bot may leave a message unanswered on purpose, so for one
 // question each message ends a wait early once. Which ones it has told of is
-// kept in memory only: if that is lost, a wait ends early once more.
+// kept in memory only: if that is lost, a wait ends early once more. The flag
+// comes with an answer too: a bot that has its answer is about to finish, and
+// the other one would go on waiting.
 
 import type { BotId } from '../policy';
 import type { Store, StoredMessage } from '../store';
@@ -31,19 +33,28 @@ const AMONG = 20;
 /** For how many questions of one store it is remembered what a wait has told of. */
 const REMEMBERED = 500;
 
-export type ReplyWait =
+/** What the stored messages say of a question that is not open any more, or waits for the owner. */
+type Settled =
   /** The answer arrived. */
   | { status: 'answered'; notice: string; reply: Envelope }
   /** The question or its answer waits for the owner. */
-  | { status: 'held'; inbox_waiting?: true }
+  | { status: 'held' }
   /** The owner denied the question or its answer. */
   | { status: 'denied' }
   /** The question or its answer waited for the owner until its time ran out. */
-  | { status: 'expired' }
-  /** The owner's rules no longer let an answer through, whatever it says. */
-  | { status: 'blocked' }
-  /** No answer yet. The bot may call again. */
-  | { status: 'waiting'; inbox_waiting?: true }
+  | { status: 'expired' };
+
+export type ReplyWait =
+  | ((
+      | Settled
+      /** The owner's rules no longer let an answer through, whatever it says. */
+      | { status: 'blocked' }
+      /** No answer yet. The bot may call again. */
+      | { status: 'waiting' }
+    ) & {
+      /** The caller's own inbox holds a message it has not answered. */
+      inbox_waiting?: true;
+    })
   /** Not a message the caller sent. */
   | { status: 'unknown' };
 
@@ -59,8 +70,11 @@ const pause = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-/** Where a question stands: with an answer or an end to tell, waiting for the owner, or open. */
-type Standing = { found: ReplyWait } | { held: StoredMessage } | { open: StoredMessage };
+/** A question of the caller's, and what became of it. Without `settled` it is open. */
+interface Standing {
+  question: StoredMessage;
+  settled?: Settled;
+}
 
 /** How a message that is not delivered stands. The time is compared here: the store learns of it later. */
 function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | 'expired' {
@@ -68,19 +82,20 @@ function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | '
   return isWaiting(message, now) ? 'held' : 'expired';
 }
 
-async function look({ store, now }: WaitDeps, caller: Caller, messageId: string): Promise<Standing> {
+/** Where a question stands, or `undefined` if the caller sent no such message. */
+async function look({ store, now }: WaitDeps, caller: Caller, messageId: string): Promise<Standing | undefined> {
   const question = await store.getMessage(messageId);
-  if (question?.kind !== 'message' || question.from !== caller.id) return { found: { status: 'unknown' } };
-  const settled = (message: StoredMessage): Standing => {
-    const status = undelivered(message, now().getTime());
-    return status === 'held' ? { held: question } : { found: { status } };
-  };
-  if (question.state !== 'delivered') return settled(question);
+  if (question?.kind !== 'message' || question.from !== caller.id) return undefined;
+  const ended = (message: StoredMessage): Standing => ({
+    question,
+    settled: { status: undelivered(message, now().getTime()) },
+  });
+  if (question.state !== 'delivered') return ended(question);
 
   const reply = await store.findReply(messageId);
-  if (reply === undefined || reply.to !== caller.id) return { open: question };
-  if (reply.state !== 'delivered') return settled(reply);
-  return { found: { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) } };
+  if (reply === undefined || reply.to !== caller.id) return { question };
+  if (reply.state !== 'delivered') return ended(reply);
+  return { question, settled: { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) } };
 }
 
 /** The policy's reasons that close a line whatever the text says. */
@@ -160,15 +175,15 @@ export async function waitForReply(
   const most = Math.ceil(wait / POLL_MS);
   for (let looks = most; ; looks -= 1) {
     const standing = await look(deps, caller, messageId);
-    if ('found' in standing) return standing.found;
-    if ('held' in standing) return { status: 'held', ...waits(await inbox(standing.held)) };
-    const { open } = standing;
+    if (standing === undefined) return { status: 'unknown' };
+    const { question, settled } = standing;
+    const mail = await inbox(question);
+    if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();
     const last = left <= 0 || looks <= 0;
     // Reading the rules costs more than reading the store: at the start and at the end is enough.
-    if ((looks === most || last) && (await closed(deps, open))) return { status: 'blocked' };
+    if ((looks === most || last) && (await closed(deps, question))) return { status: 'blocked', ...waits(mail) };
 
-    const mail = await inbox(open);
     const known = told(deps.store, messageId);
     const news = mail.some((id) => !known.has(id));
     for (const id of mail) known.add(id);

@@ -167,6 +167,14 @@ async function timed<T>(work: Promise<T>): Promise<{ result: T; ms: number }> {
   return { result: await work, ms: Date.now() - started };
 }
 
+/** What a wait says beside its status when a message waits in the bot's own inbox. */
+const MAIL = {
+  inbox_waiting: true,
+  help:
+    'Your inbox holds a message you have not answered. Read it now: if it asks you something, answer it with ' +
+    '"reply" before you wait again or finish.',
+};
+
 const wait = (bot: Awaited<ReturnType<typeof connect>>, message_id: unknown, seconds: number) =>
   call(bot, 'wait_for_reply', { message_id, seconds });
 
@@ -179,8 +187,8 @@ describe('two bots that ask each other at once', () => {
       Promise.all([wait(calendar, first['message_id'], 20), wait(finance, second['message_id'], 20)]),
     );
     expect(both.result).toEqual([
-      { status: 'waiting', inbox_waiting: true },
-      { status: 'waiting', inbox_waiting: true },
+      { status: 'waiting', ...MAIL },
+      { status: 'waiting', ...MAIL },
     ]);
     expect(both.ms).toBeLessThan(5000);
 
@@ -200,7 +208,7 @@ describe('two bots that ask each other at once', () => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     await send(finance, 'calendar', 'For which month?');
     const { result, ms } = await waiting;
-    expect(result).toEqual({ status: 'waiting', inbox_waiting: true });
+    expect(result).toEqual({ status: 'waiting', ...MAIL });
     expect(ms).toBeLessThan(6000);
   });
 
@@ -212,7 +220,7 @@ describe('two bots that ask each other at once', () => {
     const again = await timed(wait(calendar, asked['message_id'], 2));
     expect(again.ms).toBeGreaterThan(1500);
     // At the end it is said again.
-    expect(again.result).toEqual({ status: 'waiting', inbox_waiting: true });
+    expect(again.result).toEqual({ status: 'waiting', ...MAIL });
     // One more message is news again.
     await send(finance, 'calendar', 'And which month?');
     expect((await timed(wait(calendar, asked['message_id'], 20))).ms).toBeLessThan(5000);
@@ -225,7 +233,38 @@ describe('two bots that ask each other at once', () => {
     const asked = await send(calendar, 'finance', 'Is there budget left?');
     expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held' });
     await send(finance, 'calendar', 'When is dinner?');
-    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held', inbox_waiting: true });
+    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held', ...MAIL });
+  });
+
+  it('hears it with its own answer too, so it does not leave the other bot waiting', async () => {
+    const { calendar, finance, send, reply } = await talk();
+    const asked = await send(finance, 'calendar', 'When is dinner?');
+    await send(calendar, 'finance', 'Is there budget left?');
+    // It was told of the question once, waited again, and then its answer came.
+    expect((await wait(finance, asked['message_id'], 20))['inbox_waiting']).toBe(true);
+    await reply(calendar, asked['message_id'], 'at eight');
+    const answered = await wait(finance, asked['message_id'], 20);
+    expect(answered).toMatchObject({ status: 'answered', ...MAIL, reply: { text: 'at eight' } });
+  });
+
+  it('hears it when no answer will come, and hears nothing when nothing waits', async () => {
+    const table: Record<string, 'allow' | 'block'> = { 'calendar>finance': 'allow', 'finance>calendar': 'allow' };
+    const { calendar, finance, send, reply } = await talk({
+      evaluate: (rules, input) => tablePolicy(table)(rules, input),
+    });
+    const first = await send(calendar, 'finance', 'Is there budget left?');
+    await reply(finance, first['message_id'], 'yes');
+    const answered = await wait(calendar, first['message_id'], 1);
+    expect(answered['status']).toBe('answered');
+    expect(answered).not.toHaveProperty('inbox_waiting');
+    expect(answered).not.toHaveProperty('help');
+
+    const second = await send(calendar, 'finance', 'And next month?');
+    await send(finance, 'calendar', 'When is dinner?');
+    table['calendar>finance'] = 'block';
+    expect(await wait(calendar, second['message_id'], 20)).toMatchObject({ status: 'blocked', inbox_waiting: true });
+    // An id that is not its own question tells it nothing at all.
+    expect(await wait(calendar, 'no-such-id', 1)).toEqual({ status: 'unknown' });
   });
 
   it('says nothing of a message answered, one from long before the question, a reply, or one that is held', async () => {

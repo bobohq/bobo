@@ -25,7 +25,8 @@
 // An approval decides one message. It never changes a rule.
 
 import type { ApprovalEvent, LogReason, Store, StoredMessage } from '../store';
-import { answeredPage, askPage, PAGE_HEADERS } from './approval-page';
+import { answeredPage, askPage, failedAnswerPage, refusedLinkPage } from './approval-page';
+import { PAGE_HEADERS } from './page';
 import { keptNames } from './registration';
 
 export type Answer = 'allow' | 'deny';
@@ -41,6 +42,12 @@ export const DEFAULT_HOLD_MS = 24 * 60 * 60 * 1000;
 
 /** How long a link can be used. Never past the moment its message expires. */
 export const DEFAULT_LINK_MS = 15 * 60 * 1000;
+
+/**
+ * How many held messages of one bot may wait at a time. One more is blocked,
+ * so a bot can neither bury the owner nor use up another bot's places.
+ */
+export const MAX_WAITING_PER_BOT = 20;
 
 export const APPROVALS_PATH = '/approvals';
 
@@ -191,6 +198,16 @@ function approvalEvent(
   };
 }
 
+/**
+ * The owner's no to one held message, without a link: for the owner's own
+ * page. Ends it undelivered, with its log entry, and says whether this ended
+ * it. It changes no rule.
+ */
+export async function denyWaiting(store: Store, message: Waiting, now: Date): Promise<boolean> {
+  const event = approvalEvent(message, now.toISOString(), 'block', { code: 'owner_denied' });
+  return (await store.settleMessage(message.id, 'denied', event)).settled;
+}
+
 const expiredEvent = (message: Waiting, at: string): ApprovalEvent =>
   approvalEvent(message, at, 'block', { code: 'expired', expired_at: message.held.expires_at });
 
@@ -248,31 +265,22 @@ export interface ApprovalDeps {
   onDelivered?: (bot: string) => void;
 }
 
+const page = (html: string, status = 200): Response =>
+  new Response(html, {
+    status,
+    headers: { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8' },
+  });
+
 /**
  * The one refusal. A link that was never issued, one that was altered, one
  * whose time is up, one for a message that was already answered and one for a
  * message that expired all get exactly this, so the answer tells none of them
  * apart.
  */
-export function refusedLink(): Response {
-  return new Response('This link cannot be used.\n', {
-    status: 404,
-    headers: { ...PAGE_HEADERS, 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
+export const refusedLink = (): Response => page(refusedLinkPage(), 404);
 
 /** Something failed after the link was accepted. Nothing was delivered by this request. */
-function failed(): Response {
-  return new Response('Something went wrong. Nothing was delivered.\n', {
-    status: 500,
-    headers: { ...PAGE_HEADERS, 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
-
-const page = (html: string): Response =>
-  new Response(html, {
-    headers: { ...PAGE_HEADERS, 'content-type': 'text/html; charset=utf-8' },
-  });
+const failed = (): Response => page(failedAnswerPage(), 500);
 
 /** The message a link is for, if the link is good and the message still waits. */
 async function waitingFor(
@@ -295,15 +303,17 @@ async function waitingFor(
 export async function showApproval(deps: ApprovalDeps, link: string): Promise<Response> {
   try {
     const { links } = deps;
-    const found = await waitingFor(deps, link, deps.now().getTime());
+    const now = deps.now();
+    const found = await waitingFor(deps, link, now.getTime());
     if (found === undefined || links === undefined) return refusedLink();
     const { claim, message } = found;
     const path = async (answer: Answer): Promise<string> =>
       answer === claim.answer
         ? `${APPROVALS_PATH}/${link}`
         : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
+    const until = new Date(claim.until).toISOString();
     const actions = { allow: await path('allow'), deny: await path('deny') };
-    return page(askPage(message, actions, await keptNames(deps.store, deps.now().getTime())));
+    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime())));
   } catch {
     return failed();
   }

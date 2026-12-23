@@ -22,6 +22,7 @@ import { openSqlite, withDatabaseFile, type TestDatabase } from './helpers/sqlit
 import {
   blocked,
   bot,
+  decision,
   heldMessage,
   message,
   save,
@@ -238,14 +239,32 @@ describe('SqlStore: held messages in a database', () => {
     expect(old).toMatchObject({ id: 'old-pending', state: 'pending' });
     expect(old).not.toHaveProperty('held');
 
+    // Nothing says until when, so it does not wait for the owner, and it uses up no place.
+    expect(await store.countWaiting('2026-12-01T10:00:00.000Z')).toBe(0);
     const held = heldMessage();
-    await save(store, held);
+    expect(await store.saveMessage(held, decision(held), { waiting: 1 })).toMatchObject({ saved: true });
     expect(await store.listPending()).toHaveLength(2);
     expect(await settle(store, held, 'owner_allowed')).toMatchObject({ settled: true });
     expect((await store.listInbox('finance', { limit: 10 })).map((each) => each.id)).toEqual([
       'old-delivered',
       held.id,
     ]);
+  });
+
+  it('count against the limit when they were held before there was one, and by two stores together', async () => {
+    const db = database();
+    const before = new SqlStore(db);
+    for (let n = 0; n < 4; n += 1) await save(before, heldMessage());
+    const stores = [new SqlStore(db), new SqlStore(db)];
+    const hold = (store: SqlStore | undefined, from: string) => {
+      const held = heldMessage({ from });
+      if (store === undefined) throw new Error('no store');
+      return store.saveMessage(held, decision(held), { waiting: 4 });
+    };
+    expect(await hold(stores[0], 'calendar')).toEqual({ saved: false, why: 'too_many_waiting' });
+    const results = await Promise.all(Array.from({ length: 10 }, (_, n) => hold(stores[n % 2], 'whatsapp')));
+    expect(results.filter((result) => result.saved)).toHaveLength(4);
+    expect(await before.countWaiting('2026-12-01T10:00:00.000Z')).toBe(8);
   });
 
   it('refuse a held record that is not what the store wrote', async () => {

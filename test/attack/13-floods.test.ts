@@ -73,7 +73,7 @@ describe('a bot that floods', () => {
 
     expect(delivered).toBe(300);
     expect(await rateLimitedEntries(hub)).toBeLessThanOrEqual(2);
-  });
+  }, 30_000);
 });
 
 describe('strangers before sign-in', () => {

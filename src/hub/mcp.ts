@@ -6,6 +6,7 @@ import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import { describeRuleFile, peersOf, type Peer } from '../policy';
+import { MAX_WAITING_PER_BOT } from './approvals';
 import { PRODUCT_NAME } from './brand';
 import { DEFAULT_INBOX_LIMIT, FROM_OLDEST, MAX_INBOX_LIMIT, readInbox } from './envelope';
 import type { Caller } from './keys';
@@ -75,7 +76,9 @@ const envelopeSchema = z.object({
 const RECEIPT_HELP =
   'The result says what happened: "delivered", "held" (waiting for the owner to approve) or ' +
   '"blocked" (not sent; do not retry unchanged). With the reason "rate_limited", wait ' +
-  '"retry_after_seconds" and send it again.';
+  '"retry_after_seconds" and send it again. ' +
+  `With "too_many_waiting", ${String(MAX_WAITING_PER_BOT)} of your messages already wait for the owner: ` +
+  'tell your owner, and send no more until some are answered.';
 
 const DUPLICATE_HELP =
   'You sent this same message a moment ago. It was not sent twice: this is how the first one stands. ' +

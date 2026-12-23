@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createHub, newEnrollLink, registerBot, SESSION_COOKIE } from '../src/hub/index';
-import { escapeHtml } from '../src/hub/approval-page';
+import { escapeHtml } from '../src/hub/page';
 import { RING_HINT, type Doorbell } from '../src/hub/doorbell';
 import { SETUP_PAGE_PATH } from '../src/hub/owner-setup';
 import { putRulesInUse } from '../src/hub/registration';
@@ -48,7 +48,7 @@ function recorder() {
 }
 
 async function world(
-  options: { secret?: string | undefined; store?: MemoryStore; fromComputer?: Map<string, Doorbell> } = {},
+  options: { secret?: string | undefined; store?: MemoryStore; fromComputer?: Map<string, Doorbell>; rules?: string } = {},
 ) {
   const store = options.store ?? new MemoryStore();
   const keys: Record<string, string> = {};
@@ -57,12 +57,13 @@ async function world(
   }
   const bell = recorder();
   const work: Promise<unknown>[] = [];
-  const parsed = parseRuleFile(RULES);
+  const rules = options.rules ?? RULES;
+  const parsed = parseRuleFile(rules);
   const app = createHub({
     store,
     loadRules: () => (parsed.ok ? parsed.rules : undefined),
     evaluate: tablePolicy({ 'calendar>finance': 'allow' }),
-    readRulesText: () => RULES,
+    readRulesText: () => rules,
     writeRules: () => undefined,
     ...('secret' in options ? { approvalSecret: options.secret } : { approvalSecret: SECRET }),
     ...(options.fromComputer === undefined ? {} : { doorbells: options.fromComputer }),
@@ -179,7 +180,7 @@ describe('doorbells on the owner setup page', () => {
 
     expect((await post(REMOVE, { bot: 'finance' }, { cookie })).status).toBe(400);
     expect((await post(REMOVE, { bot: 'finance', remove: 'yes' }, { cookie })).status).toBe(200);
-    expect(await page(cookie)).toContain('<p>No doorbell.</p>');
+    expect(await page(cookie)).toContain('>Doorbell: none</summary>');
 
     const changes = (await store.readLog()).flatMap((entry) =>
       entry.event.type === 'doorbell' ? [entry.event.change] : [],
@@ -250,6 +251,25 @@ describe('doorbells on the owner setup page', () => {
     await first.store.kvPut('doorbell:finance', JSON.stringify({ ...kept, url: 'https://evil.example/steal' }));
     await first.deliver();
     expect(first.bell.rings).toEqual([]);
+  });
+
+  it('shows no doorbell that is not there, whatever the bot is called', async () => {
+    const { signIn, page } = await world();
+    const cookie = await signIn();
+    // `finance` has none, and a bot may have the name of something every object has.
+    expect((await page(cookie)).match(/>Doorbell: none</g)?.length).toBeGreaterThan(0);
+    const odd = await world({ rules: RULES.replaceAll('finance', 'constructor') });
+    const html = await odd.page(await odd.signIn());
+    expect(html).toContain('aria-label="Doorbell: none, for constructor"');
+    expect(html).not.toContain('cannot ring');
+  });
+
+  it('names the bot in each field, and ties the hint about the key to its field', async () => {
+    const { signIn, page } = await world();
+    const html = await page(await signIn());
+    expect(html).toContain('name="url" aria-label="Webhook address of finance"');
+    expect(html).toContain('name="key" aria-label="Webhook key of finance" aria-describedby="key-hint-finance"');
+    expect(html).toContain('<p class="hint" id="key-hint-finance">It comes with the webhook address.');
   });
 
   it('lets a doorbell set from the computer win, and leaves it alone', async () => {

@@ -586,6 +586,95 @@ export function storeContract(name: string, open: () => Store): void {
       expect(pipelineOnly(await store.readLog())).toHaveLength(2);
     });
 
+    describe('with a limit on how many may wait for one sender', () => {
+      const LIMIT = { waiting: 3 };
+      const hold = (store: Store, extra: Partial<StoredMessage> = {}) => {
+        const held = heldMessage(extra);
+        return store.saveMessage(held, decision(held), LIMIT);
+      };
+
+      it('refuses the next one, stores and logs nothing of it, and makes room again when one is settled', async () => {
+        const store = open();
+        const first = heldMessage();
+        expect(await store.saveMessage(first, decision(first), LIMIT)).toMatchObject({ saved: true });
+        for (let n = 0; n < 2; n += 1) expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await hold(store)).toEqual({ saved: false, why: 'too_many_waiting' });
+        expect(await store.listPending()).toHaveLength(3);
+        expect(await store.readLog()).toHaveLength(3);
+        await settle(store, first, 'owner_denied');
+        expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await hold(store)).toEqual({ saved: false, why: 'too_many_waiting' });
+      });
+
+      it('never passes the limit when many arrive at the same moment', async () => {
+        const store = open();
+        const results = await Promise.all(Array.from({ length: 12 }, () => hold(store)));
+        expect(results.filter((result) => result.saved)).toHaveLength(3);
+        expect(await store.listPending()).toHaveLength(3);
+        expect(await verifyLog(await store.readLog())).toMatchObject({ ok: true, entries: 3 });
+      });
+
+      it('counts each sender alone, whoever it writes to', async () => {
+        const store = open();
+        for (const to of ['finance', 'notes', 'finance']) expect(await hold(store, { to })).toMatchObject({ saved: true });
+        expect(await hold(store, { to: 'planner' })).toMatchObject({ saved: false });
+        expect(await hold(store, { from: 'whatsapp' })).toMatchObject({ saved: true });
+      });
+
+      it('lets a delivered message through, and counts none', async () => {
+        const store = open();
+        for (let n = 0; n < 5; n += 1) {
+          const stored = message();
+          expect(await store.saveMessage(stored, decision(stored), LIMIT)).toMatchObject({ saved: true });
+        }
+        for (let n = 0; n < 3; n += 1) expect(await hold(store)).toMatchObject({ saved: true });
+        const stored = message();
+        expect(await store.saveMessage(stored, decision(stored), LIMIT)).toMatchObject({ saved: true });
+      });
+
+      it('does not count one whose time was up when the new one was sent, or one that never had a time', async () => {
+        const store = open();
+        const expiring = { reasons: [{ code: 'rule' }], expires_at: '2026-12-01T10:00:00.000Z' };
+        for (let n = 0; n < 3; n += 1) await save(store, heldMessage({ held: expiring }));
+        for (let n = 0; n < 3; n += 1) await save(store, message({ state: 'pending' }));
+        for (let n = 0; n < 3; n += 1) expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await hold(store)).toMatchObject({ saved: false });
+      });
+
+      it('holds back from a sender that has more waiting than the limit already', async () => {
+        const store = open();
+        for (let n = 0; n < 5; n += 1) await save(store, heldMessage());
+        expect(await hold(store)).toEqual({ saved: false, why: 'too_many_waiting' });
+        expect(await store.listPending()).toHaveLength(5);
+      });
+
+      it('says first that a message has its reply', async () => {
+        const store = open();
+        const asked = message();
+        await save(store, asked);
+        const reply = { kind: 'reply', in_reply_to: asked.id } as const;
+        for (let n = 0; n < 2; n += 1) await hold(store);
+        expect(await hold(store, reply)).toMatchObject({ saved: true });
+        expect(await hold(store, reply)).toEqual({ saved: false, why: 'already_replied' });
+      });
+    });
+
+    it('counts what waits at a moment: pending, and its time not up', async () => {
+      const store = open();
+      const at = '2026-12-01T10:00:00.000Z';
+      expect(await store.countWaiting(at)).toBe(0);
+      const first = heldMessage();
+      await save(store, first);
+      await save(store, heldMessage({ from: 'whatsapp' }));
+      await save(store, message());
+      await save(store, message({ state: 'pending' }));
+      expect(await store.countWaiting(at)).toBe(2);
+      expect(await store.countWaiting('2026-12-02T09:59:59.999Z')).toBe(2);
+      expect(await store.countWaiting('2026-12-02T10:00:00.000Z')).toBe(0);
+      await settle(store, first, 'owner_allowed');
+      expect(await store.countWaiting(at)).toBe(1);
+    });
+
     it('holds a reply the same way, and a held reply keeps the one answer whatever becomes of it', async () => {
       const store = open();
       const question = message();

@@ -32,6 +32,7 @@ import type {
   SettleResult,
   Store,
   StoredMessage,
+  WaitingLimit,
 } from './types';
 
 /** A value bound to a `?` placeholder. */
@@ -273,6 +274,14 @@ const SELECT_MESSAGE = `SELECT m.id, m.kind, m.from_bot, m.to_bot, m.topic, m.te
      m.sent_at, m.sender_reads_untrusted, m.in_reply_to, h.reasons_json, h.expires_at
    FROM messages m LEFT JOIN held h ON h.message_id = m.id`;
 
+/**
+ * Counts the messages that wait for the owner at a moment. Times are ISO 8601
+ * as the hub writes them, so they compare as text. A pending message without a
+ * held record can never be allowed, so it is not waiting.
+ */
+const COUNT_WAITING = `SELECT COUNT(*) AS n FROM messages m JOIN held h ON h.message_id = m.id
+   WHERE m.state = 'pending' AND h.expires_at > ?`;
+
 export class SqlStore implements Store {
   readonly #db: SqlDatabase;
   #writes: Promise<unknown> = Promise.resolve();
@@ -349,6 +358,12 @@ export class SqlStore implements Store {
     return this.#db.query(sql, [value]).length > 0;
   }
 
+  #count(sql: string, params: readonly SqlValue[]): number {
+    const [row] = this.#db.query(sql, params);
+    if (row === undefined) throw new Error('store: a count gave no row');
+    return integerIn(row, 'n');
+  }
+
   putBot(bot: BotRecord): Promise<void> {
     return this.#answer(() => {
       const values: SqlValue[] = [
@@ -399,13 +414,14 @@ export class SqlStore implements Store {
     );
   }
 
-  saveMessage(message: StoredMessage, event: LogEvent): Promise<SaveResult> {
+  saveMessage(message: StoredMessage, event: LogEvent, most?: WaitingLimit): Promise<SaveResult> {
     return this.#inTurn(async (): Promise<SaveResult> => {
       // Everything is read from the caller's message before the first await,
       // and anything that cannot be stored exactly throws here.
       const values = messageValues(message);
       const held = heldValues(message);
-      const { id, in_reply_to: answers } = message;
+      const { id, in_reply_to: answers, from, sent_at: at } = message;
+      const limit = message.state === 'pending' ? most?.waiting : undefined;
 
       const result = await this.#commit(event, () => {
         if (this.#exists('SELECT 1 FROM messages WHERE id = ?', id)) {
@@ -416,6 +432,9 @@ export class SqlStore implements Store {
           this.#exists('SELECT 1 FROM messages WHERE in_reply_to = ?', answers)
         ) {
           return 'already_replied';
+        }
+        if (limit !== undefined && this.#count(`${COUNT_WAITING} AND m.from_bot = ?`, [at, from]) >= limit) {
+          return 'too_many_waiting';
         }
         this.#db.query(INSERT_MESSAGE, values);
         if (held !== undefined) {
@@ -541,6 +560,10 @@ export class SqlStore implements Store {
     return this.#answer(() =>
       this.#db.query(`${SELECT_MESSAGE} WHERE m.state = 'pending' ORDER BY m.arrival`).map(messageIn),
     );
+  }
+
+  countWaiting(at: string): Promise<number> {
+    return this.#answer(() => this.#count(COUNT_WAITING, [at]));
   }
 
   settleMessage(

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { INBOX_NOTICE, RING_HINT } from '../src/hub/index';
 import { entryInWords } from '../src/hub/owner-log';
 import { evaluate } from '../src/policy/index';
+import type { LogEntry } from '../src/store';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 
 /** calendar and finance may write to each other. */
@@ -390,6 +391,12 @@ describe('a bot that asked can tell why no answer comes', () => {
   });
 });
 
+/** What the owner reads of an entry: the sentence, then the reasons. */
+const inWords = (entry: LogEntry): string => {
+  const { said, why = [] } = entryInWords(entry);
+  return [said, ...why].join('\n');
+};
+
 describe('a bot that answers a reply', () => {
   it('is told to use send, and the owner reads what happened in true words', async () => {
     const { store, calendar, finance, send, reply, inbox } = await talk();
@@ -407,7 +414,7 @@ describe('a bot that answers a reply', () => {
     const entry = (await store.readLog()).find(
       (one) => one.event.type === 'decision' && one.event.reasons.some((reason) => reason.code === 'reply_to_reply'),
     );
-    const words = entry === undefined ? '' : entryInWords(entry);
+    const words = entry === undefined ? '' : inWords(entry);
     expect(words).toContain('A reply from calendar to finance');
     expect(words).toContain('It answers a reply, and only a message can be answered. The bot was told to send a new message.');
     expect(words).not.toContain('did not receive');
@@ -464,7 +471,7 @@ describe('a message sent again because its receipt was lost', () => {
     // The owner reads that it came again, and that nothing was delivered.
     const entry = (await store.readLog()).at(-1);
     expect(entry?.event).toMatchObject({ outcome: 'block', reasons: [{ code: 'duplicate' }], message_id: first['message_id'] });
-    const words = entry === undefined ? '' : entryInWords(entry);
+    const words = entry === undefined ? '' : inWords(entry);
     expect(words).toContain('A message from calendar to finance on &quot;budget-check&quot;: it was not sent again.');
     expect(words).toContain('The bot sent the same message again within 5 minutes. It was not delivered twice.');
     // The first one went through, so it must not read as a message that was stopped.

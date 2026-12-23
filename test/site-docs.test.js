@@ -19,7 +19,7 @@ import { withParts } from '../site/src/docs/parts';
 import { teamMap } from '../site/src/docs/team-map';
 import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
-import { approvalLinks, linkPair } from '../src/hub/approvals';
+import { approvalLinks, linkPair, MAX_WAITING_PER_BOT } from '../src/hub/approvals';
 import { nameForm, renameBot } from '../src/hub/bot-names';
 import {
   APPROVALS_PATH,
@@ -32,7 +32,9 @@ import {
 } from '../src/hub/index';
 import { DEFAULT_INBOX_LIMIT, MAX_INBOX_LIMIT } from '../src/hub/envelope';
 import { NO_KEY_IN_USE } from '../src/hub/keys';
+import { OWNER_PATH } from '../src/hub/owner';
 import { LOG_PAGE_PATH } from '../src/hub/owner-log';
+import { WAITING_SHOWN } from '../src/hub/owner-waiting';
 import { checkRuleFile, compareRuleFiles, evaluate, exposedOf, MAX_BOT_NAME } from '../src/policy/index';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -421,10 +423,12 @@ describe('docs pages: the drawn parts', () => {
     for (const way of ways) expect(way).toMatch(/^From the terminal: .{8,}$/);
     // Each has a name of its own, so that a list of the page's controls tells them apart.
     expect(new Set(ways).size).toBe(ways.length);
-    // Without Telegram, the list of held messages is the only way to answer: it is never folded away.
+    // How to answer without Telegram and without a terminal is never folded away.
     const open = page.replace(/<details\b[\s\S]*?<\/details>/g, '');
-    expect(open).toContain('curl -s "$HUB/setup/held"');
-    expect(open).toContain('A link works for 15 minutes: ask for the list again to get new ones.');
+    expect(text(open)).toContain('On your phone, open /owner at your hub\'s address: Waiting for you lists what waits, the one with the least time left on top. Tap Read it, read the message, and press Allow or Deny.');
+    expect(text(open)).toContain('If it runs out, tap Read it again.');
+    expect(page).toContain('curl -s "$HUB/setup/held"');
+    expect(page).toContain('A link works for 15 minutes: ask for the list again to get new ones.');
     const topics = all(page, /<details class="topic">\s*<summary><h3 id="([a-z-]+)">/g);
     const after = (id) => all(page.slice(page.indexOf(id)), /<h3 id="(trouble-[a-z-]+)">/g);
     expect(topics.filter((id) => id.startsWith('trouble-'))).toEqual(after('<h2 id="troubleshooting">'));
@@ -770,34 +774,38 @@ describe('docs pages: honest about what exists', () => {
     const html = written['getting-started'];
     const cloudflare = text(html.slice(html.indexOf('<h2 id="cloudflare">'), html.indexOf('<h2 id="first-two">')));
     const page = read('src/hub/owner-setup.ts');
-    const signedIn = read('src/hub/owner-page.ts');
+    const signedIn = read('src/hub/owner-waiting-page.ts');
     // The passkey comes first: the page is behind it, and the signed-in page links to it.
     expect(page).toContain('export const SETUP_PAGE_PATH = `${OWNER_PATH}/setup`;');
     expect(page).toContain('if (!(await isOwner(store, c.req.raw, deps.now()))) {');
-    expect(signedIn).toContain('<li><a href="/owner/setup">Your hub: bots, keys and the rule file</a></li>');
+    expect(signedIn).toContain('href="/owner/setup">Your hub: bots, keys and the rule file</a>');
     const order = ['3. Add your passkey', '4. Send your rule file', '5. Get a key for each bot'].map((step) => cloudflare.indexOf(step));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(cloudflare).toContain('Its page lists Your hub: bots, keys and the rule file: that page, /owner/setup, does steps 4 and 5.');
+    expect(cloudflare).toContain('Its page has the button Your hub: bots, keys and the rule file. That page, /owner/setup, does steps 4 and 5.');
     // The rule file: pasted, put in use, refused with its line, and not over a file that changed.
     expect(page).toContain('aria-label="Rule file"');
     expect(page).toContain('Put in use</button>');
     expect(page).toContain('<h2>Your rule file</h2>');
     expect(page).toContain("text: 'Your rule file is in use.'");
-    expect(page).toContain('Not put in use: ${escapeHtml(view.problem.message)}');
-    expect(page).toContain(' (line ${String(view.problem.line)})');
+    // The page says the problem as the reader of rule files words it, and that names the line.
+    expect(page).toContain('return `Not put in use: ${problem.message.');
+    expect(read('src/hub/rules.ts')).toContain('const where = `Line ${String(found.line)}, column ${String(found.column)}`;');
     expect(page).toContain('so nothing was put in use. Your text is in the box, and the file in use now is below it. Compare them before you put yours in use: it replaces the whole file.');
     expect(cloudflare).toContain('paste the file into the box under Your rule file, and press Put in use.');
-    expect(cloudflare).toContain('the page says what the problem is and on which line, and the file in use stays');
+    expect(cloudflare).toContain('at the top, the page says what the problem is and on which line, and the file in use stays');
     expect(cloudflare).toContain('If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file.');
     // The keys: listed, made once, and an old key replaced only with the tick.
     expect(page).toContain("'Has a key.'");
-    expect(page).toContain("'<button type=\"submit\">Make a key</button>'");
-    expect(page).toContain('The old key stops working</label>');
+    expect(page).toContain('>Make a key</button>');
+    expect(page).toContain('Yes, stop the old key</label>');
     expect(page).toContain('so it is never shown again.');
     expect(page).toContain('Give it to ${escapeHtml(bot)} with the address');
     expect(cloudflare).toContain('Press Make a key under a bot. The key is shown once');
-    expect(cloudflare).toContain('A bot that has a key gets a new one only when you tick The old key stops working');
+    expect(page).toContain("'Replace its key',");
+    expect(cloudflare).toContain('For a new key for a bot that has one, open Replace its key and tick Yes, stop the old key');
+    expect(cloudflare).toContain('Your hub lists each bot in your rule file, and whether it is connected: by a key, or by an app that signs in with your passkey.');
+    expect(page).toContain("'Not connected yet.'");
     // Day to day the page needs no setup token: only the owner's passkey session.
     expect(page).not.toMatch(/SETUP_TOKEN|isSetupToken|setupToken/);
     expect(cloudflare).toContain('use Your hub on your phone: it needs no setup token.');
@@ -809,13 +817,12 @@ describe('docs pages: honest about what exists', () => {
     const html = written['getting-started'];
     const step = text(html.slice(html.indexOf('<h3 id="cloudflare-check">'), html.indexOf('<h3 id="cloudflare-held">')));
     const log = read('src/hub/owner-log.ts');
-    // Behind the passkey, and linked from the signed-in page and from Your hub.
+    // Behind the passkey, and linked from the bar of every page of the owner's.
     expect(log).toContain('export const LOG_PAGE_PATH = `${OWNER_PATH}/log`;');
     expect(log).toContain('if (!(await isOwner(deps.store, c.req.raw, deps.now()))) {');
-    expect(read('src/hub/owner-page.ts')).toContain('<li><a href="/owner/log">What happened</a></li>');
-    expect(read('src/hub/owner-setup.ts')).toContain('<a href="${OWNER_PATH}/log">What happened</a>');
+    expect(read('src/hub/page.ts')).toContain("{ path: '/owner/log', name: 'What happened' },");
     expect(log).toContain('<h1>What happened</h1>');
-    expect(step).toContain('On your phone, open What happened: your hub\'s pages link to it.');
+    expect(step).toContain('On your phone, open What happened: it is at the top of your hub\'s pages.');
     // Newest first, 25 to a page, an Older link, and the outcomes in these words.
     expect(log).toContain('export const OWNER_LOG_PAGE = 25;');
     expect(log).toContain('<p>Newest first.');
@@ -826,7 +833,7 @@ describe('docs pages: honest about what exists', () => {
     // What a page can prove, and no more.
     expect(log).toContain("'The entries on this page fit together.'");
     expect(log).toContain('A page cannot show whether newer entries were cut away.');
-    expect(step).toContain('Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
+    expect(step).toContain('Below the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.');
     // The terminal way stays.
     expect(step).toContain('Read the log from the terminal.');
     expect(step).toContain('/setup/log');
@@ -939,8 +946,8 @@ describe('docs pages: honest about what exists', () => {
     });
 
     it('show words the hub really says', () => {
-      const hub = ['first-run', 'owner-page', 'owner-setup', 'owner-log', 'approval-page'].map((name) => read(`src/hub/${name}.ts`)).join('\n');
-      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'No key yet.', 'Make a key', 'Has a key.', 'Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
+      const hub = ['first-run', 'owner-page', 'owner-waiting-page', 'owner-setup', 'owner-log', 'approval-page'].map((name) => read(`src/hub/${name}.ts`)).join('\n');
+      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'Not connected yet.', 'Make a key', 'Has a key.', 'Press and hold the key to select all of it, then choose Copy.', 'I copied it. Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
         expect(hub, words).toContain(words);
       }
     });
@@ -1385,11 +1392,38 @@ describe('docs pages: answering a held message', () => {
     expect(await inbox()).toEqual([]);
     expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
     expect(words).toContain(
-      'a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires.',
+      'a hub on your own machine does not tell you when a message waits for you, and it prints the links once.',
     );
     // "Once": the hub tells its terminal when it holds a message and at no other time.
     expect(serve.match(/Open to allow/g)).toHaveLength(1);
     expect(read('src/hub/pipeline.ts').match(/deps\.onHeld\b/g)?.length).toBeGreaterThan(0);
+  });
+
+  it('the page of what waits: ten rows, a new link for a message, and 20 for one bot, as the hub does it', () => {
+    expect([OWNER_PATH, WAITING_SHOWN, MAX_WAITING_PER_BOT]).toEqual(['/owner', 10, 20]);
+    // What an owner with a phone needs comes before what a terminal prints.
+    expect(section.indexOf('<code>/owner</code>, lists what waits')).toBeGreaterThan(0);
+    expect(section.indexOf('<code>/owner</code>, lists what waits')).toBeLessThan(section.indexOf('data-held-notice'));
+    expect(words).toContain('In both cases the message still waits on /owner, where you get a new link.');
+    expect(text(written['teams'])).toContain('If a link ran out, open your hub: Waiting for you has the message, with a new link.');
+    expect(words).toContain('It shows ten messages, the one with the least time left on top, and counts the rest.');
+    expect(words).toContain('At most 20 messages of one bot can wait for you. The next one is blocked, with the reason too_many_waiting, until you answer some or their 24 hours end.');
+    const waitingPage = read('src/hub/owner-waiting-page.ts');
+    expect(waitingPage).toContain('>Read it</button>');
+    expect(waitingPage).toContain('<h1>Waiting for you</h1>');
+    expect(waitingPage).toContain('<summary>Deny ${which} from ${name}</summary>');
+    // The same on the other pages, and no page says any more that there is no such page.
+    expect(text(written['getting-started'])).toContain('At most 20 messages of one bot can wait: the next one is blocked until you answer some.');
+    expect(text(written['limits'])).toContain('At most 20 messages of one bot can wait for you, even if it sends many at once.');
+    for (const [slug, html] of Object.entries(written)) {
+      expect(text(html), slug).not.toMatch(/no page yet that lists|listed only by the setup routes|no screen for[^.]*messages that wait/i);
+    }
+    for (const file of ['ARCHITECTURE.md', 'SECURITY.md']) {
+      expect(read(file), file).toContain('`too_many_waiting`');
+      expect(read(file), file).not.toMatch(/nothing limits how many messages/i);
+    }
+    // ARCHITECTURE.md shows the notice as it is sent.
+    expect(read('ARCHITECTURE.md').replaceAll('\r\n', '\n')).toContain('\n\nThe buttons work for 15 minutes. After that, they lead you to your hub. With no answer in 24 hours, it is refused.\n');
   });
 
   it('an answer decides one message: the next one on the same route is held again', async () => {
@@ -1637,7 +1671,7 @@ describe('docs pages: without_approval', () => {
     expect(read('src/hub/cap.ts')).toContain('await store.readLogBackward(');
     const limits = text(written['limits']);
     expect(limits).toContain('A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log.');
-    expect(limits).toContain('There is no screen for the rule map or for the messages that wait for you.');
+    expect(limits).toContain('There is no screen for the rule map.');
     expect(limits).toContain(
       'The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted.',
     );
@@ -1791,7 +1825,7 @@ describe('docs pages: run your bots as a team', () => {
     expect(answering).toContain(claims[2]);
     expect(claims[3]).toBe('A hub on your own machine prints the links in its terminal. A hub on Cloudflare can also tell you on Telegram, with Allow and Deny buttons.');
     expect(read('node/serve.ts')).toContain('Open to allow: ');
-    expect(text(decisions)).toContain('with an Allow and a Deny button that open the same page');
+    expect(text(decisions)).toContain('with an Allow and a Deny button that open the message\'s page');
     // How a bot learns of a message.
     expect(MAX_WAIT_SECONDS).toBe(25);
     const words = text(page).replace(/\s+/g, ' ');

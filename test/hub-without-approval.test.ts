@@ -133,7 +133,9 @@ describe('hub without_approval: the daily cap', () => {
       Array.from({ length: 25 }, () => submit(deps, caller('everyday'), question())),
     );
     expect(receipts.filter((receipt) => receipt.status === 'delivered')).toHaveLength(3);
-    expect(receipts.filter((receipt) => receipt.status === 'held')).toHaveLength(22);
+    // The most that may wait for the owner, and the two for which there was no place.
+    expect(receipts.filter((receipt) => receipt.status === 'held')).toHaveLength(20);
+    expect(receipts.filter((receipt) => receipt.reasons.includes('too_many_waiting'))).toHaveLength(2);
     expect(await store.listInbox('money', { limit: 100 })).toHaveLength(3);
     expect(await verifyLog(pipelineOnly(await store.readLog()))).toMatchObject({ ok: true });
   });

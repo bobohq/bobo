@@ -27,4 +27,5 @@ export type {
   SettleResult,
   Store,
   StoredMessage,
+  WaitingLimit,
 } from './types';

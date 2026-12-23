@@ -94,7 +94,7 @@ describe('a name the owner has not accepted', () => {
 
     // Nothing else changed its name: not a bot's own view, nor the owner's other pages.
     expect(await call(await hub.bot('muse'), 'whoami')).toMatchObject({ id: 'muse', name: 'Web reader' });
-    expect(await page(hub, owner, '/owner/setup')).toContain('<h3>muse (Web reader)</h3>');
+    expect(await page(hub, owner, '/owner/setup')).toContain('<h3 id="bot-muse">muse (Web reader)</h3>');
     expect((await hub.send('muse', 'finance', 'payments', 'Pay 900.')).status).toBe('held');
     expect(hub.held[0]).toMatchObject({ from: 'muse', from_name: 'Web reader', to: 'finance', to_name: 'Money bot' });
   });

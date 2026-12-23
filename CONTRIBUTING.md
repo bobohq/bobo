@@ -40,7 +40,7 @@ curl -s -X POST http://127.0.0.1:8787/mcp \
 
 With the example rule file, `calendar` may send to `finance` on the topic `budget-check`, and `finance` may answer yes or no. Anything else is blocked, and every decision gets a log entry.
 
-When a rule says `ask`, or the path check holds a message, the hub prints two links: one to allow the message and one to deny it. Open one in a browser on this machine and press Allow or Deny: either link shows both buttons. The links work for 15 minutes, and the message waits for 24 hours. The example rule file holds nothing; change a rule's `decision` to `ask` to see it. See [Approvals](ARCHITECTURE.md#approvals).
+When a rule says `ask`, or the path check holds a message, the hub prints two links: one to allow the message and one to deny it. Open one in a browser on this machine and press Allow or Deny: either link shows both buttons. The links work for 15 minutes, and the message waits for 24 hours. The hub also prints a link that adds your passkey when it starts: with it, `http://localhost:8787/owner` lists what waits and makes a new link for each message. The example rule file holds nothing; change a rule's `decision` to `ask` to see it. See [Approvals](ARCHITECTURE.md#approvals).
 
 ## Run the hub on the Workers runtime
 
@@ -84,7 +84,7 @@ curl -s "$HUB/setup/log" -H "$AUTH"
 curl -s "$HUB/setup/held" -H "$AUTH"
 ```
 
-To answer a held message, open its `allow_url` or its `deny_url` in a browser, on a phone or a computer, and press Allow or Deny: either link shows both buttons. Opening a link only shows the message. A link works for 15 minutes: ask for the list again to get new ones.
+To answer a held message, open its `allow_url` or its `deny_url` in a browser, on a phone or a computer, and press Allow or Deny: either link shows both buttons. Opening a link only shows the message. A link works for 15 minutes: ask for the list again to get new ones. Once you have a passkey, `/owner` lists the same messages with no setup token.
 
 Then point each bot at `$HUB/mcp` with the header `Authorization: Bearer <key>`, or use the `whoami` request shown above. To change the rules, send the file again: it is in use from the next request. To replace a bot's key, ask for a key again: the old one stops working.
 
@@ -156,7 +156,7 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    curl -s "$HUB/setup/log" -H "$AUTH"
    ```
 
-9. **Answer held messages.** The links come from `GET /setup/held`, so the setup token has to be set while you answer this way:
+9. **Answer held messages.** Open `/owner` at your hub's address, signed in with your passkey: it lists what waits, and **Read it** opens a message. From the terminal, the links come from `GET /setup/held`, which needs the setup token:
 
    ```sh
    curl -s "$HUB/setup/held" -H "$AUTH"

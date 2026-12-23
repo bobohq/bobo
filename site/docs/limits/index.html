@@ -50,7 +50,7 @@
     <ul class="entries">
       <li><strong>Hosted deploy.</strong><p>There is no hosted bobo and no one-click deploy. You run your own hub: in your own Cloudflare account, where <a href="/docs/getting-started/#cloudflare">a few commands</a> put it, or on Node on your own machine, where it answers on that machine only.</p></li>
       <li><strong>Storage that survives a restart, on your own machine.</strong><p>A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log. A hub on Cloudflare keeps them in its own storage, and a restart or a new deploy keeps them.</p></li>
-      <li><strong>A dashboard.</strong><p>There is no screen for the rule map or for the messages that wait for you. You answer a held message on a page of its own, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</p></li>
+      <li><strong>A dashboard.</strong><p>There is no screen for the rule map. The messages that wait for you have a page, and you answer each on a page of its own: see <a href="/docs/decisions/#answering">answering a held message</a>.</p></li>
       <li><strong>Sign-in with OAuth on your own machine.</strong><p>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</p></li>
       <li><strong>Telling you a message waits, on your own machine.</strong><p>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</p></li>
       <li><strong>A guided setup.</strong><p>Screens that would walk you through it: name your bots, answer three questions about each, check the map drawn from your answers, paste one message into each bot, and send a test. Today you set up with <a href="/docs/getting-started/">the steps on the getting-started page</a>.</p></li>
@@ -88,6 +88,8 @@
     <h3 id="tested-owner">What waits for you</h3>
     <ul class="built">
       <li>A held message is delivered only if you allow it through its link, and then once. A link is signed, is for one message, and works once, for 15 minutes. Opening a link changes nothing: only pressing a button answers.</li>
+      <li>A page of your hub lists what waits, for you alone, behind your passkey. It says which bots and how long is left, never what a message says. It makes a new link for a message, or denies all that wait from one bot.</li>
+      <li>At most 20 messages of one bot can wait for you, even if it sends many at once. The next one is blocked, and no other bot loses a place.</li>
       <li>A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward <code>per_day</code>.</li>
       <li>On a hub on Cloudflare, the hub can tell you on Telegram that a message waits, with buttons to allow or deny it. The message names the two bots and the topic, never what the message says.</li>
       <li>On a hub on Cloudflare, a bot that reads no strangers' words can read your rules and suggest new ones. A suggestion changes nothing until you accept it, and the hub, not the bot, says what it would change.</li>

@@ -1,6 +1,6 @@
 # Security
 
-Status: early. bobo is pre-release. The first section lists what is built and tested; the requirements after it are goals, not claims about shipped behavior.
+Status: beta. There is no tagged version yet. The first section lists what is built and tested; the requirements after it are goals, not claims about shipped behavior.
 
 ## Reporting a vulnerability
 

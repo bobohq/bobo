@@ -722,10 +722,16 @@ describe('approvals: what the owner is shown', () => {
     const family = ['1f469', '200d', '1f469', '200d', '1f467']
       .map((code) => String.fromCodePoint(Number.parseInt(code, 16)))
       .join('');
-    const plain = `line one\nline two\ttabbed\r\n${family} lunch at 1?`;
+    // An emoji drawn in colour, a keycap and a flag, with the selectors they need.
+    const plain = `\u2764\ufe0f 1\ufe0f\u20e3 \u{1F3F3}\ufe0f\u200d\u{1F308} line one\nline two\ttabbed\r\n${family} lunch at 1?`;
     expect(showHidden(plain)).toEqual({ text: plain, found: false });
     const hebrew = [0x5e9, 0x5dc, 0x5d5, 0x5dd].map((code) => String.fromCodePoint(code)).join('');
     expect(showHidden(hebrew)).toEqual({ text: hebrew, found: false });
+    // What is blank, or drawn as nothing, is written out: fillers, and selectors with nothing before them to act on.
+    expect(showHidden('a\u3164b\u115f\u1160c\u2800d\u034fe\uffa0f\u{E0100}').text).toBe(
+      'a[U+3164]b[U+115F][U+1160]c[U+2800]d[U+034F]e[U+FFA0]f[U+E0100]',
+    );
+    expect(showHidden('\ufe00a\ufe01\ufe02\ufe03').text).toBe('[U+FE00]a\ufe01[U+FE02][U+FE03]');
     // Half of a surrogate pair is not a character anyone can read.
     expect(showHidden(`cut ${String.fromCharCode(0xd83c)} here`)).toEqual({
       text: 'cut [U+D83C] here',

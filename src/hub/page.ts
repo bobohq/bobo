@@ -240,8 +240,8 @@ export function escapeHtml(text: string): string {
 
 /**
  * Control characters other than tab and line breaks, characters that take no
- * room, and the ones that turn the direction of the text around. The joiners
- * that scripts and emoji need (U+200C, U+200D) are left alone.
+ * room or are blank, and the ones that turn the direction of the text around.
+ * The joiners that scripts and emoji need (U+200C, U+200D) are left alone.
  */
 const HIDDEN: readonly (readonly [number, number])[] = [
   [0x00, 0x08], // control characters, but not tab (09) or the line breaks (0A, 0D)
@@ -249,29 +249,42 @@ const HIDDEN: readonly (readonly [number, number])[] = [
   [0x0e, 0x1f],
   [0x7f, 0x9f],
   [0xad, 0xad], // soft hyphen
+  [0x34f, 0x34f], // combining grapheme joiner
   [0x61c, 0x61c], // Arabic letter mark
+  [0x115f, 0x1160], // Hangul fillers, which show as nothing
   [0x180e, 0x180e],
   [0x200b, 0x200b], // zero width space
   [0x200e, 0x200f], // left-to-right and right-to-left marks
   [0x2028, 0x202e], // line and paragraph separators, embeddings and overrides
   [0x2060, 0x2069], // word joiner, invisible operators, isolates
+  [0x2800, 0x2800], // the empty braille pattern
+  [0x3164, 0x3164], // Hangul filler
   [0xd800, 0xdfff], // half of a surrogate pair
   [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0], // Hangul filler, half width
   [0xfff9, 0xfffb],
-  [0xe0000, 0xe007f], // tag characters
+  [0xe0000, 0xe01ef], // tag characters, and variation selectors no phone needs
 ];
 
 const isHidden = (codePoint: number): boolean =>
   HIDDEN.some(([first, last]) => codePoint >= first && codePoint <= last);
 
+/** Picks how the character before it is drawn, as in many emoji. One is ordinary; a row of them can hide a message. */
+const isSelector = (codePoint: number): boolean => codePoint >= 0xfe00 && codePoint <= 0xfe0f;
+
 /** The text with every hidden character written out as `[U+202E]`, and whether there was one. */
 export function showHidden(text: string): { text: string; found: boolean } {
   let found = false;
   let shown = '';
+  // Whether a selector here would have a character to act on.
+  let drawn = false;
   // By code point, so a whole emoji stays whole and half of one is caught.
   for (const character of text) {
     const codePoint = character.codePointAt(0) ?? 0;
-    if (isHidden(codePoint)) {
+    const selector = isSelector(codePoint);
+    const hidden: boolean = isHidden(codePoint) || (selector && !drawn);
+    drawn = !hidden && !selector;
+    if (hidden) {
       found = true;
       shown += `[U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}]`;
     } else {

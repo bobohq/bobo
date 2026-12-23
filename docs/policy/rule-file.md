@@ -265,7 +265,7 @@ A rule that asks for more makes the whole file invalid, and an invalid file bloc
 What happens then:
 
 - A question passes while fewer than `per_day` questions from that bot to that bot have passed in the last 24 hours. The count is per pair of bots, across all their rules. The next question is held for you, with the reason `daily_cap`.
-- The answer passes if it is yes or no. Anything else is blocked, as with every answer shape.
+- The answer passes if it is yes or no, in English or in Hebrew. The bot that asked reads `yes` or `no`. Anything else is blocked, as with every answer shape.
 - If another rule covers the same question without `without_approval`, the question is held. If two rules with it cover the question, the lower `per_day` counts.
 - Detectors and `never_leaves` run as always.
 - The log names the rule on every message that passed this way, with the reason `without_approval`.

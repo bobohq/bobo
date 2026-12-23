@@ -20,6 +20,7 @@ import type {
   BotRecord,
   HeldInfo,
   InboxPage,
+  InboxSide,
   KvEntry,
   KvPage,
   LogEntry,
@@ -450,14 +451,18 @@ export class SqlStore implements Store {
         : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
 
       // The cursor counts only if it is a message in this bot's own inbox.
-      // Anything else starts from the oldest.
-      let after = 0;
-      if (page.after !== undefined && isExact(page.after)) {
-        const [cursor] = this.#db.query(
-          `SELECT arrival FROM messages WHERE id = ? AND to_bot = ? AND state = 'delivered'`,
-          [page.after, bot],
-        );
-        if (cursor !== undefined) after = integerIn(cursor, 'arrival');
+      // Without one, the newest page is read from its end and turned round.
+      const after = page.after === null ? 0 : this.#arrival(bot, page.after);
+      if (after === undefined) {
+        return this.#db
+          .query(
+            `${SELECT_MESSAGE}
+             WHERE m.to_bot = ? AND m.state = 'delivered'
+             ORDER BY m.arrival DESC LIMIT ?`,
+            [bot, limit],
+          )
+          .map(messageIn)
+          .reverse();
       }
       return this.#db
         .query(
@@ -467,6 +472,32 @@ export class SqlStore implements Store {
           [bot, after, limit],
         )
         .map(messageIn);
+    });
+  }
+
+  /** The place of a message in `bot`'s own inbox. `undefined` for any other id. */
+  #arrival(bot: BotId, id: string | undefined): number | undefined {
+    if (id === undefined || !isExact(id)) return undefined;
+    const [row] = this.#db.query(
+      `SELECT arrival FROM messages WHERE id = ? AND to_bot = ? AND state = 'delivered'`,
+      [id, bot],
+    );
+    return row === undefined ? undefined : integerIn(row, 'arrival');
+  }
+
+  countInbox(bot: BotId, side: InboxSide): Promise<number> {
+    return this.#answer(() => {
+      if (!isExact(bot)) return 0;
+      const before = 'before' in side;
+      const arrival = this.#arrival(bot, before ? side.before : side.after);
+      if (arrival === undefined) return 0;
+      const [row] = this.#db.query(
+        before
+          ? `SELECT COUNT(*) AS n FROM messages WHERE to_bot = ? AND state = 'delivered' AND arrival < ?`
+          : `SELECT COUNT(*) AS n FROM messages WHERE to_bot = ? AND state = 'delivered' AND arrival > ?`,
+        [bot, arrival],
+      );
+      return row === undefined ? 0 : integerIn(row, 'n');
     });
   }
 

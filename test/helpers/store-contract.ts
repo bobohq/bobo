@@ -261,9 +261,33 @@ export function storeContract(name: string, open: () => Store): void {
       const second = message();
       const third = message();
       for (const stored of [first, second, third]) await save(store, stored);
-      expect(await store.listInbox('finance', { limit: 2 })).toEqual([first, second]);
+      // With no cursor: the newest page, still in the order the messages came.
+      expect(await store.listInbox('finance', { limit: 2 })).toEqual([second, third]);
+      // From the oldest one on, or from a message on: oldest first.
+      expect(await store.listInbox('finance', { after: null, limit: 2 })).toEqual([first, second]);
+      expect(await store.listInbox('finance', { after: first.id, limit: 1 })).toEqual([second]);
       expect(await store.listInbox('finance', { after: second.id, limit: 2 })).toEqual([third]);
       expect(await store.listInbox('finance', { after: third.id, limit: 2 })).toEqual([]);
+    });
+
+    it('counts what lies before and after a message of the inbox, and nothing else', async () => {
+      const store = open();
+      const first = message();
+      const theirs = message({ to: 'assistant' });
+      const held = message({ state: 'pending' });
+      const second = message();
+      const third = message();
+      for (const stored of [first, theirs, held, second, third]) await save(store, stored);
+      expect(await store.countInbox('finance', { before: third.id })).toBe(2);
+      expect(await store.countInbox('finance', { before: first.id })).toBe(0);
+      expect(await store.countInbox('finance', { after: first.id })).toBe(2);
+      expect(await store.countInbox('finance', { after: third.id })).toBe(0);
+      // A message that is not in this bot's inbox says nothing about what is around it.
+      for (const id of [theirs.id, held.id, 'unknown', 'odd\u0000id']) {
+        expect(await store.countInbox('finance', { before: id })).toBe(0);
+        expect(await store.countInbox('finance', { after: id })).toBe(0);
+      }
+      expect(await store.countInbox('assistant', { before: third.id })).toBe(0);
     });
 
     it('reads the limit as a whole number, and shows nothing for one that is not a number', async () => {
@@ -274,20 +298,23 @@ export function storeContract(name: string, open: () => Store): void {
       await save(store, second);
       expect(await store.listInbox('finance', { limit: 0 })).toEqual([]);
       expect(await store.listInbox('finance', { limit: -3 })).toEqual([]);
-      expect(await store.listInbox('finance', { limit: 1.9 })).toEqual([first]);
+      expect(await store.listInbox('finance', { limit: 1.9 })).toEqual([second]);
+      expect(await store.listInbox('finance', { after: null, limit: 1.9 })).toEqual([first]);
       expect(await store.listInbox('finance', { limit: Number.NaN })).toEqual([]);
       expect(await store.listInbox('finance', { limit: Infinity })).toEqual([first, second]);
     });
 
-    it("starts from the oldest when the cursor is not in the bot's inbox", async () => {
+    it("gives the newest page, never the oldest, when the cursor is not in the bot's inbox", async () => {
       const store = open();
+      const old = message();
       const mine = message();
       const theirs = message({ to: 'assistant' });
       const held = message({ state: 'pending' });
-      for (const stored of [mine, theirs, held]) await save(store, stored);
-      expect(await store.listInbox('finance', { after: theirs.id, limit: 10 })).toEqual([mine]);
-      expect(await store.listInbox('finance', { after: held.id, limit: 10 })).toEqual([mine]);
-      expect(await store.listInbox('finance', { after: 'unknown', limit: 10 })).toEqual([mine]);
+      for (const stored of [old, mine, theirs, held]) await save(store, stored);
+      for (const after of [theirs.id, held.id, 'unknown']) {
+        expect(await store.listInbox('finance', { after, limit: 1 })).toEqual([mine]);
+        expect(await store.listInbox('finance', { after, limit: 10 })).toEqual([old, mine]);
+      }
     });
 
     it('finds the reply to a message, in whatever state, and nothing for others', async () => {

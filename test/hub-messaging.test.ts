@@ -148,8 +148,9 @@ describe('two bots exchange a message', () => {
     for (const text of ['one', 'two', 'three']) {
       await call(calendar, 'send', { ...budgetQuestion, text });
     }
-    const first = await inbox(finance, { limit: 2 });
+    const first = await inbox(finance, { after: 'oldest', limit: 2 });
     expect(first.messages.map((m) => m.text)).toEqual(['one', 'two']);
+    expect(first).toMatchObject({ newer: 1 });
     const rest = await inbox(finance, { after: first.next_after });
     expect(rest.messages.map((m) => m.text)).toEqual(['three']);
     const none = await inbox(finance, { after: rest.next_after });

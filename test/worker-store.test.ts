@@ -12,6 +12,7 @@ import {
   verifyLog,
   type BotRecord,
   type InboxPage,
+  type InboxSide,
   type KvEntry,
   type KvPage,
   type LogEntry,
@@ -98,6 +99,7 @@ class RemoteStore implements Store {
     this.#call('kvList', prefix, now, page) as Promise<KvEntry[]>;
   listInbox = (id: string, page: InboxPage) =>
     this.#call('listInbox', id, page) as Promise<StoredMessage[]>;
+  countInbox = (id: string, side: InboxSide) => this.#call('countInbox', id, side) as Promise<number>;
   listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;
   settleMessage = (id: string, state: 'delivered' | 'denied' | 'expired', event: LogEvent) =>
     this.#call('settleMessage', id, state, event) as Promise<SettleResult>;

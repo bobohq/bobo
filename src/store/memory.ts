@@ -6,6 +6,7 @@ import { nextEntry } from './log';
 import type {
   BotRecord,
   InboxPage,
+  InboxSide,
   KvEntry,
   KvPage,
   LogEntry,
@@ -86,10 +87,23 @@ export class MemoryStore implements Store {
   }
 
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
-    const inbox = this.#messages.filter((m) => m.to === bot && m.state === 'delivered');
-    const cursor = page.after === undefined ? -1 : inbox.findIndex((m) => m.id === page.after);
-    const limit = Math.max(0, Math.floor(page.limit));
-    return Promise.resolve(structuredClone(inbox.slice(cursor + 1, cursor + 1 + limit)));
+    const inbox = this.#inbox(bot);
+    const limit = Number.isNaN(page.limit) ? 0 : Math.min(Math.max(0, Math.floor(page.limit)), inbox.length);
+    const cursor = inbox.findIndex((m) => m.id === page.after);
+    // From the first message on, from the one after the cursor on, or the newest ones.
+    const start = page.after === null ? 0 : cursor === -1 ? inbox.length - limit : cursor + 1;
+    return Promise.resolve(structuredClone(inbox.slice(start, start + limit)));
+  }
+
+  countInbox(bot: BotId, side: InboxSide): Promise<number> {
+    const inbox = this.#inbox(bot);
+    const at = inbox.findIndex((m) => m.id === ('before' in side ? side.before : side.after));
+    if (at === -1) return Promise.resolve(0);
+    return Promise.resolve('before' in side ? at : inbox.length - at - 1);
+  }
+
+  #inbox(bot: BotId): StoredMessage[] {
+    return this.#messages.filter((m) => m.to === bot && m.state === 'delivered');
   }
 
   listPending(): Promise<StoredMessage[]> {

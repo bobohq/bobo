@@ -153,11 +153,18 @@ export type SettleResult =
   | { settled: false };
 
 export interface InboxPage {
-  /** Return messages that arrived after the one with this id. An unknown id starts from the oldest. */
-  after?: string;
+  /**
+   * Return messages that arrived after the one with this id, or, for `null`,
+   * from the first one on. Absent, or an id that is not in this inbox: the
+   * newest messages.
+   */
+  after?: string | null;
   /** At most this many messages. */
   limit: number;
 }
+
+/** One side of a message in an inbox: what arrived before it, or after it. */
+export type InboxSide = { before: string } | { after: string };
 
 /** One record of the hub's own key-value space. */
 export interface KvEntry {
@@ -195,8 +202,13 @@ export interface Store {
   getMessage(id: string): Promise<StoredMessage | undefined>;
   /** The reply to the message with this id, in whatever state it is, if one was stored. */
   findReply(messageId: string): Promise<StoredMessage | undefined>;
-  /** The delivered messages addressed to `bot`, oldest first. Never another bot's, never a pending one. */
+  /**
+   * A page of the delivered messages addressed to `bot`, always in the order
+   * they arrived. Never another bot's, never a pending one.
+   */
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]>;
+  /** How many messages of `bot`'s inbox lie on one side of one of them. 0 for an id that is not in it. */
+  countInbox(bot: BotId, side: InboxSide): Promise<number>;
   /** Every pending message, oldest first. */
   listPending(): Promise<StoredMessage[]>;
   /**

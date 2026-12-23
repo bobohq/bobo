@@ -196,13 +196,22 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | `whoami` | yes | Returns the caller's bot id, its display name if it has one, and its three risk facts. |
 | `list_peers` | yes | Returns the bots the caller may send to, by id, with the display name of each that has one, and on which topics. |
 | `send` | no | Sends a message to a bot, by its id, on a named topic, through the pipeline. Returns a receipt. |
-| `inbox` | yes | Returns the caller's delivered messages, oldest first, each in an envelope. It changes nothing: a bot passes the `next_after` cursor to see only newer messages. There is no argument that names another bot's inbox. |
+| `inbox` | yes | Returns the caller's newest delivered messages, in the order they came, each in an envelope: see [The inbox](#the-inbox). It changes nothing. There is no argument that names another bot's inbox. |
 | `wait_for_reply` | yes | Waits up to 25 seconds for the answer to a message the caller sent, and returns it in an envelope as soon as it is delivered. It changes nothing. |
 | `reply` | no | Answers a message from the caller's inbox, through the pipeline. Returns a receipt. |
 
 A bot that strangers' words cannot reach also gets `get_rules` and `propose_rules`: see [Rules a bot suggests](#rules-a-bot-suggests).
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
+
+#### The inbox
+
+`inbox` (`src/hub/envelope.ts`) keeps no record of what a bot has read, so a page has to say enough for a bot that remembers nothing, as one in a new conversation does.
+
+- **Without `after` it is the newest page**: 20 messages, or the 1 to 50 asked for, oldest first within the page. `older` says how many older ones it leaves out.
+- **With `after`, the `next_after` of an earlier page, it is what came after that message.** `newer` says how many follow the page. `after: "oldest"` reads from the first message on.
+- **An `after` that is not a message of the caller's inbox gives the newest page**, with `unknown_after`. It is the same answer whether the id does not exist or is another bot's.
+- **`answered` marks a message the caller has replied to**, whatever became of the reply: it cannot be answered again.
 
 `wait_for_reply` (`src/hub/waiting.ts`) lets the bot that asked get the answer in the same conversation with its owner. It reads the store every half second until the reply to the caller's message is delivered, or until the time it was given runs out: 20 seconds unless it asks for 1 to 25. It answers with one `status`:
 

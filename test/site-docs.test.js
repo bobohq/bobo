@@ -30,6 +30,7 @@ import {
   parseRuleFile,
   withName,
 } from '../src/hub/index';
+import { DEFAULT_INBOX_LIMIT, MAX_INBOX_LIMIT } from '../src/hub/envelope';
 import { LOG_PAGE_PATH } from '../src/hub/owner-log';
 import { checkRuleFile, compareRuleFiles, evaluate, exposedOf, MAX_BOT_NAME } from '../src/policy/index';
 
@@ -667,6 +668,12 @@ describe('docs pages: honest about what exists', () => {
     expect(page).toContain('npm run setup -- --rules two-agents.yaml --keys all --no-passkey');
     expect(read('node/setup.ts')).toMatch(/rules: \{ type: 'string' \}[\s\S]*keys: \{ type: 'string' \}[\s\S]*'no-passkey': \{ type: 'boolean' \}/);
     expect(read('node/serve.ts')).toContain("process.env['HUB_RULES']");
+  });
+
+  it('getting started: the tools table says how much of the inbox a bot gets', () => {
+    expect(text(written['getting-started'])).toContain(
+      `Reads the newest messages that were delivered to this bot: ${DEFAULT_INBOX_LIMIT} unless it asks for up to ${MAX_INBOX_LIMIT}. It says how many older ones there are, and marks those the bot has answered.`,
+    );
   });
 
   it('getting started: troubleshooting says what the hub really answers', async () => {

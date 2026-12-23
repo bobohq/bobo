@@ -330,6 +330,20 @@ describe('a bot that asked can tell why no answer comes', () => {
     }
   });
 
+  it('can work out from its receipt that the answer is what the owner holds, as SECURITY.md says', async () => {
+    const { calendar, finance, send, reply } = await talk(holds);
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    expect(asked['status']).toBe('delivered');
+    await reply(finance, asked['message_id'], '4,210');
+    // The status names neither of the two, and carries nothing of the answer.
+    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held' });
+    const security = readFileSync(join(import.meta.dirname, '..', 'SECURITY.md'), 'utf8');
+    expect(security).toContain(
+      'a bot whose receipt said `delivered` can work out that the other bot did answer, and what the owner did with that answer',
+    );
+    expect(security).not.toContain('It does not learn whether the question or the reply');
+  });
+
   const QUESTION_RULE = { from: 'calendar', to: 'finance', topics: ['budget-check'], answer: 'number', decision: 'allow' };
   const FACTS = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
   const BOTS_OPEN = { calendar: FACTS, finance: FACTS, whatsapp: FACTS };

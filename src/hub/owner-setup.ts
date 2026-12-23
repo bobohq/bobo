@@ -28,7 +28,7 @@ import { bodyLimit } from 'hono/body-limit';
 
 import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { compareRuleFiles, type BotId } from '../policy';
+import { compareRuleFiles, withName, type BotId } from '../policy';
 import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, showHidden } from './approval-page';
 import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH } from './doorbell';
 import type { DoorbellKeeper } from './doorbell-keep';
@@ -104,8 +104,8 @@ ${body}
 export interface SetupView {
   /** The hub's own origin, for the address the bots connect to. */
   origin: string;
-  /** The bots of the rule file in use, and whether each has a key someone was shown. */
-  bots: { id: string; hasKey: boolean }[];
+  /** The bots of the rule file in use, the name of each that has one, and whether it has a key someone was shown. */
+  bots: { id: string; name?: string; hasKey: boolean }[];
   /** The text in the box: the file in use, or what the owner pasted and was not put in use. */
   text: string;
   /** A fingerprint of the file in use when the page was made. */
@@ -157,9 +157,9 @@ function doorbellPart(doorbells: SetupView['doorbells'], bots: SetupView['bots']
   if (doorbells === undefined || bots.length === 0) return '';
   const intro =
     '<p>A doorbell wakes a bot that runs only when something starts it. When a message reaches the bot, your hub calls its webhook. The call says only that there is mail.</p>';
-  const each = bots.map(({ id }) => {
+  const each = bots.map(({ id, name }) => {
     const state = doorbells.bots[id];
-    const head = `<h3>${escapeHtml(id)}</h3>\n`;
+    const head = `<h3>${escapeHtml(withName(id, name))}</h3>\n`;
     if (state === 'computer') return `${head}<p>Set from the computer, so it is changed there.</p>`;
     if (!doorbells.on) return '';
     if (state === undefined) return `${head}<p>No doorbell.</p>\n${doorbellForm(id, false)}`;
@@ -236,7 +236,7 @@ export function setupPage(view: SetupView): string {
       : view.bots
           .map(
             (bot) => `<form method="post" action="${SETUP_PAGE_PATH}/key">
-<h3>${escapeHtml(bot.id)}</h3>
+<h3>${escapeHtml(withName(bot.id, bot.name))}</h3>
 <p>${bot.hasKey ? 'Has a key.' : 'No key yet. A bot that signs in with your passkey needs none.'}</p>
 <input type="hidden" name="bot" value="${escapeHtml(bot.id)}">
 ${
@@ -322,7 +322,11 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     if (!parsed.ok) return [];
     const at = deps.now().getTime();
     return Promise.all(
-      botsInRuleFile(parsed.rules).map(async ({ id }) => ({ id, hasKey: await hasKey(store, id, at) })),
+      botsInRuleFile(parsed.rules).map(async ({ id, name }) => ({
+        id,
+        ...(name === undefined ? {} : { name }),
+        hasKey: await hasKey(store, id, at),
+      })),
     );
   };
 
@@ -457,12 +461,12 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     if ((await hasKey(store, bot.id, deps.now().getTime())) && fields.get('replace') !== 'yes') {
       return show(
         c,
-        { notice: { text: `${bot.id} has a key. Tick that the old key stops working to make a new one.`, warn: true } },
+        { notice: { text: `${withName(bot.id, bot.name)} has a key. Tick that the old key stops working to make a new one.`, warn: true } },
         400,
       );
     }
     const key = await registerBot(store, bot);
-    return html(c, keyPage(bot.id, key, new URL(c.req.url).origin));
+    return html(c, keyPage(withName(bot.id, bot.name), key, new URL(c.req.url).origin));
   });
 
   const keeper = deps.doorbells?.keeper;
@@ -476,11 +480,11 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       if (bot === undefined) return failed(c, 400);
       const warn = (text: string) => show(c, { notice: { text, warn: true } }, 400);
       if (fromComputer.has(bot.id))
-        return warn(`The doorbell of ${bot.id} is set from the computer, so it is changed there.`);
+        return warn(`The doorbell of ${withName(bot.id, bot.name)} is set from the computer, so it is changed there.`);
       const before = await keeper.shown(bot.id);
       // A new doorbell ends the old one: only when the owner said so.
       if (before !== undefined && fields.get('replace') !== 'yes') {
-        return warn(`${bot.id} has a doorbell. Tick that the old one stops ringing to replace it.`);
+        return warn(`${withName(bot.id, bot.name)} has a doorbell. Tick that the old one stops ringing to replace it.`);
       }
       const url = (fields.get('url') ?? '').trim();
       if (!isDoorbellUrl(url)) {
@@ -495,7 +499,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         bot: bot.id,
         change: before === undefined ? 'set' : 'replaced',
       });
-      return show(c, { notice: { text: `The doorbell of ${bot.id} is set.`, warn: false } });
+      return show(c, { notice: { text: `The doorbell of ${withName(bot.id, bot.name)} is set.`, warn: false } });
     });
 
     app.post(`${SETUP_PAGE_PATH}/doorbell/remove`, limit, async (c) => {
@@ -510,7 +514,7 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       }
       await keeper.remove(bot.id);
       await store.appendLog({ type: 'doorbell', at: deps.now().toISOString(), bot: bot.id, change: 'removed' });
-      return show(c, { notice: { text: `The doorbell of ${bot.id} is removed.`, warn: false } });
+      return show(c, { notice: { text: `The doorbell of ${withName(bot.id, bot.name)} is removed.`, warn: false } });
     });
   }
 

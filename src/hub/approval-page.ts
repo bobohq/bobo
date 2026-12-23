@@ -12,6 +12,7 @@
 
 import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
+import { called, type BotNames } from './names';
 
 /**
  * The page's one style sheet, placed in the page itself. No colour is named:
@@ -140,13 +141,13 @@ const count = (value: unknown): string =>
  * holds it for the owner, and the words say which. A code the hub does not
  * know is shown as itself, if it is a plain name.
  */
-export function reasonInWords(reason: LogReason, outcome?: string): string {
+export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNames): string {
   const rule = reason['rule'];
   const number = typeof rule === 'number' && Number.isSafeInteger(rule) ? String(rule + 1) : '';
   const detector = reason['detector'];
   const found = typeof detector === 'string' ? FOUND[detector] : undefined;
   const bot = reason['bot'];
-  const named = typeof bot === 'string' && NAME.test(bot) ? bot : '';
+  const named = typeof bot === 'string' && NAME.test(bot) ? called(bot, names) : '';
   switch (reason.code) {
     case 'rule':
       return number === '' ? 'A rule of yours covers it.' : `Rule ${number} of your rule file covers it.`;
@@ -233,18 +234,19 @@ ${body}
 export function askPage(
   message: StoredMessage & { held: NonNullable<StoredMessage['held']> },
   actions: { allow: string; deny: string },
+  names?: BotNames,
 ): string {
   const { text, found } = showHidden(message.text);
   const reasons = message.held.reasons
-    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask'))}</li>`)
+    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask', names))}</li>`)
     .join('\n');
   const kind = message.kind === 'reply' ? 'Reply' : 'Message';
   return htmlPage(
     `${PRODUCT_NAME}: a message is waiting`,
     `<h1>Allow or deny this ${message.kind === 'reply' ? 'reply' : 'message'}?</h1>
 <dl>
-<dt>From</dt><dd>${escapeHtml(message.from)}</dd>
-<dt>To</dt><dd>${escapeHtml(message.to)}</dd>
+<dt>From</dt><dd>${escapeHtml(called(message.from, names))}</dd>
+<dt>To</dt><dd>${escapeHtml(called(message.to, names))}</dd>
 <dt>Topic</dt><dd>${escapeHtml(message.topic)}</dd>
 <dt>Kind</dt><dd>${kind}</dd>
 <dt>Sent</dt><dd>${escapeHtml(message.sent_at)}</dd>
@@ -266,9 +268,9 @@ ${found ? '<p>Characters that cannot be seen are shown by their code, such as [U
 }
 
 /** What became of the message, shown once the answer was taken. */
-export function answeredPage(message: StoredMessage, answer: 'allow' | 'deny'): string {
-  const from = escapeHtml(message.from);
-  const to = escapeHtml(message.to);
+export function answeredPage(message: StoredMessage, answer: 'allow' | 'deny', names?: BotNames): string {
+  const from = escapeHtml(called(message.from, names));
+  const to = escapeHtml(called(message.to, names));
   return answer === 'allow'
     ? htmlPage(
         `${PRODUCT_NAME}: allowed`,

@@ -28,6 +28,8 @@ export interface ProposalNotice {
   id: string;
   /** The bot that suggested it. */
   from: string;
+  /** What the owner calls it in the rules in use, never in the suggestion. */
+  from_name?: string;
   added: number;
   removed: number;
   /** The suggestion lets more through than the rules in use. */

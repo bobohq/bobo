@@ -13,10 +13,11 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import type { Decision, Evaluation } from '../policy';
+import { namesOf, type Decision, type Evaluation } from '../policy';
 import { sha256Hex, type Store } from '../store';
 import { decide } from './decide';
 import { PAGE_HEADERS } from './approval-page';
+import { called } from './names';
 import { isOwner, OWNER_PATH } from './owner';
 import { changesOf, readProposal, takeProposal } from './proposals';
 import { putRulesInUse } from './registration';
@@ -121,6 +122,8 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
                 widens: changes.widens,
               },
         bots: [...bots].sort(),
+        // The names in use, never those the suggestion brings.
+        names: namesOf(inUse),
         canAccept: deps.writeRules !== undefined,
         ...(result === undefined ? {} : { tried: result }),
       }),
@@ -194,11 +197,12 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     // Only the suggestion that waits, once.
     const proposal = await takeProposal(store, id, deps.now().getTime());
     if (proposal === undefined) return html(c, rulesFailedPage(), 400);
-    if (decision === 'reject' || writeRules === undefined) return html(c, rulesAnsweredPage('reject', proposal.from));
+    const from = called(proposal.from, namesOf(await rulesNow()));
+    if (decision === 'reject' || writeRules === undefined) return html(c, rulesAnsweredPage('reject', from));
     const parsed = parseRuleFile(proposal.text);
     if (!parsed.ok) return html(c, rulesFailedPage(), 400);
     await putRulesInUse(store, writeRules, proposal.text, parsed.rules, deps.now());
-    return html(c, rulesAnsweredPage('accept', proposal.from));
+    return html(c, rulesAnsweredPage('accept', from));
   });
 
   return app;

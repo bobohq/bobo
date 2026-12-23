@@ -6,6 +6,7 @@
 
 import { PRODUCT_NAME } from './brand';
 import { escapeHtml, PAGE_STYLE, reasonInWords, showHidden } from './approval-page';
+import { called, type BotNames } from './names';
 import type { Proposal } from './proposals';
 import type { Decision } from '../policy';
 
@@ -28,6 +29,8 @@ export interface RulesPageView {
   changes: { added: string[]; removed: string[]; widens: boolean } | undefined;
   /** The bots of both files, to try a message between. */
   bots: string[];
+  /** What the owner calls each bot now. A name the suggestion brings shows only among its changes. */
+  names?: BotNames;
   tried?: Tried;
   /** Accepting needs a way to write the rule file. Without one, only rejecting is offered. */
   canAccept: boolean;
@@ -63,16 +66,22 @@ const OUTCOME: Record<Decision['outcome'], string> = {
 
 const list = (items: string[]): string => `<ul>\n${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n')}\n</ul>`;
 
-const decided = (label: string, decision: Decision): string =>
+const decided = (label: string, decision: Decision, names?: BotNames): string =>
   `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(OUTCOME[decision.outcome])}.${
-    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome)).join(' '))}`
+    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome, names)).join(' '))}`
   }</dd>`;
 
-const options = (bots: string[], picked: string | undefined): string =>
-  bots.map((bot) => `<option${bot === picked ? ' selected' : ''}>${escapeHtml(bot)}</option>`).join('');
+const options = (bots: string[], picked: string | undefined, names?: BotNames): string =>
+  bots
+    .map((bot) => {
+      const value = names?.has(bot) === true ? ` value="${escapeHtml(bot)}"` : '';
+      return `<option${value}${bot === picked ? ' selected' : ''}>${escapeHtml(called(bot, names))}</option>`;
+    })
+    .join('');
 
 export function rulesPage(view: RulesPageView): string {
-  const { proposal, changes, tried } = view;
+  const { proposal, changes, tried, names } = view;
+  const from = escapeHtml(called(proposal.from, names));
   const note = proposal.note === undefined ? undefined : showHidden(proposal.note);
   const file = showHidden(proposal.text);
   const what =
@@ -88,8 +97,8 @@ export function rulesPage(view: RulesPageView): string {
       ? ''
       : `<h2>What happens to it</h2>
 <dl>
-${decided('Your rules now', tried.now)}
-${decided('The suggestion', tried.suggested)}
+${decided('Your rules now', tried.now, names)}
+${decided('The suggestion', tried.suggested, names)}
 </dl>
 `;
   const accept = view.canAccept
@@ -102,28 +111,28 @@ ${decided('The suggestion', tried.suggested)}
     : `<p>This hub cannot put rules in use from this page.</p>\n`;
   return page(
     `${PRODUCT_NAME}: new rules suggested`,
-    `<h1>${escapeHtml(proposal.from)} suggests new rules</h1>
+    `<h1>${from} suggests new rules</h1>
 ${
       view.changedSinceShown === true
         ? '<p class="warn">Your rules changed since you opened this page, so nothing was put in use. Here is the suggestion again, against your rules now.</p>\n'
         : ''
     }<p>Nothing changes until you put them in use. The sentences below are ${PRODUCT_NAME}'s, worked out from your rules and the suggested file.</p>
 <dl>
-<dt>From</dt><dd>${escapeHtml(proposal.from)}</dd>
+<dt>From</dt><dd>${from}</dd>
 <dt>Suggested</dt><dd>${escapeHtml(proposal.at)}</dd>
 <dt>Waits until</dt><dd>${escapeHtml(proposal.expires_at)}</dd>
 </dl>
 ${what}${
       note === undefined
         ? ''
-        : `<h2>Why, in ${escapeHtml(proposal.from)}'s words</h2>\n<pre>${escapeHtml(note.text)}</pre>\n${
+        : `<h2>Why, in ${from}'s words</h2>\n<pre>${escapeHtml(note.text)}</pre>\n${
             note.found ? '<p>Characters that cannot be seen are shown by their code, such as [U+202E].</p>\n' : ''
           }`
     }<h2>Try a message</h2>
 <p>See what your rules now and the suggestion would do with a message. Nothing is sent.</p>
 <form method="post" action="${RULES_PAGE_PATH}/try">
-<label for="from">From</label><select id="from" name="from">${options(view.bots, tried?.from)}</select>
-<label for="to">To</label><select id="to" name="to">${options(view.bots, tried?.to)}</select>
+<label for="from">From</label><select id="from" name="from">${options(view.bots, tried?.from, names)}</select>
+<label for="to">To</label><select id="to" name="to">${options(view.bots, tried?.to, names)}</select>
 <label for="topic">Topic</label><input type="text" id="topic" name="topic" required maxlength="64" value="${escapeHtml(tried?.topic ?? '')}">
 <label for="text">Text</label><textarea id="text" name="text" rows="3" maxlength="2000">${escapeHtml(tried?.text ?? '')}</textarea>
 <button type="submit">Try it</button>

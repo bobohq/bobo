@@ -25,6 +25,7 @@ export { INBOX_NOTICE } from './envelope';
 export type { Envelope, InboxPage } from './envelope';
 export { generateKey, hashKey, identify, registerBot, registeredCaller } from './keys';
 export type { Caller } from './keys';
+export { withName } from '../policy';
 export { OAUTH_PREFIX, oauthKv } from './oauth-store';
 export type { OAuthKv } from './oauth-store';
 export { isOwner, newEnrollLink, OWNER_PATH, safeNext, SESSION_COOKIE } from './owner';
@@ -42,6 +43,6 @@ export {
   tooMany,
 } from './rate';
 export type { Limit, RateLimits, Taken, Use } from './rate';
-export { botsInRuleFile } from './registration';
+export { botsInRuleFile, keepNames } from './registration';
 export { MAX_RULE_FILE_BYTES, parseRuleFile } from './rules';
 export type { RuleFileProblem, RuleFileResult } from './rules';

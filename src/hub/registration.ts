@@ -2,21 +2,46 @@
 // store. The policy checks the file first, so a bot is never registered from
 // a file the policy would refuse.
 
-import { checkRuleFile, type BotId, type RiskFacts, type RuleFile } from '../policy';
+import { checkRuleFile, namesOf, type BotId, type RiskFacts, type RuleFile } from '../policy';
 import type { Store } from '../store';
 import { forgetDoorbellsNotIn } from './doorbell-keep';
+import type { BotNames } from './names';
 
-export function botsInRuleFile(rules: unknown): { id: BotId; facts: RiskFacts }[] {
+export function botsInRuleFile(rules: unknown): { id: BotId; name?: string; facts: RiskFacts }[] {
   const check = checkRuleFile(rules);
   if (!check.ok) throw new Error(`rule file: not valid at "${check.path}"`);
-  return Object.entries((rules as RuleFile).bots).map(([id, facts]) => ({
+  return Object.entries((rules as RuleFile).bots).map(([id, { name, ...facts }]) => ({
     id,
+    ...(name === undefined ? {} : { name }),
     facts: {
       reads_untrusted: facts.reads_untrusted,
       holds_sensitive: facts.holds_sensitive,
       acts_outside: facts.acts_outside,
     },
   }));
+}
+
+/** Where the names of the rule file in use are kept a second time. */
+const NAMES_KEY = 'bots:names';
+
+/**
+ * Keeps what the owner calls each bot, taken from the rule file that goes in
+ * use, for the approval pages: answering a held message never reads the
+ * rules, so those pages read the names here.
+ */
+export async function keepNames(store: Store, rules: RuleFile): Promise<void> {
+  const names = namesOf(rules);
+  if (names.size === 0) await store.kvDelete(NAMES_KEY);
+  else await store.kvPut(NAMES_KEY, JSON.stringify([...names]));
+}
+
+/** The names `keepNames` kept. None if there are none, or they cannot be read. Never throws. */
+export async function keptNames(store: Store, now: number): Promise<BotNames> {
+  try {
+    return new Map(JSON.parse((await store.kvGet(NAMES_KEY, now)) ?? '[]') as [string, string][]);
+  } catch {
+    return new Map();
+  }
 }
 
 /**
@@ -32,6 +57,7 @@ export async function putRulesInUse(
   now: Date,
 ): Promise<{ ok: true; bots: { id: BotId; has_key: boolean }[] }> {
   await writeRules(text);
+  await keepNames(store, rules);
   const registered = new Map((await store.listBots()).map((bot) => [bot.id, bot]));
   const listed = botsInRuleFile(rules);
   // A bot the file no longer lists gets no messages, so its doorbell never rings: forget its key.

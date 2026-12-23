@@ -76,6 +76,16 @@ defaults:
     <p>A bot that strangers' words can reach through other bots, without you seeing them, counts as reading untrusted content too. In the example that is <code>calendar</code>.</p>
     <p>There is one way past the path check, and you have to write it on the rule yourself: <a href="#without-approval"><code>without_approval</code></a>.</p>
 
+    <h3 id="names">Names</h3>
+    <p>A bot may also have a <code>name</code>: what you call it, in any script, up to 40 characters. For example, <code data-bot-name>finance: { reads_untrusted: false, holds_sensitive: true, acts_outside: true, name: "Money bot" }</code>.</p>
+    <p>The name is only for you to read. bobo shows it after the id, as <code>finance (Money bot)</code>, and a bot finds it in <code>list_peers</code>, so you can say "ask Money bot". Rules take ids only, and no decision looks at a name.</p>
+    <ul data-list="names">
+      <li>On Cloudflare, change a name on your phone: open <strong>Your hub</strong>, type it under the bot, and press <strong>Change name</strong>. An empty field removes it. The bot's key, its messages and your rules stay as they are.</li>
+      <li>On your own machine, write the name in the file and start the hub again.</li>
+      <li>A name that reads like another bot's name or id is refused, and so is one with characters that cannot be seen.</li>
+      <li>When a bot suggests new rules, every name they would change is listed before you accept.</li>
+    </ul>
+
     <h2 id="rules">Rules</h2>
     <p>Each rule covers messages from any bot in <code>from</code> to any bot in <code>to</code>, on any topic in <code>topics</code>.</p>
     <table class="stack">

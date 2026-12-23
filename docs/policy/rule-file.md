@@ -79,6 +79,36 @@ Each bot has three risk facts. All three are required:
 | `holds_sensitive` | Does it hold private or sensitive data: money, mail, files, accounts? |
 | `acts_outside` | Can it act outside bobo: send email, post, pay, make web requests? |
 
+#### `name`
+
+Optional. What you call the bot, in any script:
+
+```yaml
+bots:
+  finance:  { reads_untrusted: false, holds_sensitive: true,  acts_outside: true, name: "Money bot" }
+  calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true, name: "בוט היומן" }
+
+rules:
+  - { from: calendar, to: finance, topics: [budget-check], decision: allow }
+```
+
+A name is only for people to read. The id stays the bot: its key, its inbox, its doorbell, the log and the rules all go by the id, and changing a name changes none of them. No decision looks at a name. `from`, `to` and `never_leaves` take ids only, and so does a bot that sends.
+
+The hub shows the name after the id, as `finance (Money bot)`: on your pages, in Telegram notices and in the body of a doorbell's ring. A bot finds its own name in `whoami`, and those of the bots it may contact in `list_peers`. On Cloudflare you can change a name on your hub's page, `/owner/setup`, without touching the rest of the file.
+
+A name that could mislead makes the file invalid:
+
+| Refused | Why |
+| --- | --- |
+| Nothing, or only spaces | Leave the field out instead. |
+| More than 40 characters | |
+| A line break, a control character, a character that cannot be seen or that turns text around | It would show as something other than what it is. The joiners inside an emoji are fine. |
+| A space at the start or the end, or two together | A page would not show them. |
+| A round bracket, or a double quote that is not inside a word | The hub puts these around a name. A Hebrew acronym such as `רו"ח` is fine. |
+| A name that reads like another bot's name or id | One bot could pass for the other. Letter case, spaces, dashes and underscores do not count: `Money Bot` reads like `money-bot`. |
+
+Letters of two alphabets that look alike are not caught. That is why the id always stands beside the name.
+
 ### `rules`
 
 Each rule covers messages from any bot in `from` to any bot in `to`, on any topic in `topics`.

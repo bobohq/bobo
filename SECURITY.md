@@ -39,10 +39,13 @@ None. There is no release yet.
 - A bot that strangers' words can reach through other bots without the owner, in a message or in a free-text reply, counts as reading untrusted content in the path check and in the envelope, so a stranger cannot steer a chain of bots that each look safe alone (`test/policy-evaluate.test.ts`, examples 21 and 22 in `test/policy-examples.test.ts`). Routes the owner approves message by message, and replies narrowed by an answer shape, do not count.
 - A route that joins all three risk facts is held for the owner. The one exception is a rule the owner marks `without_approval`, which is accepted only with `answer: yes-no`, named topics, an answering bot that cannot act outside, and a cap of at most 20 questions in 24 hours (`test/policy-without-approval.test.ts`). The hub counts from its log and holds the cap when questions arrive together (`test/hub-without-approval.test.ts`). What it does not stop: each answer gives the asking bot one yes or no, so a tricked bot can piece a secret together slowly. The cap and the log are the limit on that.
 
+- A bot may have a display name in the rule file (`test/policy-bot-names.test.ts`, `test/hub-bot-names.test.ts`, `test/attack/21-bot-names.test.ts`). A name decides nothing: a bot is the bot of its credential, and rules and `send` take ids only. A name with a character that is hidden or turns text around, one that could end the brackets or quotes the hub puts around it, and one that reads like another bot's name or id make the file invalid. The hub writes the id in front of every name. A name in a suggested file is shown to the owner as a change, in the hub's words, and nowhere else until the owner accepts it. Changing a name from the setup page needs what putting a file in use there needs: the owner's session, a form from the hub's own page, and the file the owner saw. The log holds ids only.
+- What names do not do yet: letters of two alphabets that look alike are not caught, so a name can look like another bot's. The id beside it is what tells them apart.
+
 - A held message reaches an inbox only if the owner allows it through an approval link (`test/hub-approvals.test.ts`). A link is signed with HMAC-SHA-256 under a secret of at least 32 characters, is bound to one message and one answer, works for 15 minutes and never past the message's 24 hours, and can be used once. A forged, altered, expired or reused link, and a link moved to another message, are all refused with the same answer as a link that never existed. Without a usable secret no link is issued and none is accepted.
 - Opening a link changes nothing. Only a POST answers, so a link preview or a mail scanner cannot approve.
 - Allowing delivers the text the owner was shown, once, even when requests arrive together: the store settles a held message at most once, in one transaction with its log entry (`test/helpers/store-contract.ts`, `test/worker-approvals.test.ts`). Denying and expiry never deliver, and the text is then no longer kept. If the store fails, nothing is delivered.
-- An approval decides one message. It reads no rule and changes none, and a message the owner allowed does not count toward `without_approval.per_day` (`test/hub-without-approval.test.ts`).
+- An approval decides one message. It reads no rule and changes none (its page reads the bots' names from a record of their own), and a message the owner allowed does not count toward `without_approval.per_day` (`test/hub-without-approval.test.ts`).
 - The approval page has no script. It is served under `default-src 'none'`, with its one style sheet let through by hash, and cannot be framed or cached. Every bot-supplied value on it is escaped, and characters that cannot be seen or that turn text around are written out by their code.
 
 What approvals do not do yet:
@@ -77,7 +80,7 @@ What OAuth does not do yet: the owner cannot list connected apps or end one alon
 
 Doorbells (`test/hub-doorbell.test.ts`):
 
-- A ring says only that a message arrived for that bot. It carries no message text, no sender, no topic and no message id, so it gives nothing away and a forged ring can only make a bot read its inbox.
+- A ring says only that a message arrived for that bot. It carries that bot's id and display name, no message text, no sender, no topic and no message id, so it gives nothing away and a forged ring can only make a bot read its inbox.
 - A ring carries the doorbell's key as a bearer token and signs its body with it, in the Standard Webhooks format.
 - A doorbell URL must be https and must not hold a user name or password. A URL that names this machine or a private network, by name or by address in any spelling, is refused, and so is an IPv6 address that carries a private IPv4 address inside it (mapped, NAT64, 6to4 or Teredo) and a name under `.internal`, `.local` or `.home.arpa`. A ring never follows a redirect. A name is not looked up, so a public name that leads to a private address is not caught.
 - Ringing never changes a delivery. Only a delivered message rings, after it is stored and logged. A ring that fails is not tried again, and rings to one bot are at least 5 seconds apart.
@@ -100,18 +103,18 @@ Rules a bot suggests (`test/hub-proposals.test.ts`):
 - The owner reads what would change in the hub's own sentences, worked out from both files when the owner looks, with a flag when the suggestion lets more through. The bot's note is shown as the bot's words, with characters that hide or turn text around written out.
 - A suggestion counts against the bot's rate limits, is limited to 64 KiB with a note of 2 KiB, and one waits at a time, for 7 days.
 
-- Trying a message on the page runs the real policy under both sets of rules, and sends, keeps and logs nothing. The Telegram notice for a suggestion carries the bot's id and counts, never the file or the note.
+- Trying a message on the page runs the real policy under both sets of rules, and sends, keeps and logs nothing. The Telegram notice for a suggestion carries the bot's id, its name in use and counts, never the file or the note.
 
 What suggestions do not do yet: suggestions and answers are not written to the log; and the sentences say what the rules say, not what the path check will hold, which the owner sees by trying a message.
 
 Telling the owner on Telegram (`test/hub-telegram.test.ts`):
 
 - The hub learns the owner's chat only from a one-time code sent from it, through routes behind the setup token or the owner's passkey session (`test/hub-owner-telegram.test.ts`). The code works once, for 15 minutes, and only its hash is kept. A code from a group, from a bot, or with other text around it is not taken.
-- A notice carries the sender's and receiver's ids, the topic and the two approval links, and nothing else: never the message text or the reasons it was held.
+- A notice carries the sender's and receiver's ids and display names, the topic and the two approval links, and nothing else: never the message text or the reasons it was held.
 - A notice never delays or changes a message. One that fails is not tried again, and the message waits either way.
 - The hub calls Telegram and never listens to it: it reads the bot's messages only while pairing, so nothing a stranger sends the bot reaches the hub. The bot token goes only to `api.telegram.org`.
 
-What Telegram notices do not do yet: Telegram sees that a message waits, between which bots and on which topic; whoever can read the owner's chat can use the buttons for 15 minutes; and pairing and notices are not written to the log.
+What Telegram notices do not do yet: Telegram sees that a message waits, between which bots, what you call them, and on which topic; whoever can read the owner's chat can use the buttons for 15 minutes; and pairing and notices are not written to the log.
 
 The attack suite (`test/attack/`, listed in its `README.md`):
 

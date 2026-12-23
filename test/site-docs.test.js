@@ -1322,6 +1322,11 @@ describe('docs pages: answering a held message', () => {
     expect(words).toContain('It is made for a phone and runs no script.');
   });
 
+  it('shows a reply with the question it answers, as the page says', () => {
+    expect(words).toContain('For a reply it also shows the question the reply answers.');
+    expect(read('src/hub/approval-page.ts')).toContain('<h2>The question it answers</h2>');
+  });
+
   it('allow delivers the text that was shown, and both links are then refused', async () => {
     const { open, hold, inbox, endings } = await start();
     const held = await hold();

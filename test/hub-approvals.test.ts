@@ -920,6 +920,36 @@ describe('approvals: a held reply follows the same path', () => {
     expect(await verifyLog(log)).toMatchObject({ ok: true });
   });
 
+  it('shows the question it answers, as a bot\'s words, under the text that would be delivered', async () => {
+    const hub = await start({ evaluate: REPLY_HELD });
+    const calendar = await connect(hub.app, hub.keys.calendar);
+    const finance = await connect(hub.app, hub.keys.finance);
+    const text = 'Is it <b>over</b> 4,000?\u202Ekcab';
+    const asked = await call(calendar, 'send', { to: 'finance', topic: 'spending', text });
+    const receipt = await call(finance, 'reply', { message_id: asked['message_id'], text: 'yes' });
+    const links = await hub.linksOf(receipt['message_id'] as string);
+
+    for (const path of [links.allow_path, links.deny_path]) {
+      const page = await (await hub.open(path)).text();
+      expect(page).toContain('<h2>The question it answers</h2>');
+      expect(page).toContain('<pre>Is it &lt;b&gt;over&lt;/b&gt; 4,000?[U+202E]kcab</pre>');
+      const order = ['<pre>yes</pre>', '<h2>The question it answers</h2>', '<h2>Why it waits</h2>', '<button'].map((part) => page.indexOf(part));
+      expect(order).toEqual([...order].sort((one, other) => one - other));
+      expect(order).not.toContain(-1);
+    }
+  });
+
+  it('shows no question for a message, nor one it cannot find', async () => {
+    const hub = await start({ evaluate: REPLY_HELD });
+    const reply = await heldReply(hub);
+    const getMessage = hub.store.getMessage.bind(hub.store);
+    hub.store.getMessage = (id) => (id === reply.question ? Promise.resolve(undefined) : getMessage(id));
+    expect(await (await hub.open(reply.allow_path)).text()).not.toContain('The question it answers');
+
+    const other = await start();
+    expect(await (await other.open((await hold(other)).allow_path)).text()).not.toContain('The question it answers');
+  });
+
   it('deny never delivers it, and the message stays answered', async () => {
     const hub = await start({ evaluate: REPLY_HELD });
     const reply = await heldReply(hub);

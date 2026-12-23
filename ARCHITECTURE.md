@@ -297,14 +297,14 @@ What each ending does:
 
 #### The page
 
-`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, then why it waits, and until when the page takes an answer and the message waits. The answers come last, below all of it.
+`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, for a reply the question it answers, then why it waits, what allowing it does, and until when the page takes an answer and the message waits. The answers come last, below all of it.
 
 - **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. The two look alike, so that neither is the one to press without reading. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
 - **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the ways they offer once there is nothing to decide lead to `/owner`, what still waits, and to `/owner/log`, which ask for the passkey. They never say how many wait.
 - **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which, and leads to the waiting page, where a new one comes from.
-- **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
+- **Everything a bot wrote or named is escaped,** the question a reply answers included. Markup in a message is text on the page.
 - **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. Left alone are the joiners that some scripts and emoji need (U+200C, U+200D), and a variation selector (U+FE00 to U+FE0F) that follows a character it can act on. The delivered text is unchanged.
-- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.
+- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0. Where the path check holds the message, one more sentence says what a yes does: that the receiver then has the text, or, if private data can be with it already, that a stranger may then speak to it. When other bots are why, another names the rules to set to `ask` to have it come up less.
 - **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer. The signed-in owner's pages and the first-run page send the address only to the hub itself (`same-origin`): without it a browser hides the page's origin, and the hub could not take their forms.
 
 #### Where the owner finds what is waiting

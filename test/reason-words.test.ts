@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { reasonInWords, reasonsInWords } from '../src/hub/approval-page';
+import { reasonInWords, reasonsInWords, whatToWeigh } from '../src/hub/approval-page';
 
 // Every reason code the hub or the policy can make, read from the source, so a
 // new code without words fails here instead of reaching the owner as a code.
@@ -85,5 +85,39 @@ describe('reasons in words', () => {
     expect(reasonInWords({ code: 'answer_shape', rule: 2 })).toBe(
       'The answer did not fit the shape rule 3 of your rule file allows.',
     );
+  });
+});
+
+describe('what the owner weighs, for a message the path check holds', () => {
+  const path = { code: 'path_check' };
+  const data = { code: 'passed_on', what: 'private_data', source: 'money-bot', from: 'clerk', to: 'assistant' };
+
+  it('says what allowing it does, by the names the owner gave', () => {
+    expect(whatToWeigh([{ code: 'rule', rule: 0 }, path], 'inbox', new Map([['inbox', 'Mail']]))).toEqual([
+      'Once you allow it, inbox (Mail) has this text and may pass it on. Allow it only if that is fine.',
+    ]);
+  });
+
+  it('says so when the data is with the receiver already, and it is the words that are held', () => {
+    // Here the text that waits need not hold anything private, so "is this text fine?" is the wrong question.
+    expect(whatToWeigh([path, { ...data, to: 'poster' }], 'poster')[0]).toBe(
+      'poster may already have that private data, and it can act outside your hub. If you allow this, a stranger may be the one who tells it what to do.',
+    );
+  });
+
+  it('says which rules to set to ask, so that it comes up less', () => {
+    expect(whatToWeigh([path, data], 'inbox')).toEqual([
+      'Once you allow it, inbox has this text and may pass it on. Allow it only if that is fine.',
+      'If this comes up often, set the rules between clerk and assistant to ask. Then private data does not get to assistant that way without you.',
+    ]);
+    const words = { ...data, what: 'strangers_words', source: 'web', from: 'web' };
+    expect(whatToWeigh([path, words], 'inbox')[1]).toBe(
+      "If this comes up often, set the rules between web and assistant to ask. Then strangers' words do not get to assistant that way without you.",
+    );
+  });
+
+  it('says nothing where a rule of the owner asks, and never repeats what is not a bot id', () => {
+    expect(whatToWeigh([{ code: 'rule', rule: 0 }], 'inbox')).toEqual([]);
+    expect(whatToWeigh([path, { ...data, from: '<i>x</i>' }], 'inbox').join(' ')).not.toContain('<i>');
   });
 });

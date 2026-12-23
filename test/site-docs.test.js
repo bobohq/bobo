@@ -1713,6 +1713,23 @@ describe('docs pages: strangers’ words through another bot', () => {
     }
   });
 
+  it('follows a narrowed reply too from a bot that private data can reach, as the page says', () => {
+    expect(claim[0]).toContain('Even then it counts when private data can reach the answering bot too');
+    const desk = { reads_untrusted: true, holds_sensitive: true, acts_outside: false };
+    const mid = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
+    const poster = { reads_untrusted: false, holds_sensitive: false, acts_outside: true };
+    const team = (facts) => ({
+      bots: { desk: facts, mid, poster },
+      rules: [
+        { from: 'mid', to: 'desk', topics: ['budget'], answer: 'number', decision: 'allow' },
+        { from: 'mid', to: 'poster', topics: ['budget'], decision: 'allow' },
+      ],
+    });
+    const told = { kind: 'message', from: 'mid', to: 'poster', topic: 'budget', text: '48210' };
+    expect(evaluate(team(desk), told).outcome).toBe('ask');
+    expect(evaluate(team({ ...desk, holds_sensitive: false }), told).outcome).toBe('allow');
+  });
+
   it('does not follow a route the owner approves, as the page says', () => {
     expect(claim[0]).toContain('A route you approve message by message carries nothing on its own');
     const approved = file({ from: 'stranger', to: 'middle', topics: ['chat'], decision: 'ask' });
@@ -1881,6 +1898,15 @@ describe('docs pages: run your bots as a team', () => {
     const words = text(/<p data-claim="path-check">([\s\S]*?)<\/p>/.exec(page)?.[1] ?? '').replace(/\s+/g, ' ');
     expect(words).toContain('When the sender and the receiver of a message hold all three between them, the hub holds that message for you, even where your rule says allow.');
     expect(words).toContain('it lets only a few yes-or-no questions a day through');
+    // Where the private data only passes through, one way is held and the other is not.
+    expect(words).toContain('when private data is there only that way, it holds what goes into the bot that can act.');
+    const fact = (reads_untrusted, holds_sensitive, acts_outside) => ({ reads_untrusted, holds_sensitive, acts_outside });
+    const through = {
+      bots: { money: fact(false, true, false), desk: fact(false, false, false), poster: fact(true, false, true) },
+      rules: [{ from: ['money', 'poster'], to: 'desk', decision: 'allow' }],
+    };
+    expect(send(through, 'poster', 'desk', 'budget', 'How much is left?').outcome).toBe('allow');
+    expect(evaluate(through, { kind: 'reply', from: 'desk', to: 'poster', topic: 'budget', text: '500' }).outcome).toBe('ask');
     // The talk-and-trust pair, without its without_approval: the same question is held by the path check.
     const plain = JSON.parse(JSON.stringify(recipe('talk-and-trust')));
     delete plain.rules[0].without_approval;

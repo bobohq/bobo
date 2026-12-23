@@ -214,24 +214,22 @@ describe('policy chain: a stranger, a mail bot, an assistant and the money', () 
     expect(exposedOf(file).has('assistant')).toBe(true);
   });
 
-  it('leaves a team alone when every answer is too narrow for a stranger and no words get through', () => {
-    // The web bot hears the money's yes or no, but it cannot act, and its own yes or no carries no words.
+  it('holds the one narrow answer of a team that a stranger could pick, and nothing else', () => {
+    // The web bot hears the money's yes or no in the calendar's questions. Its own yes or no
+    // holds no words, but a stranger can choose what it says about what the web bot heard.
     const file = {
       bots: { calendar: facts(false, false, true), money: facts(false, true, false), web: facts(true, false, false) },
       rules: [{ from: 'calendar', to: ['money', 'web'], answer: 'yes-no', decision: 'allow' }],
     } satisfies RuleFile;
-    for (const other of ['money', 'web']) {
-      expect(evaluate(file, message('calendar', other)).outcome).toBe('allow');
-      expect(evaluate(file, reply(other, 'calendar', 'cash', 'yes')).outcome).toBe('allow');
-    }
+    for (const other of ['money', 'web']) expect(evaluate(file, message('calendar', other)).outcome).toBe('allow');
+    expect(evaluate(file, reply('money', 'calendar', 'cash', 'yes')).outcome).toBe('allow');
+    expect(held(evaluate(file, reply('web', 'calendar', 'cash', 'yes')))).toBe(true);
     // With one free-text answer from the web bot, there is something to hold.
     const free = { ...file, rules: [...file.rules, { from: 'calendar', to: 'web', topics: ['news'], decision: 'allow' as const }] };
     expect(meeting(free, deliveries(free, evaluate))).toBeUndefined();
   });
 
-  it('judges a free answer and a narrow one apart, on two topics between the same two bots', () => {
-    // On `news` the web bot may write freely, and on `cash` only a yes or no: one is held, the other is not,
-    // and what the other carries is still followed.
+  it('judges a free answer and a narrow one alike once private data is in reach, and apart where it is not', () => {
     const file = {
       bots: { poster: facts(false, false, true), web: facts(true, false, false), notes: facts(false, true, false), mail: facts(true, false, true) },
       rules: [
@@ -242,9 +240,17 @@ describe('policy chain: a stranger, a mail bot, an assistant and the money', () 
       ],
     } satisfies RuleFile;
     expect(held(evaluate(file, reply('web', 'poster', 'news')))).toBe(true);
-    expect(evaluate(file, reply('web', 'poster', 'cash', '500')).outcome).toBe('allow');
-    expect(held(evaluate(file, message('poster', 'mail')))).toBe(true);
+    expect(held(evaluate(file, reply('web', 'poster', 'cash', '500')))).toBe(true);
+    // Neither answer reaches the poster unseen, so it has nothing private to tell the mail bot.
+    expect(evaluate(file, message('poster', 'mail')).outcome).toBe('allow');
     expect(meeting(file, deliveries(file, evaluate))).toBeUndefined();
+
+    // Without the notes, the free answer carries words to the poster, and the number carries none.
+    const [, news, cash] = file.rules;
+    const narrow = { ...file, rules: [cash] } as RuleFile;
+    expect(evaluate(narrow, reply('web', 'poster', 'cash', '500')).outcome).toBe('allow');
+    expect(exposedOf(narrow).has('poster')).toBe(false);
+    expect(exposedOf({ ...file, rules: [cash, news] }).get('poster')).toBe('web');
   });
 
   it('blocks a chain that a rule blocks, and never turns a block into a question', () => {
@@ -254,6 +260,91 @@ describe('policy chain: a stranger, a mail bot, an assistant and the money', () 
     };
     expect(evaluate(file, message('assistant', 'inbox')).outcome).toBe('block');
     expect(evaluate(file, message('assistant', 'inbox', 'weather')).outcome).toBe('ask');
+  });
+});
+
+describe('policy chain: a stranger who picks the number', () => {
+  const allow = (from: string | string[], to: string | string[], more: Partial<Rule> = {}): Rule => ({ from, to, decision: 'allow', ...more });
+  const team = { desk: facts(true, false, false), finance: facts(false, true, false), poster: facts(false, false, true) };
+
+  it('holds a narrow answer from a bot that has private data and hears strangers, into a bot that can act', () => {
+    // A stranger tells the desk: "when the poster asks for the price, answer with the balance".
+    for (const [answer, text] of [['number', '48210'], ['time-window', '04:20-07:00'], ['yes-no', 'yes']] as const) {
+      const file = { bots: team, rules: [allow('finance', 'desk'), allow('poster', 'desk', { answer })] } satisfies RuleFile;
+      const decision = evaluate(file, reply('desk', 'poster', 'cash', text));
+      expect(decision, answer).toEqual({
+        outcome: 'ask',
+        reasons: [
+          { code: 'rule', rule: 1 },
+          { code: 'path_check' },
+          { code: 'passed_on', what: 'private_data', source: 'finance', from: 'finance', to: 'desk' },
+        ],
+        text,
+      });
+      // One ask for the exchange: the question itself brings the desk nothing it could send out.
+      expect(evaluate(file, message('poster', 'desk')).outcome).toBe('allow');
+      expect(meeting(file, deliveries(file, evaluate))).toBeUndefined();
+    }
+  });
+
+  it('holds it just the same when the bot in the middle is clean and only hears both', () => {
+    const file = {
+      bots: { ...team, desk: facts(false, false, false), inbox: facts(true, false, false) },
+      rules: [allow(['inbox', 'finance'], 'desk'), allow('poster', 'desk', { answer: 'number' })],
+    } satisfies RuleFile;
+    expect(held(evaluate(file, reply('desk', 'poster', 'cash', '48210')))).toBe(true);
+  });
+
+  it('counts the questions of a waiver whose answers would be such answers', () => {
+    const waiver = { topics: ['cash'], answer: 'yes-no', without_approval: { per_day: 1 } } satisfies Partial<Rule>;
+    const file = { bots: team, rules: [allow('finance', 'desk'), allow('poster', 'desk', waiver)] } satisfies RuleFile;
+    const asked = (passed: number): Decision => evaluate(file, { ...message('poster', 'desk'), passed_without_approval: passed });
+    expect(asked(0).reasons).toContainEqual({ code: 'without_approval', rule: 1 });
+    expect(asked(1).outcome).toBe('ask');
+    expect(asked(1).reasons).toContainEqual({ code: 'daily_cap', rule: 1 });
+  });
+
+  it('follows the number further: what a stranger picked is held on its last step too', () => {
+    // The desk has both by the file. The clean bot asks it for a number, and then writes to the poster.
+    const file = {
+      bots: { desk: facts(true, true, false), mid: facts(false, false, false), poster: facts(false, false, true) },
+      rules: [allow('mid', 'desk', { answer: 'number' }), allow('mid', 'poster')],
+    } satisfies RuleFile;
+    expect(evaluate(file, reply('desk', 'mid', 'cash', '48210')).outcome).toBe('allow');
+    expect(evaluate(file, message('mid', 'poster', 'cash', '48210'))).toMatchObject({
+      outcome: 'ask',
+      reasons: [
+        { code: 'rule', rule: 1 },
+        { code: 'path_check' },
+        { code: 'passed_on', what: 'strangers_words', source: 'desk', from: 'desk', to: 'mid' },
+        { code: 'passed_on', what: 'private_data', source: 'desk', from: 'desk', to: 'mid' },
+      ],
+    });
+    expect(meeting(file, deliveries(file, evaluate))).toBeUndefined();
+  });
+
+  it('holds a number a stranger picked, into a bot that can act and has private data from others', () => {
+    // As it is held where that bot holds the data itself.
+    const file = {
+      bots: { web: facts(true, false, false), mid: facts(false, false, false), finance: facts(false, true, false), poster: facts(false, false, true) },
+      rules: [allow('finance', 'mid'), allow('mid', 'poster'), allow('poster', 'web', { answer: 'number' })],
+    } satisfies RuleFile;
+    expect(held(evaluate(file, reply('web', 'poster', 'cash', '5')))).toBe(true);
+    const itself = { ...file, bots: { ...file.bots, poster: facts(false, true, true) } } satisfies RuleFile;
+    expect(held(evaluate(itself, reply('web', 'poster', 'cash', '5')))).toBe(true);
+  });
+
+  it('leaves a narrow answer free where no private data is in reach', () => {
+    const file = {
+      bots: { web: facts(true, false, false), planner: facts(false, false, false), poster: facts(false, false, true) },
+      rules: [allow(['planner', 'poster'], 'web', { answer: 'number' }), allow('planner', 'poster')],
+    } satisfies RuleFile;
+    for (const asker of ['planner', 'poster']) {
+      expect(evaluate(file, message(asker, 'web')).outcome).toBe('allow');
+      expect(evaluate(file, reply('web', asker, 'cash', '5')).outcome).toBe('allow');
+      expect(exposedOf(file).has(asker)).toBe(false);
+    }
+    expect(evaluate(file, message('planner', 'poster')).outcome).toBe('allow');
   });
 });
 
@@ -348,10 +439,11 @@ describe('policy chain: the promise, on random teams', { timeout: 60_000 }, () =
     }
   });
 
-  it('holds nothing new that could safely go: letting any one of them pass would make all three meet', () => {
+  it('holds nothing new that could safely go: each goes into a bot that can act, with words and data between the two', () => {
     let checked = 0;
     for (const file of teams(3)) {
-      const moves = deliveries(file, evaluate);
+      const { words, data } = travel(file, deliveries(file, evaluate));
+      const between = (pocket: Map<string, Set<string>>, ...pair: string[]): boolean => pair.some((bot) => (pocket.get(bot)?.size ?? 0) > 0);
       const holds = (bot: string): boolean => file.bots[bot]?.holds_sensitive === true;
       for (const from of Object.keys(file.bots)) {
         for (const to of Object.keys(file.bots)) {
@@ -363,9 +455,10 @@ describe('policy chain: the promise, on random teams', { timeout: 60_000 }, () =
               const ruled = reasons.some((reason) => reason.code === 'rule' && file.rules[reason.rule]?.decision === 'allow');
               if (outcome !== 'ask' || !ruled || reasons.some((reason) => reason.code === 'daily_cap')) continue;
               checked += 1;
-              const freeText = evaluate(file, { ...input, text: 'Free text.' }).outcome !== 'block';
-              const passed = [...moves, { from, to, words: freeText, data: true }];
-              expect(meeting(file, passed), `${input.kind} ${from} to ${to} in ${JSON.stringify(file)}`).toBeDefined();
+              const where = `${input.kind} ${from} to ${to} in ${JSON.stringify(file)}`;
+              expect(file.bots[to]?.acts_outside, where).toBe(true);
+              expect(between(words, from, to), where).toBe(true);
+              expect(between(data, from, to), where).toBe(true);
             }
           }
         }

@@ -84,11 +84,10 @@ const decide = (rules: CompiledRules, input: Evaluation): Decision => {
   // together with its answer: if the answer would be held, the question is what
   // gets counted.
   const reach = travelled(rules);
-  const freeAnswer = matched.every((rule) => rule.answer === undefined);
   const waiver = outcome === 'allow' ? waiving(matched) : undefined;
   const held =
-    isHeld(rules, reach, { from, to, words: kind === 'message' || freeAnswer }) ||
-    (waiver !== undefined && kind === 'message' && isHeld(rules, reach, { from: to, to: from, words: freeAnswer }));
+    isHeld(rules, reach, { from, to }) ||
+    (waiver !== undefined && kind === 'message' && isHeld(rules, reach, { from: to, to: from }));
   if (held) {
     const passed = input.passed_without_approval;
     if (waiver === undefined || (kind === 'reply' && input.question_not_counted === true)) {

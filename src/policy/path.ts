@@ -12,19 +12,27 @@
 //    act, and one of them holds the data itself, by the rule file. Then
 //    everything between them is held, both ways.
 // 2. Neither holds private data itself, but some can reach one of them through
-//    other bots. Then only the delivery that would bring it together with
-//    strangers' words at a bot that can act is held. The other way stays free.
+//    other bots. Then what is held is any delivery into a bot that can act,
+//    when the two between them have strangers' words and private data. The
+//    other way stays free.
 //
 // A held delivery passes nothing on by itself, because the owner sees the text.
+//
+// An answer in a shape has no room for a stranger's words. But a stranger can
+// tell a bot what to answer: "when asked for the price, give the balance". So a
+// number, a time or a yes from a bot that has both strangers' words and private
+// data counts as carrying both, here and at every step after it. It carries no
+// words only when the bot that gives it has no private data to pick from.
 //
 // Which step of a chain is held, and why that one. The two things that travel
 // are the words and the data. The power to act does not: a bot acts outside
 // through another only by passing something to it. So the step that is held is
-// the last one, into a bot that can act, and the text the owner reads there is
-// the text that would leave. The bots behind it go on talking freely, and may
-// be asked questions freely. For words and data to be together at a bot that
-// can act, the later of the two has to arrive in some delivery, and both cases
-// together hold every such delivery. That is why no chain gets past.
+// the last one, into a bot that can act. The bots behind it go on talking
+// freely, and may be asked questions freely. For words and data to be together
+// at a bot that can act, the later of the two has to arrive in some delivery,
+// and both cases together hold every such delivery. Usually the data comes
+// last, and the text the owner reads is the text that would leave. Where the
+// data is there already, it is the stranger's words that are held.
 
 import { strictest, waiving } from './matching';
 import type { BotId, Reason } from './schema';
@@ -34,12 +42,12 @@ import type { CompiledRule, CompiledRules } from './validate';
 export interface Delivery {
   from: BotId;
   to: BotId;
-  /** Whether it is free text, which can carry a stranger's instructions. An answer in a shape cannot. */
-  words: boolean;
 }
 
 /** One way something can pass from a bot to another. */
 interface Step extends Delivery {
+  /** Whether it is free text, which has room for a stranger's words. An answer in a shape has none. */
+  words: boolean;
   /**
    * Whether it passes even on a route the path check holds: a question under
    * `without_approval`. The yes or no that comes back on such a route is what
@@ -86,7 +94,8 @@ const byRoute = (rules: readonly CompiledRule[]): Map<BotId, Map<BotId, Compiled
  * Every step the rules leave open, before the path check: on at least one
  * topic, the strictest rule says allow. A message carries what its sender has.
  * An answer carries back what the answering bot has: in free text, words and
- * data; in a shape, only data, since a number can be a balance.
+ * data; in a shape, data, since a number can be a balance, and words only from a
+ * bot that has data too: see the top of this file.
  */
 const openSteps = (rules: CompiledRules): Steps => {
   const steps = new Map<BotId, Step[]>();
@@ -117,9 +126,8 @@ const openSteps = (rules: CompiledRules): Steps => {
         else shapedAnswer = true;
       }
       if (open || waived) add({ from, to, words: true, waived });
-      // Two steps, not one: on one topic a free answer may be held while a number on another passes.
-      if (freeAnswer) add({ from: to, to: from, words: true, waived: false });
-      if (shapedAnswer) add({ from: to, to: from, words: false, waived: false });
+      // What a free answer carries, a narrow one on another topic adds nothing to.
+      if (freeAnswer || shapedAnswer) add({ from: to, to: from, words: freeAnswer, waived: false });
     }
   }
   return steps;
@@ -157,13 +165,18 @@ export const isHeld = (rules: CompiledRules, { words, data }: Travelled, deliver
     (sender?.acts_outside === true || receiver?.acts_outside === true);
   const meetsAtReceiver =
     receiver?.acts_outside === true &&
-    (words.has(to) || (delivery.words && words.has(from))) &&
+    (words.has(from) || words.has(to)) &&
     (data.has(from) || data.has(to));
   return together || meetsAtReceiver;
 };
 
+/** The bots that the rule file gives a fact. */
+const having = (rules: CompiledRules, fact: 'reads_untrusted' | 'holds_sensitive'): BotId[] =>
+  [...rules.bots].flatMap(([bot, facts]) => (facts[fact] ? [bot] : []));
+
 /**
- * Where strangers' words and private data can travel with nobody asked.
+ * What travels, when a narrow answer from a bot in `picking` carries strangers'
+ * words too.
  *
  * What travels decides which deliveries are held, and a held delivery stops
  * what travels. To settle that, start as if the words could be anywhere. The
@@ -173,32 +186,48 @@ export const isHeld = (rules: CompiledRules, { words, data }: Travelled, deliver
  * same bots. A round can only take bots away from the words, never add one, so
  * it ends.
  */
-export const travelled = (rules: CompiledRules): Travelled => {
-  const steps = openSteps(rules);
-  const having = (fact: 'reads_untrusted' | 'holds_sensitive'): BotId[] =>
-    [...rules.bots].flatMap(([bot, facts]) => (facts[fact] ? [bot] : []));
-  const readers = having('reads_untrusted');
-  const holders = having('holds_sensitive');
-
+const settle = (rules: CompiledRules, steps: Steps, picking: ReadonlySet<BotId>): Travelled => {
   const everyBot: Reached = new Map([...rules.bots.keys()].map((bot) => [bot, undefined]));
+  // Into a bot that can act, such a narrow answer is held, so there it carries nothing.
+  const carriesWords = (step: Step): boolean =>
+    step.words || (picking.has(step.from) && rules.bots.get(step.to)?.acts_outside !== true);
   let words = everyBot;
   for (let round = 0; round <= rules.bots.size; round += 1) {
     const before = words;
     // What is being followed is with the sender of every step it takes, so `everyBot` stands for it.
     const data = spread(
-      holders,
+      having(rules, 'holds_sensitive'),
       steps,
       (step) => step.waived || !isHeld(rules, { words: before, data: everyBot }, step),
     );
     words = spread(
-      readers,
+      having(rules, 'reads_untrusted'),
       steps,
-      (step) => step.words && (step.waived || !isHeld(rules, { words: everyBot, data }, step)),
+      (step) => carriesWords(step) && (step.waived || !isHeld(rules, { words: everyBot, data }, step)),
     );
     if (words.size === before.size) return { words, data };
   }
   // It cannot come to this. If it ever does, nothing is decided, and that blocks.
   throw new Error('the path check did not settle');
+};
+
+/**
+ * Where strangers' words and private data can travel with nobody asked.
+ *
+ * It is followed first as if no narrow answer carried words. If some bots then
+ * have both words and data, a stranger can pick what their narrow answers say,
+ * so it is followed again with those answers carrying words, until no other bot
+ * has both. Each time adds a bot, so it ends.
+ */
+export const travelled = (rules: CompiledRules): Travelled => {
+  const steps = openSteps(rules);
+  const picking = new Set<BotId>();
+  for (;;) {
+    const reach = settle(rules, steps, picking);
+    const more = [...reach.words.keys()].filter((bot) => reach.data.has(bot) && !picking.has(bot));
+    if (more.length === 0) return reach;
+    for (const bot of more) picking.add(bot);
+  }
 };
 
 /** The bot that something set out from, by the rule file, on its way to `bot`. */

@@ -353,7 +353,7 @@ describe('docs pages: code blocks', () => {
     expect(script).toContain(`all('.code:not([data-code="output"])')`);
     for (const { slug } of DOCS_PAGES) {
       const bars = builtPage(slug).matchAll(/<div class="code" data-code="([a-z]+)">\s*<p class="code-bar"><span class="code-name">([^<]*)</g);
-      for (const [, language, name] of bars) expect(language === 'output', `${slug}: ${name}`).toBe(/^What the hub/.test(name));
+      for (const [, language, name] of bars) expect(language === 'output', `${slug}: ${name}`).toBe(/^What (the hub|npm) /.test(name));
     }
   });
 

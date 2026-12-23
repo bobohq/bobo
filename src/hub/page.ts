@@ -94,7 +94,8 @@ main>.answers{margin-top:2rem}
 label,legend{display:block;padding:0;font-weight:700}
 .hint{color:var(--muted);font-size:.9375rem;line-height:1.45}
 form>label{margin-top:1.125rem}
-form>:is(label,.hint)+:is(input,select,textarea,.hint){margin-top:.375rem}
+form>label+.hint{margin-top:.25rem}
+form>:is(label,.hint)+:is(input,select,textarea){margin-top:.625rem}
 input[type=text],input[type=password],input[type=url],textarea,select{display:block;width:100%;min-height:3rem;padding:.5rem .75rem;border:1px solid var(--muted);border-radius:8px;background:var(--surface);color:var(--ink);font:1rem/1.4 system-ui,sans-serif}
 textarea.code{font-family:var(--font-code);white-space:pre;overflow-x:auto;overflow-wrap:normal}
 .tick{position:relative;min-height:3rem;padding:.6875rem 1rem .6875rem 3rem;border:1px solid var(--rule);border-radius:8px;background:var(--surface);font-weight:400;cursor:pointer}
@@ -195,7 +196,7 @@ button,.button{width:fit-content;min-width:13rem}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = '2c1+x9gFSaLogVvaltKpT1qLF4VdM5lqQmOv2IKD7Ms=';
+export const PAGE_STYLE_HASH = 'spKPxAJsfkLMmGj2o9HgD0bC8soewaFOljLFZJSas+g=';
 
 /**
  * Sent with every page that has no script. No script, image or frame can

@@ -13,7 +13,8 @@ import { MAX_WAITING_PER_BOT } from '../src/hub/approvals';
 import { reasonInWords } from '../src/hub/approval-page';
 import { newEnrollLink, SESSION_COOKIE, type HubOptions } from '../src/hub/index';
 import { SESSION_MS } from '../src/hub/owner';
-import { STOP_AT_ONCE, WAITING_SHOWN } from '../src/hub/owner-waiting';
+import { countInBar, STOP_AT_ONCE, WAITING_SHOWN } from '../src/hub/owner-waiting';
+import { page as framed } from '../src/hub/page';
 import { verifyLog, type Store, type StoredMessage } from '../src/store/index';
 import { call, connect, startHub, tablePolicy, type BotName } from './helpers/hub';
 import { softPasskey } from './helpers/passkey';
@@ -204,7 +205,7 @@ describe('waiting for you: what the page shows', () => {
     expect(html).toContain('<a class="button main" href="/owner/setup">');
   });
 
-  it('shows who writes to whom, how long ago and how long is left, the first to run out on top', async () => {
+  it('shows who writes to whom, how long ago and how long is left, the one with the least time left on top', async () => {
     const hub = await world({
       loadRules: () => ({
         bots: { finance: { name: 'Money bot', reads_untrusted: false, holds_sensitive: true, acts_outside: true } },
@@ -218,7 +219,7 @@ describe('waiting for you: what the page shows', () => {
     const { html } = await hub.page();
     expect(html).toContain('<h1>Waiting for you</h1>');
     expect(html).toContain(
-      '<p>3 messages wait for your answer. The first to run out is on top. None is delivered until you allow it.</p>',
+      '<p>3 messages wait for your answer. The one with the least time left is on top. None is delivered until you allow it.</p>',
     );
     expect(rows(html)).toEqual([
       'finance (Money bot) to whatsapp Sent less than a minute ago. Less than a minute left. Read it',
@@ -226,7 +227,8 @@ describe('waiting for you: what the page shows', () => {
       'whatsapp to finance (Money bot) Sent 45 minutes ago. 23 hours left. Read it',
     ]);
     // Each button says which message it is for to whoever hears the page.
-    expect(html).toContain('aria-label="Read it: calendar to finance (Money bot), 40 minutes left"');
+    expect(html).toContain('aria-label="Read it: calendar to finance (Money bot), sent less than a minute ago, 40 minutes left"');
+    expect(html).toContain('aria-label="Read it: whatsapp to finance (Money bot), sent 45 minutes ago, 23 hours left"');
   });
 
   it('never shows the text, the topic or the reasons', async () => {
@@ -262,6 +264,50 @@ describe('waiting for you: what the page shows', () => {
     expect(html).not.toContain('Stop all');
     for (let n = 0; n < 10; n += 1) await hub.put({ from: 'whatsapp' });
     expect((await hub.page()).html).toContain('<p>1 more waits. It shows here once you answer one above.</p>');
+  });
+
+  it('leads from the top of a long list to the way out below it, and not from a short one', async () => {
+    const hub = await world();
+    const jump = '<p><a class="jump" href="#stops">Too many? Stop all from one bot</a></p>';
+    for (let n = 0; n < 3; n += 1) await hub.put({ from: 'whatsapp' });
+    expect((await hub.page()).html).not.toContain('Too many?');
+    await hub.put({ from: 'calendar' });
+    const { html } = await hub.page();
+    expect(html.indexOf(jump)).toBeGreaterThan(html.indexOf('<h1>'));
+    expect(html.indexOf(jump)).toBeLessThan(html.indexOf('<ol class="waits">'));
+    expect(html).toContain('<section class="stops" id="stops">');
+  });
+
+  it('offers no way out where there is none: a long list with one message from each bot', async () => {
+    const hub = await world();
+    for (const from of ['whatsapp', 'calendar', 'finance', 'one', 'two']) await hub.put({ from });
+    const { html } = await hub.page();
+    expect(rows(html)).toHaveLength(5);
+    expect(html).not.toContain('#stops');
+  });
+
+  it('says when a bot has all its places taken, and that its next message is blocked', async () => {
+    const hub = await world({
+      loadRules: () => ({
+        bots: { whatsapp: { name: 'Family <b>', reads_untrusted: true, holds_sensitive: false, acts_outside: false } },
+        rules: [],
+      }),
+    });
+    for (let n = 0; n < MAX_WAITING_PER_BOT - 1; n += 1) await hub.put({ from: 'whatsapp' });
+    expect((await hub.page()).html).not.toContain('the most one bot may have');
+    await hub.put({ from: 'whatsapp' });
+    const { html } = await hub.page();
+    const told =
+      '<div class="warn"><p>whatsapp (Family &lt;b&gt;) has 20 waiting, the most one bot may have. Until you answer some, new ones are blocked. ' +
+      '<a href="#stop-whatsapp">Stop all from whatsapp (Family &lt;b&gt;)</a></p></div>';
+    expect(html).toContain(told);
+    expect(html.indexOf(told)).toBeLessThan(html.indexOf('<ol class="waits">'));
+    expect(html).toContain('<details id="stop-whatsapp">');
+    // One way to the same place is enough.
+    expect(html).not.toContain('Too many?');
+    // A hub from before the limit may hold more.
+    await hub.put({ from: 'whatsapp' });
+    expect((await hub.page()).html).toContain('has 21 waiting, more than the 20 one bot may have. Until you answer some');
   });
 
   it('changes nothing by being read', async () => {
@@ -314,6 +360,22 @@ describe('the number in the bar', () => {
     expect((await hub.page('/owner/log?before=abc')).status).toBe(400);
   });
 
+  it('is put in for the signed-in owner only, whatever page passes', async () => {
+    const hub = await world();
+    await hub.put({ from: 'whatsapp' });
+    const deps = { store: hub.store, now: () => new Date(hub.clock.now) };
+    const pass = async (headers: Record<string, string>) => {
+      const made = new Response(framed('t', '', { owner: '/owner' }), { headers: { 'content-type': 'text/html' } });
+      return inBar(await (await countInBar(deps, new Request(`${ORIGIN}/owner`, { headers }), made)).text());
+    };
+    expect(await pass({ cookie: hub.cookie })).toBe('Waiting <span class="count">1</span>');
+    for (const headers of [{}, { cookie: `${SESSION_COOKIE}=forged` }, { authorization: `Bearer ${hub.keys.whatsapp}` }]) {
+      expect(await pass(headers)).toBe('Waiting');
+    }
+    hub.clock.now += SESSION_MS;
+    expect(await pass({ cookie: hub.cookie })).toBe('Waiting');
+  });
+
   it('is never on a page someone else may see', async () => {
     const hub = await world();
     await hub.put({ from: 'whatsapp' });
@@ -363,9 +425,9 @@ describe('Read it', () => {
       const response = await hub.press('/owner/waiting/read', { id });
       expect(response.status).toBe(409);
       expect(response.headers.get('location')).toBeNull();
-      expect(await response.text()).toContain(
-        'That message no longer waits. You answered it, or its time ran out.',
-      );
+      const said = await response.text();
+      expect(said).toContain('That message no longer waits. You answered it, or its time ran out.');
+      expect(said).toContain('<title>bobo: that message no longer waits</title>');
     }
   });
 
@@ -399,7 +461,13 @@ describe('Read it', () => {
     const { html } = await hub.page();
     expect(rows(html)).toHaveLength(1);
     expect(html).not.toContain('Read it');
-    expect(html).toContain('Your hub has no approval secret, so you cannot read or answer a message here.');
+    expect(html).toContain('Your hub has no approval secret, so you cannot read or allow a message here.');
+    // With one message there is no "Stop all", so the page does not speak of it.
+    expect(html).not.toMatch(/stop all/i);
+    await hub.put({ from: 'whatsapp' });
+    expect((await hub.page()).html).toContain(
+      'says how to add one. You can still <a href="#stops">stop all from one bot</a>.</p>',
+    );
     const response = await hub.press('/owner/waiting/read', { id: stored.id });
     expect(response.status).toBe(409);
     expect(response.headers.get('location')).toBeNull();
@@ -429,6 +497,8 @@ describe('Stop all', () => {
     expect(said).toContain(
       '<p>Denied: 12 messages from whatsapp. None of them is delivered.</p><p>No rule changed. If whatsapp writes again, your rules decide as before.</p>',
     );
+    // The title says it too: it is what a screen reader reads first.
+    expect(said).toContain('<title>bobo: denied 12 messages</title>');
     expect(rows(said)).toHaveLength(1);
     for (const each of mine) expect(await hub.store.getMessage(each.id)).toMatchObject({ state: 'denied', text: '' });
     expect(await hub.store.getMessage(other.id)).toMatchObject({ state: 'pending' });
@@ -452,6 +522,14 @@ describe('Stop all', () => {
     expect(await hub.send('whatsapp', 'finance')).toMatchObject({ status: 'held' });
   });
 
+  it('says before the button, not after it, that the bot itself is not stopped', async () => {
+    const hub = await world();
+    for (let n = 0; n < 2; n += 1) await hub.put({ from: 'whatsapp' });
+    const { html } = await hub.page();
+    const hint = '<p class="hint">This changes no rule: whatsapp can still write.</p>';
+    expect(html).toContain(`${hint}\n<button type="submit">Stop all 2</button>`);
+  });
+
   it('does nothing until the owner ticks the box, and says so', async () => {
     const hub = await world();
     for (let n = 0; n < 2; n += 1) await hub.put({ from: 'whatsapp' });
@@ -460,8 +538,9 @@ describe('Stop all', () => {
       const response = await hub.press('/owner/waiting/stop', { ...form, ...more });
       expect(response.status).toBe(400);
       const html = await response.text();
-      expect(html).toContain('Nothing was stopped. <a href="#stop">Tick the box</a> to deny what waits from whatsapp.');
-      expect(html).toContain('<details id="stop" open>\n<summary>Stop all 2 from whatsapp</summary>');
+      expect(html).toContain('Nothing was stopped. <a href="#stop-whatsapp">Tick the box</a> to deny what waits from whatsapp.');
+      expect(html).toContain('<title>bobo: nothing was stopped</title>');
+      expect(html).toContain('<details id="stop-whatsapp" open>\n<summary>Stop all 2 from whatsapp</summary>');
     }
     expect(await hub.store.listPending()).toHaveLength(2);
   });
@@ -477,9 +556,9 @@ describe('Stop all', () => {
     // The same form again finds nothing left of it.
     const again = await hub.press('/owner/waiting/stop', { ...form, stop: 'yes' });
     expect(again.status).toBe(409);
-    expect(await again.text()).toContain(
-      'Those messages no longer wait. You answered them, or their time ran out.',
-    );
+    const said = await again.text();
+    expect(said).toContain('Those messages no longer wait. You answered them, or their time ran out.');
+    expect(said).toContain('<title>bobo: those messages no longer wait</title>');
     expect(await hub.store.listPending()).toHaveLength(1);
   });
 
@@ -535,9 +614,9 @@ describe('Stop all', () => {
     };
     const response = await hub.press('/owner/waiting/stop', { ...form, stop: 'yes' });
     expect(response.status).toBe(500);
-    expect(await response.text()).toContain(
-      'Something went wrong. Denied: 1 of 3 messages from whatsapp. The rest still wait. Try again.',
-    );
+    const said = await response.text();
+    expect(said).toContain('Something went wrong. Denied: 1 of 3 messages from whatsapp. The rest still wait. Try again.');
+    expect(said).toContain('<title>bobo: something went wrong</title>');
     expect(await hub.store.listPending()).toHaveLength(2);
     expect(await hub.store.listInbox('finance', { limit: 9 })).toEqual([]);
   });
@@ -573,7 +652,10 @@ describe('a link that no longer works', () => {
     }
     for (const answer of answers) expect(answer).toEqual(answers[0]);
     expect(answers[0]?.status).toBe(404);
-    expect(answers[0]?.body).toContain('<a class="button" href="/owner">See what waits for you</a>');
+    // The one useful step is the main button, right after what it is for.
+    expect(answers[0]?.body).toContain(
+      '<p>If the message still waits, you can answer it on your hub.</p>\n<p><a class="button main" href="/owner">See what waits for you</a></p>',
+    );
     expect(await hub.store.getMessage(waiting.id)).toMatchObject({ state: 'pending' });
     expect((await hub.fetch(good)).status).toBe(200);
   });

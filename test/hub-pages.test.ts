@@ -120,6 +120,11 @@ describe('the look of the hub’s pages', () => {
     expect(PAGE_STYLE.match(/[^{}\n]*\{[^}]*(display:none|visibility:|font-size:0)[^}]*\}/g)).toEqual(['summary::-webkit-details-marker{display:none}']);
   });
 
+  it('gives what a jump leads to at the end of a page room to open on the screen', () => {
+    // A phone scrolls no further than the page goes, so a form that unfolds at its end would open below the edge.
+    expect(PAGE_STYLE).toContain('.stops:is(:target,:has(:target)){min-height:24rem}');
+  });
+
   it('loads nothing', () => {
     expect(PAGE_STYLE).not.toMatch(/url\(|@import|@font-face/i);
   });
@@ -212,7 +217,7 @@ describe('the ways on', () => {
 
   it('are none while an app waits for the owner’s answer, and lead from a used link to what waits and what happened', () => {
     expect(connect).not.toMatch(/<a\b/);
-    expect(refusedLinkPage()).toContain(`<a class="button" href="${OWNER_PATH}">`);
+    expect(refusedLinkPage()).toContain(`<a class="button main" href="${OWNER_PATH}">`);
     expect(refusedLinkPage()).toContain(`href="${LOG_PAGE_PATH}"`);
   });
 });

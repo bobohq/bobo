@@ -1,7 +1,7 @@
 // What waits for the owner: the first page after signing in.
 //
-//   GET  /owner               -> the messages that wait, the first to run out
-//                                on top. Only reads. Not signed in: to sign-in
+//   GET  /owner               -> the messages that wait, the one with the
+//                                least time left on top. Only reads. Not signed in: to sign-in
 //   POST /owner/waiting/read  -> makes a link to one of them, as a notice
 //                                carries, and leads to it. Changes nothing
 //   POST /owner/waiting/stop  -> denies the messages of one bot that the page
@@ -53,7 +53,7 @@ export interface OwnerWaitingDeps {
   names: () => Promise<BotNames>;
 }
 
-/** What waits, the first to run out on top. */
+/** What waits, the one with the least time left on top. */
 const byDeadline = async (store: Store, now: Date): Promise<Waiting[]> =>
   (await listWaiting(store, now.getTime())).sort(
     (a, b) => Date.parse(a.held.expires_at) - Date.parse(b.held.expires_at),
@@ -129,7 +129,7 @@ export function ownerWaitingRoutes(deps: OwnerWaitingDeps): Hono {
     if (links === undefined) return show(c, 409);
     const now = deps.now().getTime();
     const message = (await listWaiting(store, now)).find(({ id }) => id === fields.get('id'));
-    if (message === undefined) return show(c, 409, { said: { note: GONE_NOTE } });
+    if (message === undefined) return show(c, 409, { said: GONE_NOTE });
     // The page of either link shows both answers. The one that denies, so
     // that a link which gets away from here could at worst refuse a message
     // to whoever posts to it without looking.
@@ -149,10 +149,10 @@ export function ownerWaitingRoutes(deps: OwnerWaitingDeps): Hono {
     const asked = (await byDeadline(store, now)).filter(
       (message) => message.from === from && listed.has(message.id),
     );
-    if (asked.length === 0) return show(c, 409, { said: { note: ALL_GONE_NOTE } });
+    if (asked.length === 0) return show(c, 409, { said: ALL_GONE_NOTE });
     const names = await deps.names();
     if (fields.get('stop') !== 'yes') {
-      return show(c, 400, { said: { warn: notTickedNote(from, names) }, unfold: from });
+      return show(c, 400, { said: notTickedNote(from, names), unfold: from });
     }
     let denied = 0;
     try {
@@ -160,11 +160,11 @@ export function ownerWaitingRoutes(deps: OwnerWaitingDeps): Hono {
     } catch {
       // Each is settled and logged by itself, so what was denied stays denied
       // and the rest still wait.
-      return show(c, 500, { said: { warn: stopFailedNote(from, denied, asked.length, names) } });
+      return show(c, 500, { said: stopFailedNote(from, denied, asked.length, names) });
     }
     return denied === 0
-      ? show(c, 409, { said: { note: ALL_GONE_NOTE } })
-      : show(c, 200, { said: { note: stoppedNote(from, denied, names) } });
+      ? show(c, 409, { said: ALL_GONE_NOTE })
+      : show(c, 200, { said: stoppedNote(from, denied, names) });
   });
 
   return app;

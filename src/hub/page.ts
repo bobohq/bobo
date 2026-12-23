@@ -106,7 +106,7 @@ textarea.code{font-family:var(--font-code);white-space:pre;overflow-x:auto;overf
 .warn{--tone:var(--warn);background:var(--warn-wash)}
 .note::before,.warn::before{content:"i";position:absolute;left:.9375rem;top:.875rem;width:1.375rem;height:1.375rem;border:2px solid var(--tone);border-radius:50%;color:var(--tone);font-size:.875rem;font-weight:800;line-height:1.125rem;text-align:center}
 .warn::before{content:"!"}
-.note>p+p{margin-top:.25rem}
+:is(.note,.warn)>p+p{margin-top:.25rem}
 input[type=hidden]+*{margin-top:0}
 
 pre{padding:.875rem 1rem;border:1px solid var(--code-rule);border-radius:12px;background:var(--code);color:var(--code-ink);font:.875rem/1.6 var(--font-code);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
@@ -176,6 +176,8 @@ details>:last-child:not(summary){margin-bottom:.75rem}
 .waits strong{color:var(--ink)}
 .waits button{width:auto;min-width:0}
 .stops>*+*{margin-top:0}
+.stops:is(:target,:has(:target)){min-height:24rem}
+.jump{display:inline-flex;align-items:center;min-height:var(--hit)}
 .at{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;min-height:2rem;color:var(--muted);font-size:.9375rem;line-height:1.3}
 
 @media (max-width:22rem){
@@ -209,7 +211,7 @@ button,.button{width:fit-content;min-width:13rem}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = 'AjP3sLdQ7X+v+OGSsfMTFVnvprF7LwHttaYcMi0wiwE=';
+export const PAGE_STYLE_HASH = 'ERMvTyjswu21XzuoZbZxtW41jO56Ta8lv4RtuL14xLc=';
 
 /**
  * Sent with every page that has no script. No script, image or frame can

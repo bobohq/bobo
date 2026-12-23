@@ -196,8 +196,8 @@ export function refusedLinkPage(): string {
     `${PRODUCT_NAME}: this link cannot be used`,
     `<h1>This link cannot be used</h1>
 <p>A link works once, and only for a short time. This one may have been used already, or its time may have run out.</p>
-<p>If the message still waits, it is on your hub: sign in, and press Read it. A message you do not answer is not delivered.</p>
-<p><a class="button" href="/owner">See what waits for you</a></p>
+<p>If the message still waits, you can answer it on your hub.</p>
+<p><a class="button main" href="/owner">See what waits for you</a></p>
 <p>Already answered? <a href="/owner/log">See what happened to it</a>.</p>`,
   );
 }

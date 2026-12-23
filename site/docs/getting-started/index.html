@@ -56,11 +56,11 @@ npm ci</code></pre>
     <pre tabindex="0" data-code="sh"><code>npx wrangler login
 npx wrangler deploy</code></pre>
     <figure class="shot" data-screen="terminal">
-      <div class="screen"><img src="/steps/step-1-deploy.png" width="1040" height="1072" loading="lazy" alt="A terminal after both commands. After npx wrangler login it says: Successfully logged in. After npx wrangler deploy it lists what it uploaded and says: Deployed bobo triggers. The next line is the hub's address, https://bobo.&lt;your-subdomain&gt;.workers.dev, and the last line is a version ID.">
+      <div class="screen"><img src="/steps/step-1-deploy.png" width="1040" height="1072" loading="lazy" alt="A terminal after both commands. After npx wrangler login it opens a link in your browser, and then says: Successfully logged in. Between the two, you allow wrangler in the browser, which is not shown. After npx wrangler deploy it lists what it uploaded and says: Deployed bobo triggers. The next line is the hub's address, https://bobo.&lt;your-subdomain&gt;.workers.dev, and the last line is a version ID.">
       <a class="play" href="/steps/step-1-deploy.webp">Play, 8 seconds</a></div>
-      <figcaption>Your hub's address is just above <strong>Current Version ID</strong>. Copy it for step 2.</figcaption>
+      <figcaption>Allow wrangler in the browser that opens. Your hub's address is just above <strong>Current Version ID</strong>.</figcaption>
     </figure>
-    <p>On a new account, wrangler first asks you to choose your <code>workers.dev</code> subdomain. It then prints the hub's address, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. If it says that an update is available, you can leave that. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
+    <p>On a new account, wrangler first asks you to choose your <code>workers.dev</code> subdomain. It then prints the hub's address, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. Copy it for step 2. If wrangler says that an update is available, you can leave that. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
     <p>The Worker is named <code>bobo</code>. If your account already has a Worker of that name, add <code>--name</code> and a name of your own to every <code>wrangler</code> command on this page.</p>
     </li>
 
@@ -78,14 +78,14 @@ $T | npx wrangler secret put SETUP_TOKEN
 $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) | npx wrangler secret put APPROVAL_SECRET</code></pre>
     </div>
     <figure class="shot" data-screen="terminal" data-shell="sh">
-      <div class="screen"><img src="/steps/step-2-secrets.png" width="1040" height="780" loading="lazy" alt="A terminal on macOS or Linux with the four commands. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
+      <div class="screen"><img src="/steps/step-2-secrets.png" width="1040" height="780" loading="lazy" alt="A terminal on macOS or Linux with the four commands. The first has the example address, where you put your own. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
       <a class="play" href="/steps/step-2-secrets.webp">Play, 8 seconds</a></div>
-      <figcaption>Paste one line at a time. <strong>Success!</strong> comes twice, once for each secret.</figcaption>
+      <figcaption>In line 1, put your own address. Paste one line at a time. <strong>Success!</strong> comes twice.</figcaption>
     </figure>
     <figure class="shot" data-screen="terminal" data-shell="powershell">
-      <div class="screen"><img src="/steps/step-2-secrets-powershell.png" width="1040" height="975" loading="lazy" alt="Windows PowerShell with the four commands. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
+      <div class="screen"><img src="/steps/step-2-secrets-powershell.png" width="1040" height="975" loading="lazy" alt="Windows PowerShell with the four commands. The first has the example address, where you put your own. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
       <a class="play" href="/steps/step-2-secrets-powershell.webp">Play, 8 seconds</a></div>
-      <figcaption>Paste one line at a time. <strong>Success!</strong> comes twice, once for each secret.</figcaption>
+      <figcaption>In line 1, put your own address. Paste one line at a time. <strong>Success!</strong> comes twice.</figcaption>
     </figure>
     <p>The first two lines print nothing: they only keep the address and the token for later. After each of the other two, wrangler says <strong>Success!</strong> and names the secret.</p>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
@@ -101,7 +101,12 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 
     <li>
     <h3 id="cloudflare-passkey"><span class="stop">3<span>.</span></span> Add your passkey</h3>
-    <p>On your phone, open your hub's first-run page, paste the setup token once, and add your passkey. Your phone asks for your face, your fingerprint or your screen lock.</p>
+    <p>First get the setup token onto your phone: show it once in the terminal, and save it in the password manager you also use on your phone.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>echo "$T"</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>$T</code></pre>
+    </div>
+    <p>Then, on your phone, open your hub's first-run page, paste the setup token once, and add your passkey. Your phone asks for your face, your fingerprint or your screen lock.</p>
     <pre tabindex="0" data-code="text" data-name="On your phone"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
     <div class="beside">
     <figure class="shot" data-screen="phone">
@@ -112,11 +117,6 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <div>
     <p>After <strong>Add a passkey</strong> your phone asks its own question, which the recording cannot show. Then the page says <strong>You are signed in</strong>.</p>
     <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in.</p>
-    <p>To paste the token there, your phone needs it: show it once in the terminal and save it in your password manager.</p>
-    <div class="shells">
-    <pre tabindex="0" data-code="sh"><code>echo "$T"</code></pre>
-    <pre tabindex="0" data-code="powershell"><code>$T</code></pre>
-    </div>
     </div>
     </div>
     <details class="other-way">
@@ -140,7 +140,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p>On your phone, open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file.</p>
     </div>
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, after the rule file was put in use. It says: Your rule file is in use. Below are the address for your bots and the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key. The recording shows the way there: the link Your hub, the box under Your rule file at the end of the page, the file pasted into it, and the button Put in use.">
+      <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, scrolled down to the heading Your rule file. The file for claude-code and codex is pasted into the box, and the button Put in use is below it. The recording shows the way there, from the link Your hub, and then presses Put in use. It ends on the words: Your rule file is in use. Below them are the address for your bots and the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key.">
       <a class="play" href="/steps/step-4-rule-file.webp">Play, 8 seconds</a></div>
       <figcaption>Scroll down to <strong>Your rule file</strong>, paste, and press <strong>Put in use</strong>.</figcaption>
     </figure>

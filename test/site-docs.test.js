@@ -901,6 +901,13 @@ describe('docs pages: honest about what exists', () => {
       }
     });
 
+    it('step 3 says how the token gets onto the phone before the picture that pastes it', () => {
+      const step = html.slice(html.indexOf('<h3 id="cloudflare-passkey">'), html.indexOf('<h3 id="cloudflare-rules">'));
+      const order = ['First get the setup token onto your phone', 'echo "$T"', '/setup/start</code>', '/steps/step-3-passkey.png'].map((words) => step.indexOf(words));
+      expect(order.every((at) => at >= 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+
     it('show words the hub really says', () => {
       const hub = ['first-run', 'owner-page', 'owner-setup', 'owner-log', 'approval-page'].map((name) => read(`src/hub/${name}.ts`)).join('\n');
       for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'No key yet.', 'Make a key', 'Has a key.', 'Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
@@ -915,6 +922,8 @@ describe('docs pages: honest about what exists', () => {
       expect(page.match(/<a class="play" href="\/steps\/[a-z0-9-]+\.webp"><svg /g)).toHaveLength(shots.length);
       expect(read('site/src/docs/main.ts')).toContain('startRecordings();');
       expect(read('site/src/docs/recordings.ts')).toContain("play.addEventListener('click'");
+      // Each play has an address of its own that the host never sees, so a second play downloads nothing again.
+      expect(read('site/src/docs/recordings.ts')).toContain('`${clip}#play=');
       expect(text(html)).toContain('Press Play under one to watch the step being done, without sound. Names and addresses in the pictures are placeholders, and the waits are cut short.');
     });
   });

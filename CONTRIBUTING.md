@@ -255,7 +255,7 @@ The recordings in `site/public/steps/` are captures of the real thing, never dra
 - A phone shows the pages the hub serves, captured from a hub run locally. A terminal shows real output, with account names, subdomains and ids replaced by the page's placeholders and the waits cut short.
 - When a hub page or a command in a step changes, take its recording again in the same pull request. The tests check sizes, lengths and some of the words, not the pictures.
 - No name, address, token or key of anyone may be readable in any frame. Use a throwaway hub and cover a key.
-- Each still is one frame of its clip, at the same size. The `alt` says everything the recording shows, and the text of the step says what to do without it.
+- Each still is one frame of its clip, at the same size, and shows what its caption asks for. The `alt` says everything the recording shows, and the text of the step says what to do without it.
 
 To add a page:
 

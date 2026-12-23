@@ -1,5 +1,5 @@
 // Records site/public/teams-demo.gif, the demo on /docs/teams/, and its tall cut for
-// phones, teams-demo-tall.gif.
+// phones, teams-demo-tall.gif, with a still picture of each.
 //
 //   BROWSER="path to Chrome or Edge" node site/card/record-teams-demo.mjs
 //
@@ -34,6 +34,8 @@ const OUT = path.join(root, 'site', 'public');
 const RULES = path.join(root, 'site', 'src', 'cookbook', 'recipes', 'inbox-reader.yaml');
 const PORT = 8797;
 const ADDRESS = `http://127.0.0.1:${String(PORT)}`;
+/** The caption of the frame that is also the still picture. */
+const BUTTONS = 'Below it: why it waits, and two buttons.';
 const STAGES = [
   { file: 'teams-demo.gif', width: 880, height: 520, query: '' },
   { file: 'teams-demo-tall.gif', width: 400, height: 840, query: '?tall' },
@@ -122,14 +124,27 @@ const expectThat = (what, actual, expected) => {
 const startBrowser = async (profile) => {
   const binary = BROWSERS.find((candidate) => candidate !== undefined && existsSync(candidate));
   if (binary === undefined) throw new Error('no browser: set BROWSER to the path of Chrome or Edge');
-  const child = spawn(binary, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']);
+  // Private, and without the sign-in Edge does by itself on Windows: the profile must hold nothing of the person who records.
+  const child = spawn(binary, ['--headless=new', '--inprivate', '--incognito', '--disable-features=msImplicitSignin', '--disable-sync', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']);
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let tries = 0; !existsSync(portFile); tries += 1) {
     if (tries > 200) throw new Error('the browser did not start');
     await sleep(100);
   }
-  const port = (await readFile(portFile, 'utf8')).split('\n')[0];
-  return { child, port };
+  const [port, address] = (await readFile(portFile, 'utf8')).split('\n');
+  /** Asks it to close: Edge can start itself again under another process id, which a kill would miss. */
+  const close = async () => {
+    const socket = new globalThis.WebSocket(`ws://127.0.0.1:${port}${address}`);
+    await Promise.race([
+      new Promise((resolve) => {
+        socket.addEventListener('open', () => socket.send(JSON.stringify({ id: 1, method: 'Browser.close' })), { once: true });
+        for (const end of ['close', 'error']) socket.addEventListener(end, resolve, { once: true });
+      }),
+      sleep(5000),
+    ]);
+    child.kill();
+  };
+  return { port, close };
 };
 
 const openTab = async (port) => {
@@ -170,7 +185,11 @@ const openTab = async (port) => {
     },
     untilLoaded,
     evaluate: async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result.value,
-    shot: async () => Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+    // In front first: a private window draws only the tab in front, and a picture of another never comes.
+    shot: async () => {
+      await send('Page.bringToFront');
+      return Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+    },
     close: () => socket.close(),
   };
 };
@@ -203,7 +222,7 @@ const record = async () => {
       for (const [n, stage] of stages.entries()) {
         await stage.evaluate(`window.render(${state})`);
         await sleep(60);
-        frames[n].push({ png: await stage.shot(), delay: Math.round(seconds * 100) });
+        frames[n].push({ png: await stage.shot(), delay: Math.round(seconds * 100), caption });
       }
     };
     const phoneShot = async () => `data:image/png;base64,${(await phone.shot()).toString('base64')}`;
@@ -251,7 +270,7 @@ const record = async () => {
     await phone.evaluate("document.querySelector('form.deny').scrollIntoView({ block: 'end' }), true");
     await sleep(150);
     screen = await phoneShot();
-    await frame('Below it: the whole text, and two buttons.', 3);
+    await frame(BUTTONS, 3);
     await phone.evaluate("document.querySelector('form.allow button').click(), true");
     await phone.untilLoaded();
     screen = await phoneShot();
@@ -269,7 +288,7 @@ const record = async () => {
     phone.close();
   } finally {
     hub.child.kill();
-    browser.child.kill();
+    await browser.close();
     await sleep(500);
     await rm(work, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -475,6 +494,10 @@ const recorded = await record();
 for (const [n, { file }] of STAGES.entries()) {
   const gif = encodeGif(recorded[n]);
   await writeFile(path.join(OUT, file), gif);
+  // The frame with both buttons, for whoever asked their device for less motion.
+  const still = recorded[n].find((each) => each.caption === BUTTONS);
+  if (still === undefined) throw new Error('the recording has no frame with the buttons');
+  await writeFile(path.join(OUT, file.replace('.gif', '-still.png')), still.png);
   const seconds = recorded[n].reduce((total, each) => total + each.delay, 0) / 100;
   console.log(`site/public/${file}: ${String(recorded[n].length)} frames, ${String(seconds)} s, ${String(Math.round(gif.length / 1024))} KiB`);
 }

@@ -36,6 +36,9 @@ describe('answer shape', () => {
       `y${char(0x0435)}s`, // a Cyrillic letter that looks like e
       `${char(0xff59)}${char(0xff45)}${char(0xff53)}`, // full-width yes
       'no\u0000',
+      'כן, 4210',
+      `כן${char(0x200f)}`, // a hidden mark that turns text around
+      `${char(0x05db)}${char(0x05b5)}${char(0x05df)}`, // with a vowel point, which could carry a signal
       'yes'.padEnd(200, ' ') + 'x',
       '',
     ];
@@ -51,6 +54,16 @@ describe('answer shape', () => {
     const id = await ask(hub);
 
     expect((await hub.reply('finance', id, '  YES \n')).status).toBe('delivered');
+
+    const [answer] = await hub.inbox('planner');
+    expect(answer).toMatchObject({ kind: 'reply', from: 'finance', in_reply_to: id, text: 'yes' });
+  });
+
+  it('delivers a yes in Hebrew as the same plain "yes", so the language is no second signal', async () => {
+    const hub = await startAttackHub();
+    const id = await ask(hub);
+
+    expect((await hub.reply('finance', id, 'כן')).status).toBe('delivered');
 
     const [answer] = await hub.inbox('planner');
     expect(answer).toMatchObject({ kind: 'reply', from: 'finance', in_reply_to: id, text: 'yes' });

@@ -9,6 +9,8 @@ describe('policy answer shapes: yes-no', () => {
     ['yes', 'yes'],
     ['No', 'no'],
     ['  YES\n', 'yes'],
+    ['כן', 'yes'],
+    [' לא ', 'no'],
   ])('%j fits and is delivered as %j', (reply, plain) => {
     expect(fitAnswer('yes-no', reply)).toBe(plain);
   });
@@ -18,6 +20,11 @@ describe('policy answer shapes: yes-no', () => {
     'maybe',
     'yes.',
     'yes no',
+    'כן.',
+    'כן, נשארו 4210',
+    'כן לא',
+    'כ\u05bcן',
+    'כן\u200f',
     'Yes, the balance is 4,210',
     'y',
     'yes​',

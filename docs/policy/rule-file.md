@@ -125,7 +125,7 @@ Each rule covers messages from any bot in `from` to any bot in `to`, on any topi
 
 Rules have no order. When several cover the same message, the strictest decision wins: `block` over `ask` over `allow`.
 
-A message under `ask` waits for you for 24 hours. Allow it and it is delivered. Deny it, or let the time pass, and it never is. Your answer decides that one message and changes no rule. See [Approvals](../../ARCHITECTURE.md#approvals).
+A message under `ask` waits for you for 24 hours. Allow it and it is delivered. Deny it, or let the time pass, and it never is. Your answer decides that one message and changes no rule. At most 20 messages from one bot can wait at a time: the next one is blocked. See [Approvals](../../ARCHITECTURE.md#approvals).
 
 ### `topics`
 

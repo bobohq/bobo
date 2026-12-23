@@ -30,7 +30,8 @@ export interface Env {
   /**
    * Secret. It signs the links with which the owner allows or denies a held
    * message. Unset, or shorter than 32 characters: no link is issued and
-   * none is accepted, so a held message stays held until it expires.
+   * none is accepted, so a held message stays held until it expires, or
+   * until the owner stops all that waits from its bot.
    */
   APPROVAL_SECRET?: string;
   /**

@@ -15,7 +15,12 @@ import type {
   SettleResult,
   Store,
   StoredMessage,
+  WaitingLimit,
 } from './types';
+
+/** Whether a message waits for the owner at `at`. Times are ISO 8601 as the hub writes them, so they compare as text. */
+const waitsAt = (message: StoredMessage, at: string): boolean =>
+  message.state === 'pending' && message.held !== undefined && message.held.expires_at > at;
 
 export class MemoryStore implements Store {
   readonly #bots = new Map<BotId, BotRecord>();
@@ -59,7 +64,7 @@ export class MemoryStore implements Store {
     return Promise.resolve(structuredClone([...this.#bots.values()]));
   }
 
-  saveMessage(message: StoredMessage, event: LogEvent): Promise<SaveResult> {
+  saveMessage(message: StoredMessage, event: LogEvent, most?: WaitingLimit): Promise<SaveResult> {
     return this.#inTurn(async (): Promise<SaveResult> => {
       if (this.#messages.some((stored) => stored.id === message.id)) {
         throw new Error('saveMessage: a message with this id is already stored');
@@ -67,6 +72,10 @@ export class MemoryStore implements Store {
       const answers = message.in_reply_to;
       if (answers !== undefined && this.#messages.some((m) => m.in_reply_to === answers)) {
         return { saved: false, why: 'already_replied' };
+      }
+      if (most !== undefined && message.state === 'pending') {
+        const waiting = this.#messages.filter((m) => m.from === message.from && waitsAt(m, message.sent_at));
+        if (waiting.length >= most.waiting) return { saved: false, why: 'too_many_waiting' };
       }
       // The entry first: if it cannot be written, the message is not stored.
       const entry = await this.#append(event);
@@ -94,6 +103,10 @@ export class MemoryStore implements Store {
 
   listPending(): Promise<StoredMessage[]> {
     return Promise.resolve(structuredClone(this.#messages.filter((m) => m.state === 'pending')));
+  }
+
+  countWaiting(at: string): Promise<number> {
+    return Promise.resolve(this.#messages.filter((m) => waitsAt(m, at)).length);
   }
 
   settleMessage(

@@ -35,7 +35,7 @@
     <dl class="ticket">
       <div><dt>You need</dt><dd>A Cloudflare account, and a computer with Node 22.13 or newer, npm and Git.</dd></div>
       <div><dt>It takes</dt><dd>About 15 minutes, once. In our own walk the commands ran in under two minutes, and the reading and pasting we estimated.</dd></div>
-      <div><dt>You end with</dt><dd>Your own hub, on the free plan, and two bots that talk through it. You run it from your phone: you sign in with a passkey, send your rule file, make your bots' keys, read the log and, with Telegram, answer held messages.</dd></div>
+      <div><dt>You end with</dt><dd>Your own hub, on the free plan, and two bots that talk through it. You run it from your phone: you sign in with a passkey, send your rule file, make your bots' keys, read the log and answer held messages.</dd></div>
     </dl>
     <p>You need a computer once, to set it up. It is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest. If your bots run on this computer, <a href="#cloudflare-where">two of the steps are quicker here</a>.</p>
     <p>On Windows, open <strong>PowerShell</strong>, not Command Prompt: its lines start with <code>PS</code>. If yours do not, type <code>powershell</code> and press Enter.</p>
@@ -128,7 +128,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
       <figcaption>Paste the token in the box, press <strong>Continue</strong>, then <strong>Add a passkey</strong>.</figcaption>
     </figure>
     <div>
-    <p>After <strong>Add a passkey</strong> your phone asks its own question, which the recording cannot show. Then the page says <strong>You are signed in</strong>.</p>
+    <p>After <strong>Add a passkey</strong> your phone asks its own question, which the recording cannot show. Then the page says <strong>You are signed in</strong>. That page is <code>/owner</code> at your hub's address. Later it lists the messages that wait for you, so keep it on your phone's home screen.</p>
     <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in.</p>
     </div>
     </div>
@@ -142,7 +142,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p>Open the link on the phone you will answer from, and confirm with your face, your fingerprint or your screen lock. Or open it on the computer: if the browser offers to save the passkey on a phone, choose that and scan the code it shows with your phone.</p>
     </details>
     <p>The passkey belongs to the hub's address: if you move the hub to another address, add a passkey again there.</p>
-    <p>The browser you added it in is then signed in to your hub. Its page lists <strong>Your hub: bots, keys and the rule file</strong>: that page, <code>/owner/setup</code>, does steps 4 and 5.</p>
+    <p>The browser you added it in is then signed in to your hub. Its page has the button <strong>Your hub: bots, keys and the rule file</strong>. That page, <code>/owner/setup</code>, does steps 4 and 5.</p>
     </li>
 
     <li>
@@ -241,7 +241,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <h3 id="cloudflare-held"><span class="stop">8<span>.</span></span> Answer held messages</h3>
     <div class="beside">
     <div>
-    <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>: open it on your phone and press Allow or Deny.</p>
+    <p>When your rules hold a message, it waits for your answer for 24 hours. On your phone, open <code>/owner</code> at your hub's address: <strong>Waiting for you</strong> lists what waits, the one with the least time left on top. Tap <strong>Read it</strong>, read the message, and press Allow or Deny.</p>
     </div>
     <figure class="shot" data-screen="phone">
       <div class="screen"><img src="/steps/step-8-held.png" width="528" height="1143" loading="lazy" alt="The page Allow or deny this message? on a phone. It is scrolled down. The text is in a box: Is it safe to retry this request if the first try timed out? Under it: a stranger may be behind these words, why the message waits, and until when the page takes an answer. Last are two buttons, Allow and Deny. The recording starts at the top, with From claude-code, To codex and the topic second-opinion, scrolls down and presses Allow, and the page says: Allowed. The message from claude-code is now in the inbox of codex.">
@@ -249,12 +249,16 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
       <figcaption>Read the message, then press <strong>Allow</strong> or <strong>Deny</strong>.</figcaption>
     </figure>
     <div>
-    <p>The page shows who wrote to whom, on what topic, the text, and why the message waits. Once you press Allow, it is in the other bot's inbox. The links come in a notice on Telegram, or in a list you ask for in the terminal.</p>
+    <p>The page shows who wrote to whom, on what topic, the text, and why the message waits. Once you press Allow, it is in the other bot's inbox. <strong>Read it</strong> makes <a href="/docs/decisions/#answering">a link</a> that works once, for 15 minutes. If it runs out, tap <strong>Read it</strong> again.</p>
+    <p>If a bot has more than one message waiting, <strong>Deny all</strong> denies them together. At most 20 messages of one bot can wait: the next one is blocked until you answer some.</p>
+    <details class="other-way">
+    <summary>From the terminal: the messages that wait, with their links</summary>
     <p>This command lists the messages that wait, each with a link to allow it and a link to deny it. A link works for 15 minutes: ask for the list again to get new ones.</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
     <pre tabindex="0" data-code="powershell"><code>curl.exe -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
     </div>
+    </details>
     </div>
     </div>
     <p>To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send <code>/newbot</code>, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Give your hub the token, from the computer:</p>
@@ -274,7 +278,7 @@ curl.exe -s -X POST "$HUB/setup/telegram/finish" -H "authorization: Bearer $T"</
 
     <li>
     <h3 id="cloudflare-off"><span class="stop">9<span>.</span></span> Switch setup off</h3>
-    <p>When you are done, delete the setup token. Every setup route is then gone, and your bots, their keys and their connections keep working. Without Telegram, held messages are listed only by the setup routes, so keep the token while you answer them.</p>
+    <p>When you are done, delete the setup token. Every setup route is then gone, and your bots, their keys and their connections keep working. You answer held messages with your passkey, so you do not need the token for that.</p>
     <pre tabindex="0" data-code="sh"><code>npx wrangler secret delete SETUP_TOKEN</code></pre>
     <div class="callout" data-kind="warning">
       <strong>The token can do everything under <code>/setup</code>, so do not leave it set.</strong>
@@ -482,7 +486,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     </table>
     <p id="answer-suggestions">You answer a suggestion on your hub's page <code>/owner/rules</code>, signed in with your passkey: it shows what would change, and on a hub on Cloudflare you accept it or reject it there. A hub on your machine cannot write its rule file, so there you can only reject. With Telegram paired, a notice with an Open button takes you to the page.</p>
     <p><code>send</code> and <code>reply</code> return a receipt that says what happened: <code>delivered</code>, <code>held</code> or <code>blocked</code>. <a href="/docs/decisions/">How a message is decided</a> explains each.</p>
-    <p>When a message is held, the hub prints two links in its terminal, one to allow it and one to deny it. On Cloudflare you get them as <a href="#cloudflare-held">step 8</a> shows. <a href="/docs/decisions/#answering">Answering a held message</a> explains them.</p>
+    <p>When a message is held, the hub prints two links in its terminal, one to allow it and one to deny it. On Cloudflare you get them as <a href="#cloudflare-held">step 8</a> shows. On both, <code>/owner</code> lists what waits. <a href="/docs/decisions/#answering">Answering a held message</a> explains it.</p>
     <p>With the example rule file, <code>calendar</code> may send to <code>finance</code> on the topic <code>budget-check</code>, and <code>finance</code> may answer yes or no. Anything else is blocked.</p>
 
     <h2 id="troubleshooting">Troubleshooting</h2>

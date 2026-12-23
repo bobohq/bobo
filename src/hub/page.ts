@@ -76,8 +76,9 @@ main>h2+*{margin-top:.75rem}
 .brand{display:inline-flex;align-items:center;justify-self:start;gap:.625rem;min-height:3.25rem;color:var(--ink);font-size:1.25rem;font-weight:800;line-height:1;letter-spacing:-.01em;text-decoration:none}
 .brand svg{width:34px;height:20px}
 .brand-ring{fill:var(--paper)}
-.top nav{display:flex;flex-wrap:wrap;grid-row:2;grid-column:1/-1;gap:0 clamp(.75rem,4vw,1.5rem)}
-.top nav a{display:flex;align-items:center;min-height:var(--hit);padding-block:3px;color:var(--muted);font-size:1rem;text-decoration:none;white-space:nowrap}
+.top nav{display:flex;flex-wrap:wrap;justify-content:space-between;grid-row:2;grid-column:1/-1;gap:0 .375rem;max-width:28rem}
+.top nav a{display:flex;align-items:center;min-height:var(--hit);padding-block:3px;color:var(--muted);font-size:.84375rem;text-decoration:none;white-space:nowrap}
+.count{min-width:1.375rem;margin-left:.3125rem;padding:0 .375rem;border-radius:1rem;background:var(--accent);color:var(--paper);font-size:.8125rem;font-weight:700;line-height:1.375rem;text-align:center}
 .top nav a[aria-current]{padding-bottom:0;border-bottom:3px solid var(--accent);color:var(--accent)}
 
 button,.button{display:flex;align-items:center;justify-content:center;gap:.625rem;width:100%;min-height:3rem;padding:.5rem 1.25rem;border:1px solid var(--accent);border-radius:8px;background:none;color:var(--accent);font:inherit;font-weight:600;line-height:1.25;text-align:center;text-decoration:none;cursor:pointer}
@@ -105,7 +106,7 @@ textarea.code{font-family:var(--font-code);white-space:pre;overflow-x:auto;overf
 .warn{--tone:var(--warn);background:var(--warn-wash)}
 .note::before,.warn::before{content:"i";position:absolute;left:.9375rem;top:.875rem;width:1.375rem;height:1.375rem;border:2px solid var(--tone);border-radius:50%;color:var(--tone);font-size:.875rem;font-weight:800;line-height:1.125rem;text-align:center}
 .warn::before{content:"!"}
-.note>p+p{margin-top:.25rem}
+:is(.note,.warn)>p+p{margin-top:.25rem}
 input[type=hidden]+*{margin-top:0}
 
 pre{padding:.875rem 1rem;border:1px solid var(--code-rule);border-radius:12px;background:var(--code);color:var(--code-ink);font:.875rem/1.6 var(--font-code);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
@@ -168,13 +169,26 @@ details>:last-child:not(summary){margin-bottom:.75rem}
 .log>li>div>:not(svg){grid-column:1/-1;margin-top:.375rem}
 .log .at{grid-column:2;margin-top:0}
 .log ul{padding:0;color:var(--muted);font-size:.9375rem;list-style:none}
+.waits{padding:0;border-top:1px solid var(--rule);list-style:none}
+.waits>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem;align-items:center;margin:0;padding:.875rem 0;border-bottom:1px solid var(--rule)}
+.waits p+p{margin-top:.125rem}
+.waits .hint>*{display:inline-block}
+.waits strong{color:var(--ink)}
+.waits button{width:auto;min-width:0}
+.stops>*+*{margin-top:0}
+.stops:is(:target,:has(:target)){min-height:24rem}
+.jump{display:inline-flex;align-items:center;min-height:var(--hit)}
 .at{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;min-height:2rem;color:var(--muted);font-size:.9375rem;line-height:1.3}
 
+@media (max-width:22rem){
+.top nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));justify-items:start}
+.top nav a{font-size:1rem}
+}
 @media (min-width:44rem){
 main{padding-top:2.5rem}
 .top>div{grid-template-columns:auto 1fr auto}
-.top nav{grid-row:1;grid-column:2}
-.top nav a{min-height:3.5rem}
+.top nav{justify-content:start;grid-row:1;grid-column:2;gap:0 1.5rem;max-width:none}
+.top nav a{min-height:3.5rem;font-size:1rem}
 button,.button{width:fit-content;min-width:13rem}
 .top button{min-width:0}
 .log>li>div:last-child{display:block}
@@ -197,7 +211,7 @@ button,.button{width:fit-content;min-width:13rem}
  * sheet through by its hash and no other, so a change to the style sheet needs
  * the new hash here: `test/hub-approvals.test.ts` works it out and compares.
  */
-export const PAGE_STYLE_HASH = 'U4BTZgy9ByReEJ4gNPziAt+/9mGbBMcb2juuOZ0KYZQ=';
+export const PAGE_STYLE_HASH = 'ERMvTyjswu21XzuoZbZxtW41jO56Ta8lv4RtuL14xLc=';
 
 /**
  * Sent with every page that has no script. No script, image or frame can
@@ -336,16 +350,20 @@ export function when(iso: string): string {
  * The same, with how long that still is: no owner should have to work UTC out
  * to know. Rounded down, so a page never promises more time than there is.
  */
-export function whenLeft(iso: string, now: Date): string {
-  const minutes = Math.floor((Date.parse(iso) - now.getTime()) / 60_000);
-  if (minutes < 1) return `${when(iso)}, less than a minute from now`;
-  const [left, unit] =
+export const whenLeft = (iso: string, now: Date): string =>
+  `${when(iso)}, ${lasting(Date.parse(iso) - now.getTime())} from now`;
+
+/** A stretch of time in words, such as `40 minutes`. Rounded down. */
+export function lasting(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (!(minutes >= 1)) return 'less than a minute';
+  const [count, unit] =
     minutes < 60
       ? [minutes, 'minute']
       : minutes < 48 * 60
         ? [Math.floor(minutes / 60), 'hour']
         : [Math.floor(minutes / (24 * 60)), 'day'];
-  return `${when(iso)}, ${String(left)} ${unit}${left === 1 ? '' : 's'} from now`;
+  return `${String(count)} ${unit}${count === 1 ? '' : 's'}`;
 }
 
 export type Outcome = 'allow' | 'ask' | 'block';
@@ -370,13 +388,14 @@ const MARK =
 
 /** The owner's pages, as the bar names them. */
 const WAYS = [
+  { path: '/owner', name: 'Waiting' },
   { path: '/owner/setup', name: 'Your hub' },
   { path: '/owner/log', name: 'What happened' },
   { path: '/owner/rules', name: 'Suggestions' },
 ] as const;
 
-/** A page of the signed-in owner: one the bar leads to, or `/owner`, where the mark leads. */
-type OwnerPath = (typeof WAYS)[number]['path'] | '/owner';
+/** A page of the signed-in owner: one the bar leads to. */
+type OwnerPath = (typeof WAYS)[number]['path'];
 
 const ownerBar = (at: OwnerPath): string => `<header class="top"><div>
 <a class="brand" href="/owner">${MARK}${PRODUCT_NAME}</a>
@@ -385,6 +404,10 @@ ${WAYS.map(({ path, name }) => `<a href="${path}"${path === at ? ' aria-current=
 </nav>
 <form method="post" action="/owner/sign-out"><button type="submit">Sign out</button></form>
 </div></header>`;
+
+/** The owner's page with how many messages wait, in the bar. The bar comes before anything else on a page. */
+export const withWaitingCount = (html: string, waiting: number): string =>
+  html.replace('>Waiting</a>', () => `>Waiting <span class="count">${waiting > 99 ? '99+' : String(waiting)}</span></a>`);
 
 /** The mark alone, and no link: whoever sees the page may not be the owner. */
 const plainBar = `<header class="top"><div>

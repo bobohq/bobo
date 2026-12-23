@@ -144,8 +144,16 @@ export interface LogEntry {
 
 export type SaveResult =
   | { saved: true; entry: LogEntry }
-  /** The message being answered already has a reply. Nothing was stored or logged. */
-  | { saved: false; why: 'already_replied' };
+  /**
+   * The message being answered already has a reply, or the sender already has
+   * as many messages waiting as it may. Nothing was stored or logged.
+   */
+  | { saved: false; why: 'already_replied' | 'too_many_waiting' };
+
+/** How many held messages of one sender may wait for the owner at a time. */
+export interface WaitingLimit {
+  waiting: number;
+}
 
 export type SettleResult =
   | { settled: true; entry: LogEntry; /** The message as it is kept now. */ message: StoredMessage }
@@ -190,8 +198,13 @@ export interface Store {
    * Stores a message and appends its log entry, both or neither: a message is
    * never stored without the entry that records its decision. A message has at
    * most one stored reply; a second one is refused.
+   *
+   * With `most`, a pending message is refused while that many of its sender's
+   * still wait. They are counted in the same step that stores the message, so
+   * messages that arrive together cannot pass the limit. One waits while it is
+   * pending and its time was not up when the new one was sent.
    */
-  saveMessage(message: StoredMessage, event: LogEvent): Promise<SaveResult>;
+  saveMessage(message: StoredMessage, event: LogEvent, most?: WaitingLimit): Promise<SaveResult>;
   getMessage(id: string): Promise<StoredMessage | undefined>;
   /** The reply to the message with this id, in whatever state it is, if one was stored. */
   findReply(messageId: string): Promise<StoredMessage | undefined>;
@@ -199,6 +212,8 @@ export interface Store {
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]>;
   /** Every pending message, oldest first. */
   listPending(): Promise<StoredMessage[]>;
+  /** How many pending messages still wait at `at` (ISO 8601): those whose time is not up. */
+  countWaiting(at: string): Promise<number>;
   /**
    * Ends the wait of a pending message and appends the log entry that says
    * how, both or neither. Only a pending message can be settled, so a message

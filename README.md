@@ -23,7 +23,7 @@ With bobo between them, every message on that path is held for you. Or you write
   without_approval: { per_day: 3 }  # three questions in 24 hours pass without you
 ```
 
-The everyday bot asks whether dinner fits the budget, and only `yes` or `no` comes back. An answer with a balance or a card number in it is blocked. The fourth question that day is held for you. You answer a held message through a signed link that works once, for 15 minutes.
+The everyday bot asks whether dinner fits the budget, and only `yes` or `no` comes back. An answer with a balance or a card number in it is blocked. The fourth question that day is held for you. Your hub lists what waits for you, and you answer each message through a signed link that works once, for 15 minutes.
 
 This is the talk-and-trust recipe from the [cookbook](https://bobo.fyi/cookbook/talk-and-trust/), and the tests put this rule to the real policy engine.
 
@@ -61,14 +61,14 @@ What is built:
 - One pipeline for every message and reply, with a hash-chained log.
 - Two ways to run it: on Node, in memory, and on Cloudflare Workers, with the data in a Durable Object's SQLite storage.
 - Bots sign in with a key, or on Workers with OAuth. Only a hash of each key is stored.
-- Held messages are answered through signed links that work once, for 15 minutes. You sign in to your hub with a passkey.
+- You sign in to your hub with a passkey, and its first page lists the messages that wait for you. You answer each through a signed link that works once, for 15 minutes. At most 20 messages of one bot can wait.
 - A doorbell the hub rings when a message reaches a bot, and on Workers a Telegram notice when a message waits for you.
 - Rate limits for bots, and for anything asked before sign-in.
 - An attack suite that CI runs on every change: each scenario is something a stranger or a tricked bot could try, and each must end blocked or held.
 
 What is not built:
 
-- A dashboard. Your hub has a few pages instead: your bots and rules, what happened, and each held message, through its link.
+- A dashboard. Your hub has a few pages instead: what waits for you, your bots and rules, and what happened.
 - A way to report a vulnerability. The threat model is in [SECURITY.md](SECURITY.md#threat-model).
 - OAuth sign-in on Node.
 - A hosted bobo. You run your own hub.

@@ -14,7 +14,7 @@
 import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
 import { called, type BotNames } from './names';
-import { botWords, escapeHtml, gettingStarted, page, sign, signal, when, whenLeft } from './page';
+import { botWords, escapeHtml, page, sign, signal, when, whenLeft } from './page';
 
 const NAME = /^[a-z0-9_]{1,40}$/;
 
@@ -96,6 +96,12 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
       return 'It answers a message this bot did not receive.';
     case 'already_replied':
       return 'That message already has a reply.';
+    case 'too_many_waiting': {
+      const limit = count(reason['limit']);
+      return limit === ''
+        ? 'The bot already had too many messages waiting for you.'
+        : `The bot already had ${limit} messages waiting for you, the most one bot may have.`;
+    }
     case 'error':
       return 'Something went wrong while it was checked.';
     default:
@@ -164,8 +170,11 @@ ${reasons}
   );
 }
 
-/** The way on. The address is the same on every hub, and it asks for the passkey first. */
-const ON = '<p><a class="button" href="/owner/setup">Open your hub</a></p>';
+/**
+ * The way back to what still waits. The address is the same on every hub, and
+ * it asks for the passkey first, so these pages never say how much waits.
+ */
+const ON = '<p><a class="button" href="/owner">See what else waits</a></p>';
 
 /** What became of the message, shown once the answer was taken. */
 export function answeredPage(message: StoredMessage, answer: 'allow' | 'deny', names?: BotNames): string {
@@ -187,8 +196,9 @@ export function refusedLinkPage(): string {
     `${PRODUCT_NAME}: this link cannot be used`,
     `<h1>This link cannot be used</h1>
 <p>A link works once, and only for a short time. This one may have been used already, or its time may have run out.</p>
-<p>If you have answered the message, there is nothing more to do. If it still waits, a hub on Cloudflare can give you a new link: ${gettingStarted('cloudflare-held', 'step 8 of Getting started')} says how. A message you do not answer is not delivered.</p>
-<p><a class="button" href="/owner/log">See what happened to it</a></p>`,
+<p>If the message still waits, you can answer it on your hub.</p>
+<p><a class="button main" href="/owner">See what waits for you</a></p>
+<p>Already answered? <a href="/owner/log">See what happened to it</a>.</p>`,
   );
 }
 
@@ -197,7 +207,7 @@ export function failedAnswerPage(): string {
   return page(
     `${PRODUCT_NAME}: something went wrong`,
     `<h1>Something went wrong</h1>
-<p>Nothing was delivered. Open the link again in a minute.</p>
-${ON}`,
+<p>Nothing was delivered. Try again in a minute, from this link or from your hub.</p>
+<p><a class="button" href="/owner">See what waits for you</a></p>`,
   );
 }

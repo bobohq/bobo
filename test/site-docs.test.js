@@ -417,7 +417,7 @@ describe('docs pages: the drawn parts', () => {
     const topics = all(page, /<details class="topic">\s*<summary><h3 id="([a-z-]+)">/g);
     const after = (id) => all(page.slice(page.indexOf(id)), /<h3 id="(trouble-[a-z-]+)">/g);
     expect(topics.filter((id) => id.startsWith('trouble-'))).toEqual(after('<h2 id="troubleshooting">'));
-    expect(topics.filter((id) => id.startsWith('trouble-'))).toHaveLength(7);
+    expect(topics.filter((id) => id.startsWith('trouble-'))).toHaveLength(8);
     expect(topics).toContain('connect-cursor');
     expect(page.match(/<details\b/g)).toHaveLength(ways.length + topics.length);
     // No other anchor is inside a closed part, where a reader without script would not find it.

@@ -494,6 +494,10 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <p>The hub does not know the key the bot sent. A bot's key works until it gets a new one: asking for a key again ends the old one, and on your machine every start of the hub makes new keys. Give the bot its current key, and check it with <a href="#check">whoami</a>. A bot that signed in with OAuth and was disconnected must connect again.</p>
     </details>
     <details class="topic">
+    <summary><h3 id="trouble-refused">A bot gets 403, error code 1010</h3></summary>
+    <p>That answer is Cloudflare's, not your hub's: the request never reached it, and the key is not the problem. Cloudflare turns away some programs by the name they send in the <code>User-Agent</code> header. One is Python's built-in <code>urllib</code>, which sends <code>Python-urllib</code> unless told otherwise. Have the bot send a name of its own, such as <code>User-Agent: my-bot</code>, with every request.</p>
+    </details>
+    <details class="topic">
     <summary><h3 id="trouble-setup-off">Every setup route answers 404</h3></summary>
     <p>Setup is off. The setup routes exist only while the hub has a setup token of 32 characters or more, so every path under <code>/setup</code> answers <code>{"error":"not found"}</code> when the token was never set, was deleted in <a href="#cloudflare-off">step 9</a>, or is shorter than that. Set a new one as <a href="#cloudflare-secrets">step 2</a> shows. If the answer is <code>{"error":"unauthorized"}</code> instead, setup is on but the token you sent is not the hub's, for example because <code>T</code> was made in another terminal. Set a new one the same way.</p>
     </details>

@@ -21,6 +21,7 @@ import {
   type SettleResult,
   type Store,
   type StoredMessage,
+  type WaitingLimit,
 } from '../src/store/index';
 import { blocked, bot, message, save, storeContract } from './helpers/store-contract';
 import { startWorkers, type RunningWorkers } from './helpers/worker';
@@ -85,8 +86,8 @@ class RemoteStore implements Store {
   putBot = (record: BotRecord) => this.#call('putBot', record) as Promise<void>;
   getBot = (id: string) => this.#call('getBot', id) as Promise<BotRecord | undefined>;
   listBots = () => this.#call('listBots') as Promise<BotRecord[]>;
-  saveMessage = (stored: StoredMessage, event: LogEvent) =>
-    this.#call('saveMessage', stored, event) as Promise<SaveResult>;
+  saveMessage = (stored: StoredMessage, event: LogEvent, most?: WaitingLimit) =>
+    this.#call('saveMessage', stored, event, ...(most === undefined ? [] : [most])) as Promise<SaveResult>;
   getMessage = (id: string) => this.#call('getMessage', id) as Promise<StoredMessage | undefined>;
   findReply = (id: string) => this.#call('findReply', id) as Promise<StoredMessage | undefined>;
   kvGet = (key: string, now: number) => this.#call('kvGet', key, now) as Promise<string | undefined>;
@@ -99,6 +100,7 @@ class RemoteStore implements Store {
   listInbox = (id: string, page: InboxPage) =>
     this.#call('listInbox', id, page) as Promise<StoredMessage[]>;
   listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;
+  countWaiting = (at: string) => this.#call('countWaiting', at) as Promise<number>;
   settleMessage = (id: string, state: 'delivered' | 'denied' | 'expired', event: LogEvent) =>
     this.#call('settleMessage', id, state, event) as Promise<SettleResult>;
   appendLog = (event: LogEvent) => this.#call('appendLog', event) as Promise<LogEntry>;

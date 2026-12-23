@@ -44,6 +44,8 @@ function run(store: Store, call: Call): Promise<unknown> {
       return store.listInbox(...call.args);
     case 'listPending':
       return store.listPending();
+    case 'countWaiting':
+      return store.countWaiting(...call.args);
     case 'settleMessage':
       return store.settleMessage(...call.args);
     case 'appendLog':

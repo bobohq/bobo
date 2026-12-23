@@ -20,8 +20,8 @@
 // the owner allows it in that time: see approvals.ts.
 
 import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
-import type { DecisionEvent, LogReason, Store, StoredMessage } from '../store';
-import { expireHeld } from './approvals';
+import type { DecisionEvent, LogReason, SaveResult, Store, StoredMessage } from '../store';
+import { expireHeld, MAX_WAITING_PER_BOT } from './approvals';
 import { countPassed, DAY_MS, oneAtATime } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
@@ -111,7 +111,12 @@ export type HubReason =
   | { code: 'rate_limited'; limit: number; window_seconds: number }
   /** A reply to something the caller did not receive. Deliberately says no more than that. */
   | { code: 'no_such_message' }
-  | { code: 'already_replied' };
+  | { code: 'already_replied' }
+  /** The sender already has `limit` messages waiting for the owner. */
+  | { code: 'too_many_waiting'; limit: number };
+
+const notSaved = (why: Extract<SaveResult, { saved: false }>['why']): HubReason =>
+  why === 'too_many_waiting' ? { code: 'too_many_waiting', limit: MAX_WAITING_PER_BOT } : { code: 'already_replied' };
 
 /** What the sender is told. Reason codes only: which rule or which detector stays with the owner. */
 export interface Receipt {
@@ -247,11 +252,12 @@ export async function submit(
               },
             }),
       };
-      const saved = await deps.store.saveMessage(message, {
-        ...event(route, decision.outcome, decision.reasons),
-        message_id: message.id,
-      });
-      if (!saved.saved) return block(route, [{ code: saved.why }]);
+      const saved = await deps.store.saveMessage(
+        message,
+        { ...event(route, decision.outcome, decision.reasons), message_id: message.id },
+        { waiting: MAX_WAITING_PER_BOT },
+      );
+      if (!saved.saved) return block(route, [notSaved(saved.why)]);
 
       if (delivered && deps.onDelivered !== undefined) {
         try {

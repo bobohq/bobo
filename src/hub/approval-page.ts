@@ -96,6 +96,12 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
       return 'It answers a message this bot did not receive.';
     case 'already_replied':
       return 'That message already has a reply.';
+    case 'too_many_waiting': {
+      const limit = count(reason['limit']);
+      return limit === ''
+        ? 'The bot already had too many messages waiting for you.'
+        : `The bot already had ${limit} messages waiting for you, the most one bot may have.`;
+    }
     case 'error':
       return 'Something went wrong while it was checked.';
     default:

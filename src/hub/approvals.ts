@@ -43,6 +43,12 @@ export const DEFAULT_HOLD_MS = 24 * 60 * 60 * 1000;
 /** How long a link can be used. Never past the moment its message expires. */
 export const DEFAULT_LINK_MS = 15 * 60 * 1000;
 
+/**
+ * How many held messages of one bot may wait at a time. One more is blocked,
+ * so a bot can neither bury the owner nor use up another bot's places.
+ */
+export const MAX_WAITING_PER_BOT = 20;
+
 export const APPROVALS_PATH = '/approvals';
 
 /** Longer than any link the hub issues. Anything longer is refused unread. */
@@ -190,6 +196,16 @@ function approvalEvent(
     message_id: message.id,
     ...(message.in_reply_to === undefined ? {} : { in_reply_to: message.in_reply_to }),
   };
+}
+
+/**
+ * The owner's no to one held message, without a link: for the owner's own
+ * page. Ends it undelivered, with its log entry, and says whether this ended
+ * it. It changes no rule.
+ */
+export async function denyWaiting(store: Store, message: Waiting, now: Date): Promise<boolean> {
+  const event = approvalEvent(message, now.toISOString(), 'block', { code: 'owner_denied' });
+  return (await store.settleMessage(message.id, 'denied', event)).settled;
 }
 
 const expiredEvent = (message: Waiting, at: string): ApprovalEvent =>

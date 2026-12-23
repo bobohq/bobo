@@ -17,7 +17,8 @@ import {
   MIN_APPROVAL_SECRET_LENGTH,
   type LinkPair,
 } from '../src/hub/approvals';
-import { PAGE_STYLE, PAGE_STYLE_HASH, showHidden } from '../src/hub/approval-page';
+import { failedAnswerPage, refusedLinkPage } from '../src/hub/approval-page';
+import { PAGE_STYLE, PAGE_STYLE_HASH, showHidden } from '../src/hub/page';
 import type { HeldNotice, HubOptions } from '../src/hub/index';
 import type { Decision, Evaluation } from '../src/policy/index';
 import { verifyLog, type StoredMessage } from '../src/store/index';
@@ -281,7 +282,7 @@ describe('approvals: a link that is not good is refused', () => {
     for (const method of ['GET', 'POST']) {
       const response = await hub.open(path, method);
       expect(response.status, `${method} ${path}`).toBe(404);
-      expect(await response.text()).toBe('This link cannot be used.\n');
+      expect(await response.text()).toBe(refusedLinkPage());
     }
     expect(await snapshot(hub)).toBe(before);
     expect(await hub.inbox()).toEqual([]);
@@ -379,7 +380,7 @@ describe('approvals: a link that is not good is refused', () => {
       for (const method of ['GET', 'POST']) {
         const response = await hub.open(path, method);
         expect(response.status).toBe(404);
-        expect(await response.text()).toBe('This link cannot be used.\n');
+        expect(await response.text()).toBe(refusedLinkPage());
       }
     }
     expect(await snapshot(hub)).toBe(before);
@@ -410,7 +411,7 @@ describe('approvals: a link that is not good is refused', () => {
       }
     }
     for (const refusal of refusals) expect(refusal).toEqual(refusals[0]);
-    expect(refusals[0]).toMatchObject({ status: 404, body: 'This link cannot be used.\n' });
+    expect(refusals[0]).toMatchObject({ status: 404, body: refusedLinkPage() });
   });
 });
 
@@ -551,7 +552,11 @@ describe('approvals: what the owner is shown', () => {
     // The only tags on the page are the hub's own.
     const tags = [...page.matchAll(/<\/?([a-z0-9!]+)/gi)].map((match) => match[1]?.toLowerCase());
     expect(new Set(tags)).toEqual(
-      new Set(['!doctype', 'html', 'head', 'meta', 'title', 'style', 'body', 'main', 'h1', 'h2', 'dl', 'dt', 'dd', 'ul', 'li', 'p', 'pre', 'form', 'button']),
+      new Set(
+        '!doctype html head meta title style body header div span svg line circle path main h1 h2 dl dt dd time ul li p pre form button'.split(
+          ' ',
+        ),
+      ),
     );
     // Two forms and two buttons, each opened and closed once.
     expect(tags.filter((tag) => tag === 'form')).toHaveLength(4);
@@ -615,8 +620,8 @@ describe('approvals: what the owner is shown', () => {
     for (const rule of ['width:100%', 'min-height:3.5rem', 'white-space:pre-wrap', 'overflow-wrap:anywhere']) {
       expect(PAGE_STYLE).toContain(rule);
     }
-    // Nothing depends on a pointer that hovers, and no colour is named: the browser's own are used.
-    expect(PAGE_STYLE).not.toMatch(/:hover|#[0-9a-f]{3}|rgb|hsl/i);
+    // Nothing depends on a pointer that hovers. The colours are the site's: test/hub-pages.test.ts compares them.
+    expect(PAGE_STYLE).not.toMatch(/:hover/i);
     // The hash in the headers is the hash of that sheet. A browser applies no other.
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PAGE_STYLE));
     expect(btoa(String.fromCharCode(...new Uint8Array(digest)))).toBe(PAGE_STYLE_HASH);
@@ -646,7 +651,7 @@ describe('approvals: what the owner is shown', () => {
     const refused = await hub.open(held.allow_path, 'POST');
     expect(Object.fromEntries(refused.headers)).toEqual({
       ...expected,
-      'content-type': 'text/plain; charset=utf-8',
+      'content-type': 'text/html; charset=utf-8',
     });
   });
 
@@ -665,12 +670,12 @@ describe('approvals: what the owner is shown', () => {
       '<dt>To</dt><dd>finance</dd>',
       '<dt>Topic</dt><dd>spending</dd>',
       '<dt>Kind</dt><dd>Message</dd>',
-      '<dt>Sent</dt><dd>2026-12-01T10:00:00.000Z</dd>',
-      '<dt>Waits until</dt><dd>2026-12-02T10:00:00.000Z</dd>',
-      '<li>Rule 3 of your rule file covers it.</li>',
-      '<li>Together, these two bots read strangers, hold secrets and act outside.</li>',
+      '<dt>Sent</dt><dd><time datetime="2026-12-01T10:00:00.000Z">1 Dec 2026, 10:00 UTC</time></dd>',
+      '<dt>Waits until</dt><dd><time datetime="2026-12-02T10:00:00.000Z">2 Dec 2026, 10:00 UTC</time>, 24 hours from now</dd>',
+      '<li>It matched rule 3 of your rule file.</li>',
+      '<li>Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so nothing passes between them without your yes.</li>',
       '<li>The questions that may pass without you today are used up.</li>',
-      '<p>The sender reads content that strangers can write.</p>',
+      '<p class="warn">The sender reads content that strangers can write, so a stranger may be behind these words.</p>',
       '<button type="submit">Allow</button>',
       '<button type="submit">Deny</button>',
     ]) {
@@ -738,7 +743,7 @@ describe('approvals: when something fails, nothing is delivered', () => {
 
     const answer = await hub.open(held.allow_path, 'POST');
     expect(answer.status).toBe(500);
-    expect(await answer.text()).toBe('Something went wrong. Nothing was delivered.\n');
+    expect(await answer.text()).toBe(failedAnswerPage());
     expect(await hub.inbox()).toEqual([]);
     expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
     expect(await outcomes(hub)).toEqual(['decision:ask:rule']);
@@ -759,7 +764,7 @@ describe('approvals: when something fails, nothing is delivered', () => {
     for (const method of ['GET', 'POST']) {
       const answer = await hub.open(held.allow_path, method);
       expect(answer.status).toBe(500);
-      expect(await answer.text()).toBe('Something went wrong. Nothing was delivered.\n');
+      expect(await answer.text()).toBe(failedAnswerPage());
     }
     hub.store.getMessage = read;
     expect(await hub.inbox()).toEqual([]);
@@ -806,7 +811,7 @@ describe('approvals: without a usable secret', () => {
       for (const method of ['GET', 'POST']) {
         const answer = await hub.open(held.allow_path, method);
         expect(answer.status).toBe(404);
-        expect(await answer.text()).toBe('This link cannot be used.\n');
+        expect(await answer.text()).toBe(refusedLinkPage());
       }
       expect(await hub.inbox()).toEqual([]);
       expect(await hub.store.getMessage(receipt['message_id'] as string)).toMatchObject({

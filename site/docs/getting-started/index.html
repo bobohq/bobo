@@ -125,7 +125,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <figure class="shot" data-screen="phone">
       <div class="screen"><img src="/steps/step-3-passkey.png" width="528" height="542" loading="lazy" alt="The hub's page Set up bobo on a phone. The setup token is pasted in the box and shows as dots, with the button Continue below it. The recording goes on: the page Add your passkey with the button Add a passkey, the words Waiting for your passkey, and then the page You are signed in, with a link to Your hub.">
       <a class="play" href="/steps/step-3-passkey.webp">Play, 9 seconds</a></div>
-      <figcaption>Paste the token in the lower box, press <strong>Continue</strong>, then <strong>Add a passkey</strong>.</figcaption>
+      <figcaption>Paste the token in the box, press <strong>Continue</strong>, then <strong>Add a passkey</strong>.</figcaption>
     </figure>
     <div>
     <p>After <strong>Add a passkey</strong> your phone asks its own question, which the recording cannot show. Then the page says <strong>You are signed in</strong>.</p>
@@ -155,10 +155,10 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <figure class="shot" data-screen="phone">
       <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, scrolled down to the heading Your rule file. The file for claude-code and codex is pasted into the box, and the button Put in use is below it. The recording shows the way there, from the link Your hub, and then presses Put in use. It ends on the words: Your rule file is in use. Below them are the address for your bots and the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key.">
       <a class="play" href="/steps/step-4-rule-file.webp">Play, 8 seconds</a></div>
-      <figcaption>Scroll down to <strong>Your rule file</strong>, paste, and press <strong>Put in use</strong>.</figcaption>
+      <figcaption>Under <strong>Your rule file</strong>, paste, and press <strong>Put in use</strong>.</figcaption>
     </figure>
     <div>
-    <p>A file with a problem is not put in use: the page says what the problem is and on which line, and the file in use stays.</p>
+    <p>A file with a problem is not put in use: at the top, the page says what the problem is and on which line, and the file in use stays.</p>
     <p>If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file. To change the rules later, paste the file again: it is in use from the next request.</p>
     </div>
     </div>
@@ -190,7 +190,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
       <figcaption>Press <strong>Make a key</strong>, copy the key, then go <strong>Back to your hub</strong>. We covered the key here.</figcaption>
     </figure>
     <div>
-    <p>Then press <strong>Back to your hub</strong>: the bot now says <strong>Has a key</strong>. Do the same for the next bot. A bot that has a key gets a new one only when you tick <strong>The old key stops working</strong>: the new key replaces it.</p>
+    <p>Then press <strong>Back to your hub</strong>: the bot now says <strong>Has a key</strong>. Do the same for the next bot. For a new key for a bot that has one, open <strong>Replace its key</strong> and tick <strong>The old key stops working</strong>.</p>
     <p>A key made on the phone has to reach the bot. For a bot on your computer, such as Claude Code or Codex, make it in the terminal there instead.</p>
     <p>A bot that signs in with OAuth needs no key: see step 6.</p>
     </div>
@@ -216,15 +216,15 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <div class="beside">
     <div>
     <p>Ask one agent to send the other a message on a topic your rules allow. Then ask the other agent to read its bobo inbox and reply. A bot learns of a message only when it reads its inbox, so tell it to. Then ask the first agent to send a message on a topic your rules do not list: it comes back <code>blocked</code>.</p>
-    <p>See what the hub decided. On your phone, open <strong>What happened</strong>: your hub's pages link to it. It lists the newest first, 25 to a page, with an <strong>Older</strong> link when there are more: the first message went through, and the second was blocked.</p>
+    <p>See what the hub decided. On your phone, open <strong>What happened</strong>: it is at the top of your hub's pages. It lists the newest first, 25 to a page, with an <strong>Older</strong> link when there are more: the first message went through, and the second was blocked.</p>
     </div>
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-7-what-happened.png" width="528" height="907" loading="lazy" alt="The page What happened on a phone, newest first. Entry 3: a message from claude-code to codex on deploy was blocked, because no rule covers it. Entry 2: a reply from codex to claude-code on second-opinion went through. Entry 1: a message from claude-code to codex on second-opinion went through. Under both it says: Rule 1 of your rule file covers it.">
+      <div class="screen"><img src="/steps/step-7-what-happened.png" width="528" height="907" loading="lazy" alt="The page What happened on a phone, newest first. Entry 3: a message from claude-code to codex on deploy was blocked, because no rule covers it. Entry 2: a reply from codex to claude-code on second-opinion went through. Entry 1: a message from claude-code to codex on second-opinion went through. Under both it says: It matched rule 1 of your rule file.">
       <a class="play" href="/steps/step-7-what-happened.webp">Play, 5 seconds</a></div>
       <figcaption>Tap <strong>What happened</strong>, and read it from the bottom up: the newest is on top.</figcaption>
     </figure>
     <div>
-    <p>Each entry gives the two bots, the topic, what became of the message and why, never its text. A reply has an entry of its own. Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.</p>
+    <p>Each entry gives the two bots, the topic, what became of the message and why, never its text. A reply has an entry of its own. Below the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.</p>
     </div>
     </div>
     <details class="other-way">

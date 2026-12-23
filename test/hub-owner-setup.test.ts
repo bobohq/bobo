@@ -192,7 +192,12 @@ describe('the owner setup page', () => {
     const response = await post(`${SETUP_PAGE_PATH}/rules`, { text: broken, rules: await shown(cookie) }, { cookie });
     expect(response.status).toBe(400);
     const html = await response.text();
-    expect(html).toMatch(/<p class="warn">Not put in use: .+\(line \d+\)\.<\/p>/);
+    expect(html).toMatch(/<p class="warn">Not put in use: .*\bline \d+\b.*<\/p>/i);
+    // A path in the repository is of no use on a phone.
+    expect(html).not.toContain('docs/policy');
+    // At the top, with the file right under it: the owner has nothing to look for.
+    expect(html.indexOf('Not put in use')).toBeLessThan(html.indexOf('<h2'));
+    expect(/<h2>([^<]+)</.exec(html)?.[1]).toBe('Your rule file');
     expect(html).toContain('to: nobody');
     expect(state.text).toBe(RULES);
     expect(state.writes).toBe(0);

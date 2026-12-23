@@ -1,13 +1,13 @@
 // The page where the owner connects a bot that signs in with OAuth: which
 // app asks, where it sends the owner back to, and which of the owner's bots
-// it is. Laid out for a phone first, with the approval page's style sheet,
-// and with no script: one form, a choice of bot, and two buttons.
+// it is. No script: one form, a choice of bot, and two buttons that look
+// alike, so that neither is the one to press without reading.
 //
 // Everything about the app (its name, its domain, where it sends the owner
 // back to) comes from the app itself, and is escaped where it is placed.
 
 import { PRODUCT_NAME } from './brand';
-import { escapeHtml, PAGE_STYLE, PAGE_STYLE_HASH, showHidden } from './approval-page';
+import { escapeHtml, page, PAGE_STYLE_HASH, showHidden } from './page';
 
 /** The longest app name shown, in characters. Past it, the name is cut. */
 export const MAX_NAME_SHOWN = 80;
@@ -84,24 +84,6 @@ export function connectPageHeaders(redirectUri?: string): Record<string, string>
   };
 }
 
-const page = (title: string, body: string): string => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="robots" content="noindex">
-<title>${escapeHtml(title)}</title>
-<style>${PAGE_STYLE}</style>
-</head>
-<body>
-<main>
-${body}
-</main>
-</body>
-</html>
-`;
-
 export function connectPage(
   facts: ConnectFacts,
   form: { action: string; handle: string },
@@ -124,25 +106,28 @@ export function connectPage(
 ${bots
   .map((bot) => {
     const id = escapeHtml(bot.id);
-    return `<label><input type="radio" name="bot" value="${id}" required> <strong>${id}</strong>: this app will read ${id}'s messages and send as ${id}.${escapeHtml(alreadyHas(bot, most))}</label>`;
+    return `<label class="tick"><input type="radio" name="bot" value="${id}" required> <strong>${id}</strong>: this app will read ${id}'s messages and send as ${id}.${escapeHtml(alreadyHas(bot, most))}</label>`;
   })
   .join('\n')}
 </fieldset>
-<div class="allow"><button type="submit" name="decision" value="connect">Connect</button></div>
 `;
+  const connect =
+    bots.length === 0 ? '' : '<button type="submit" name="decision" value="connect">Connect</button>\n';
   return page(
     `${PRODUCT_NAME}: connect a bot`,
     `<h1>Connect a bot?</h1>
 <p>An app asks to connect to your hub as one of your bots. Connect it only if you just asked a bot to add ${PRODUCT_NAME}.</p>
 <p>The app becomes the bot you pick. It reads that bot's messages and sends as that bot, under your rules, until you disconnect it. ${PRODUCT_NAME} writes it in the log.</p>
-<dl>
-<dt>App</dt><dd>${escapeHtml(shownName(facts.clientName))}</dd>
-<dt>Name checked</dt>${checked}
-<dt>Sends you back to</dt><dd>${escapeHtml(facts.redirectHost)}</dd>
+<dl class="card facts">
+<div><dt>App</dt><dd>${escapeHtml(shownName(facts.clientName))}</dd></div>
+<div><dt>Name checked</dt>${checked}</div>
+<div><dt>Sends you back to</dt><dd>${escapeHtml(facts.redirectHost)}</dd></div>
 </dl>
 ${loopback}<form method="post" action="${escapeHtml(form.action)}">
 <input type="hidden" name="handle" value="${escapeHtml(form.handle)}">
-${choice}<p><button type="submit" name="decision" value="refuse" formnovalidate>Refuse</button></p>
+${choice}<div class="answers">
+${connect}<button type="submit" name="decision" value="refuse" formnovalidate>Refuse</button>
+</div>
 </form>`,
   );
 }
@@ -152,6 +137,7 @@ export function connectFailedPage(): string {
   return page(
     `${PRODUCT_NAME}: this did not work`,
     `<h1>This did not work</h1>
-<p>Nothing was connected. Go back to the bot and connect it again.</p>`,
+<p>Nothing was connected. Go back to the bot and connect it again.</p>
+<p><a class="button" href="/owner/setup">Open your hub</a></p>`,
   );
 }

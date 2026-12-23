@@ -168,7 +168,7 @@ describe('doorbells on the owner setup page', () => {
 
     expect((await post(REMOVE, { bot: 'finance' }, { cookie })).status).toBe(400);
     expect((await post(REMOVE, { bot: 'finance', remove: 'yes' }, { cookie })).status).toBe(200);
-    expect(await page(cookie)).toContain('<p>No doorbell.</p>');
+    expect(await page(cookie)).toContain('<summary>Doorbell: none</summary>');
 
     const changes = (await store.readLog()).flatMap((entry) =>
       entry.event.type === 'doorbell' ? [entry.event.change] : [],

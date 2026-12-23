@@ -1,14 +1,13 @@
 // The owner's pages: adding a passkey, signing in with one, and the page
-// that says the owner is signed in. Laid out for a phone first, with the
-// approval page's style sheet.
+// that says the owner is signed in.
 //
-// A passkey can only be used from script, so these pages carry one: the
+// A passkey can only be used from script, so the first two carry one: the
 // small script below, let through by its hash and nothing else. It asks the
 // hub for options, hands them to the browser's passkey prompt, and posts
 // what the prompt returns. It writes to the page through `textContent` only.
 
 import { PRODUCT_NAME } from './brand';
-import { escapeHtml, PAGE_STYLE, PAGE_STYLE_HASH } from './approval-page';
+import { escapeHtml, page, PAGE_STYLE_HASH, whenLeft } from './page';
 
 /**
  * The one script of the owner's pages. It reads what to do from the
@@ -67,7 +66,7 @@ export const OWNER_SCRIPT = `(() => {
 export const OWNER_SCRIPT_HASH = '1VGh0YCkn3sb54Zs/5PSCbk/qp1dmt3WBZNPb8mAOW8=';
 
 /**
- * Sent with every answer of the owner's pages. Only the one script and the
+ * Sent with the pages that carry the script. Only the one script and the
  * one style sheet run, the script may talk to the hub alone, a form may post
  * only to the hub, and the page cannot be framed or cached.
  */
@@ -80,24 +79,6 @@ export const OWNER_PAGE_HEADERS: Record<string, string> = {
   'x-robots-tag': 'noindex',
 };
 
-const page = (title: string, body: string, script = false): string => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="robots" content="noindex">
-<title>${escapeHtml(title)}</title>
-<style>${PAGE_STYLE}</style>
-</head>
-<body>
-<main>
-${body}
-</main>
-${script ? `<script>${OWNER_SCRIPT}</script>\n` : ''}</body>
-</html>
-`;
-
 interface Prompt {
   mode: 'enroll' | 'sign-in';
   options: string;
@@ -107,17 +88,17 @@ interface Prompt {
 }
 
 const promptButton = (prompt: Prompt): string =>
-  `<form><button id="go" type="button" data-mode="${prompt.mode}" data-options="${escapeHtml(prompt.options)}" data-submit="${escapeHtml(prompt.submit)}" data-next="${escapeHtml(prompt.next)}">${escapeHtml(prompt.label)}</button></form>
+  `<form><button id="go" class="main" type="button" data-mode="${prompt.mode}" data-options="${escapeHtml(prompt.options)}" data-submit="${escapeHtml(prompt.submit)}" data-next="${escapeHtml(prompt.next)}">${escapeHtml(prompt.label)}</button></form>
 <p id="status" role="status"></p>`;
 
-export function enrollPage(paths: { options: string; submit: string }, expiresAt: string): string {
+export function enrollPage(paths: { options: string; submit: string }, expiresAt: string, now: Date): string {
   return page(
     `${PRODUCT_NAME}: add your passkey`,
     `<h1>Add your passkey</h1>
 <p>This makes a passkey for ${PRODUCT_NAME} on this phone or computer. From then on you sign in with your face, your fingerprint or your screen lock, and bots connect only after you do.</p>
-<p>This link works once, until ${escapeHtml(expiresAt.replace('T', ' ').slice(0, 16))} UTC.</p>
-${promptButton({ mode: 'enroll', ...paths, next: '', label: 'Add a passkey' })}`,
-    true,
+${promptButton({ mode: 'enroll', ...paths, next: '', label: 'Add a passkey' })}
+<p class="hint">This page works once, until ${whenLeft(expiresAt, now)}.</p>`,
+    { script: OWNER_SCRIPT },
   );
 }
 
@@ -127,21 +108,21 @@ export function signInPage(paths: { options: string; submit: string }, next: str
     `<h1>Sign in to ${PRODUCT_NAME}</h1>
 <p>Use the passkey you added for this hub.</p>
 ${promptButton({ mode: 'sign-in', ...paths, next, label: 'Sign in with your passkey' })}`,
-    true,
+    { script: OWNER_SCRIPT },
   );
 }
 
-export function signedInPage(passkeys: number, signOut: string): string {
+export function signedInPage(passkeys: number): string {
   return page(
     `${PRODUCT_NAME}: signed in`,
     `<h1>You are signed in</h1>
-<p>${PRODUCT_NAME} knows ${String(passkeys)} passkey${passkeys === 1 ? '' : 's'} of yours.</p>
-<ul>
-<li><a href="/owner/setup">Your hub: bots, keys and the rule file</a></li>
-<li><a href="/owner/log">What happened</a></li>
-<li><a href="/owner/rules">Rules a bot suggested</a></li>
+<ul class="ways">
+<li><a class="button main" href="/owner/setup">Your hub: bots, keys and the rule file</a></li>
+<li><a class="button" href="/owner/log">What happened</a></li>
+<li><a class="button" href="/owner/rules">Rules a bot suggested</a></li>
 </ul>
-<form method="post" action="${escapeHtml(signOut)}"><button type="submit">Sign out</button></form>`,
+<p class="hint">${PRODUCT_NAME} knows ${String(passkeys)} passkey${passkeys === 1 ? '' : 's'} of yours.</p>`,
+    { owner: '/owner' },
   );
 }
 
@@ -150,6 +131,8 @@ export function deadLinkPage(): string {
   return page(
     `${PRODUCT_NAME}: this link does not work`,
     `<h1>This link does not work</h1>
-<p>It may have been used already, or its time may have run out. Ask your hub for a new one.</p>`,
+<p>It may have been used already, or its time may have run out. Ask your hub for a new one.</p>
+<p>If you added a passkey before, sign in with it.</p>
+<p><a class="button" href="/owner/sign-in">Sign in</a></p>`,
   );
 }

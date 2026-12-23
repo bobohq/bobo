@@ -163,13 +163,13 @@ describe('the suggestion page', () => {
     );
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>it waits for you\./);
-    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>it waits for you\..*together, these two bots/i);
+    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>It waits for you\./);
+    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>It waits for you\..*together, these two bots/i);
     expect(html).toContain('Compare &lt;i&gt;these&lt;/i&gt; two</textarea>');
     // Under the suggestion the rule allows it, but the path check still holds it: the policy decides, not the page.
-    expect(html).toContain('Together, these two bots read strangers, hold secrets and act outside.');
+    expect(html).toContain('Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so nothing passes between them without your yes.');
     const unknown = await post(`${RULES_PAGE_PATH}/try`, { from: 'duet', to: 'nobody', topic: 'x', text: '' }, { cookie });
-    expect(await unknown.text()).toMatch(/<dt>Your rules now<\/dt><dd>it is blocked\./);
+    expect(await unknown.text()).toMatch(/<dt>Your rules now<\/dt><dd>It is blocked\./);
     // A suggestion that opens a new route: each set of rules gets its own answer.
     await suggest(
       RULES.replace(
@@ -178,8 +178,8 @@ describe('the suggestion page', () => {
       ),
     );
     const opened = await (await post(`${RULES_PAGE_PATH}/try`, { from: 'duet', to: 'calm', topic: 'hello', text: 'hi' }, { cookie })).text();
-    expect(opened).toMatch(/<dt>Your rules now<\/dt><dd>it is blocked\./);
-    expect(opened).toMatch(/<dt>The suggestion<\/dt><dd>it goes through\./);
+    expect(opened).toMatch(/<dt>Your rules now<\/dt><dd>It is blocked\./);
+    expect(opened).toMatch(/<dt>The suggestion<\/dt><dd>It goes through\./);
     expect(opened).toContain('<option selected>calm</option>');
     expect(JSON.stringify(await store.readLog())).toBe(before);
     expect(state.writes).toBe(0);
@@ -260,8 +260,8 @@ ${state.text}`;
     );
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>it is blocked\. Something went wrong while it was checked\.<\/dd>/);
-    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>it is blocked\. Something went wrong while it was checked\.<\/dd>/);
+    expect(html).toMatch(/<dt>Your rules now<\/dt><dd>It is blocked\. Something went wrong while it was checked\.<\/dd>/);
+    expect(html).toMatch(/<dt>The suggestion<\/dt><dd>It is blocked\. Something went wrong while it was checked\.<\/dd>/);
   });
 
   it('takes an answer only from the owner, signed in, on a page of this hub, as a form', async () => {

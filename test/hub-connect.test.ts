@@ -19,7 +19,7 @@ import {
   SESSION_COOKIE,
   type ConnectOAuth,
 } from '../src/hub/index';
-import { PAGE_STYLE_HASH } from '../src/hub/approval-page';
+import { PAGE_STYLE_HASH } from '../src/hub/page';
 import { MAX_NAME_SHOWN, type ConnectFacts } from '../src/hub/connect-page';
 import { MAX_APPS_COUNTED } from '../src/hub/connect';
 import { hasKey } from '../src/hub/keys';

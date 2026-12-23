@@ -16,8 +16,8 @@ import { bodyLimit } from 'hono/body-limit';
 import type { Decision, Evaluation } from '../policy';
 import { sha256Hex, type Store } from '../store';
 import { decide } from './decide';
-import { PAGE_HEADERS } from './approval-page';
 import { isOwner, OWNER_PATH } from './owner';
+import { FORM_PAGE_HEADERS } from './page';
 import { changesOf, readProposal, takeProposal } from './proposals';
 import { putRulesInUse } from './registration';
 import { parseRuleFile } from './rules';
@@ -46,23 +46,12 @@ export interface OwnerRulesDeps {
   writeRules?: (text: string) => void | Promise<void>;
 }
 
-/**
- * The headers of these pages: those of the approval pages, except that the
- * page's own address is sent with a form to this hub, so the browser names
- * the page's origin and the hub can tell its own page from any other.
- */
-const HEADERS: Record<string, string> = {
-  ...PAGE_HEADERS,
-  'referrer-policy': 'same-origin',
-  'content-type': 'text/html; charset=utf-8',
-};
-
 const NAME = /^[a-z0-9_-]{1,64}$/;
 
 export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
   const { store } = deps;
   const app = new Hono();
-  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 = 200) => c.body(body, status, HEADERS);
+  const html = (c: Context, body: string, status: 200 | 400 | 403 | 409 = 200) => c.body(body, status, FORM_PAGE_HEADERS);
 
   const rulesNow = async (): Promise<unknown> => {
     try {
@@ -109,6 +98,7 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     return html(
       c,
       rulesPage({
+        at: deps.now(),
         rulesInUse: await fingerprint(inUse),
         ...(status === 409 ? { changedSinceShown: true } : {}),
         proposal,

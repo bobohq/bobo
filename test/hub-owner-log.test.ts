@@ -105,14 +105,14 @@ describe('the owner log page', () => {
       'A message from duet to muse on &quot;topic-1&quot;: it was blocked.</p>\n<ul><li>No rule covers it, and your rule file blocks what no rule covers.</li></ul>',
     );
     expect(html).toContain(
-      'A message from duet to muse on &quot;topic-2&quot;: it waited for you.</p>\n<ul><li>Rule 1 of your rule file covers it.</li></ul>',
+      'A message from duet to muse on &quot;topic-2&quot;: it waited for you.</p>\n<ul><li>It matched rule 1 of your rule file.</li></ul>',
     );
     expect(html).toContain('The message from duet to muse on &quot;topic-2&quot;: you allowed it.');
     expect(html).toContain(
       'An app connected as duet: &quot;Claude&quot;, from claude.ai. You were sent back to claude.ai.',
     );
     expect(html.indexOf('An app connected')).toBeLessThan(html.indexOf('topic-1'));
-    expect(html).toContain('2026-12-18 10:01 UTC');
+    expect(html).toContain('18 Dec 2026, 10:01 UTC');
     expect(html).not.toContain('<script');
     expect(html).not.toContain('Older');
   });

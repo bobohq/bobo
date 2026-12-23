@@ -26,7 +26,10 @@ export const peersOf = (rules: unknown, from: BotId): Peer[] => {
 
       const topics = named.filter((topic) => strictest(covering(between, from, to, topic)) !== 'block');
       const anyTopic = everyTopic.length > 0 && strictest(everyTopic) !== 'block';
-      if (topics.length > 0 || anyTopic) peers.push({ bot: to, topics, any_topic: anyTopic });
+      const name = compiled.names.get(to);
+      if (topics.length > 0 || anyTopic) {
+        peers.push({ bot: to, ...(name === undefined ? {} : { name }), topics, any_topic: anyTopic });
+      }
     }
     return peers;
   } catch {

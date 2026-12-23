@@ -7,10 +7,12 @@ export const POLICY_VERSION = 1;
 
 export { evaluate, exposedOf } from './evaluate';
 export { peersOf } from './peers';
-export { checkRuleFile, type RuleFileCheck } from './validate';
-export { compareRuleFiles, describeRuleFile, type RuleChanges, type Statement } from './describe';
+export { botNameProblem, MAX_BOT_NAME, takenBy, type BotNameProblem } from './bot-name';
+export { checkRuleFile, namesOf, type RuleFileCheck } from './validate';
+export { compareRuleFiles, describeRuleFile, withName, type RuleChanges, type Statement } from './describe';
 export type {
   AnswerShape,
+  BotEntry,
   BotId,
   Decision,
   Defaults,

@@ -245,7 +245,7 @@ describe('what a notice says', () => {
         'To: grok',
         'Topic: book',
         '',
-        'The buttons work for 15 minutes. After that, answer on your hub within 24 hours, or it is refused.',
+        'The buttons work for 15 minutes. After that, they lead you to your hub. With no answer in 24 hours, it is refused.',
       ].join('\n'),
     );
     expect(noticeText({ ...notice, kind: 'reply' }, START)).toMatch(/^A reply waits for your answer\./);
@@ -312,7 +312,7 @@ describe('notices for held messages', () => {
     expect(body['chat_id']).toBe(OWNER_CHAT);
     expect(body['text']).toBe(
       'A message waits for your answer.\nFrom: whatsapp\nTo: finance\nTopic: spending\n\n' +
-        'The buttons work for 15 minutes. After that, answer on your hub within 24 hours, or it is refused.',
+        'The buttons work for 15 minutes. After that, they lead you to your hub. With no answer in 24 hours, it is refused.',
     );
     expect(JSON.stringify(notices)).not.toMatch(/plumber|IBAN|DE89/);
     expect(notices[0]?.url).toBe(`${TELEGRAM_API}/bot${TOKEN}/sendMessage`);

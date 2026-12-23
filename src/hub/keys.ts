@@ -19,6 +19,14 @@ export interface Caller {
   readonly facts: Readonly<RiskFacts>;
 }
 
+/**
+ * What a request without a key in use is told. The same words for no key, a
+ * wrong one and a replaced one, so they say nothing about the key that came.
+ */
+export const NO_KEY_IN_USE =
+  "No key in use came with this request. A bot's old key stops working when it gets a new one. " +
+  'The owner can make a new key on the setup page of the hub.';
+
 /** Longer than any key the hub issues. Anything longer is refused unhashed. */
 const MAX_KEY_LENGTH = 256;
 

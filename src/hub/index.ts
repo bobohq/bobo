@@ -23,7 +23,7 @@ export { MAX_WAIT_SECONDS } from './waiting';
 export type { ReplyWait } from './waiting';
 export { INBOX_NOTICE } from './envelope';
 export type { Envelope, InboxPage } from './envelope';
-export { generateKey, hashKey, identify, registerBot, registeredCaller } from './keys';
+export { generateKey, hashKey, identify, NO_KEY_IN_USE, registerBot, registeredCaller } from './keys';
 export type { Caller } from './keys';
 export { withName } from '../policy';
 export { OAUTH_PREFIX, oauthKv } from './oauth-store';

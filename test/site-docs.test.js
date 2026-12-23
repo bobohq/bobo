@@ -31,6 +31,7 @@ import {
   withName,
 } from '../src/hub/index';
 import { DEFAULT_INBOX_LIMIT, MAX_INBOX_LIMIT } from '../src/hub/envelope';
+import { NO_KEY_IN_USE } from '../src/hub/keys';
 import { LOG_PAGE_PATH } from '../src/hub/owner-log';
 import { checkRuleFile, compareRuleFiles, evaluate, exposedOf, MAX_BOT_NAME } from '../src/policy/index';
 
@@ -688,6 +689,9 @@ describe('docs pages: honest about what exists', () => {
     expect(words).toContain('{"error":"unauthorized"}');
     expect(setup).toContain('export const MIN_SETUP_TOKEN_LENGTH = 32;');
     expect(words).toContain('a setup token of 32 characters or more');
+    // What a bot with a dead key reads.
+    expect(NO_KEY_IN_USE).toMatch(/^No key in use came with this request\. /);
+    expect(words).toContain('No key in use came with this request.');
     // A new key ends the old one.
     expect(setup).toContain('// A second call gives the bot a new key and ends the old one.');
     // wait_for_reply's times and statuses, as src/hub/waiting.ts and mcp.ts have them.

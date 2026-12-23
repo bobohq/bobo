@@ -491,7 +491,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     <div class="folds">
     <details class="topic">
     <summary><h3 id="trouble-key">A bot gets 401</h3></summary>
-    <p>The hub does not know the key the bot sent. A bot's key works until it gets a new one: asking for a key again ends the old one, and on your machine every start of the hub makes new keys. Give the bot its current key, and check it with <a href="#check">whoami</a>. A bot that signed in with OAuth and was disconnected must connect again.</p>
+    <p>The hub does not know the key the bot sent, and says so: <code>No key in use came with this request.</code> A bot's key works until it gets a new one: asking for a key again ends the old one, and on your machine every start of the hub makes new keys. Give the bot its current key, and check it with <a href="#check">whoami</a>. A bot that signed in with OAuth and was disconnected must connect again.</p>
     </details>
     <details class="topic">
     <summary><h3 id="trouble-refused">A bot gets 403, error code 1010</h3></summary>

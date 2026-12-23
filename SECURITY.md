@@ -17,7 +17,7 @@ None. There is no release yet.
 
 - A bot's identity comes from its key only. The key is read from the `Authorization` header and from nowhere else (`test/hub-identity.test.ts`).
 - Stored keys are hashed with SHA-256. A key is 32 random bytes, so a fast hash is enough: there is nothing to guess. Hashes are compared in constant time.
-- A request without a registered key never reaches the MCP server.
+- A request without a registered key never reaches the MCP server. The answer does not say whether the key was wrong or replaced (`test/hub-identity.test.ts`, `test/worker-oauth.test.ts`).
 - A request from a web page (one that carries an `Origin` header) is refused unless its origin is listed.
 - The policy engine decides allow, ask or block, and blocks on an invalid rule file or any error (`test/policy-evaluate.test.ts`). If the rules cannot be loaded, or the policy fails or returns something malformed, the hub blocks.
 - The rule file is read as untrusted input (`test/hub-rules.test.ts`): YAML 1.2 core rules, one document, 64 KiB at most. Tags, anchors, aliases, merge keys, directives, duplicate keys, keys that are not text and empty values are refused, so `yes` or `no` is never read as true or false and an alias cannot be expanded into a huge file. A file with any problem yields no rules.

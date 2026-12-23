@@ -25,6 +25,7 @@
 import {
   AuthorizationError,
   CimdFetchError,
+  ExternalTokenError,
   getOAuthApi,
   OAuthProvider,
   type OAuthHelpers,
@@ -39,6 +40,7 @@ import {
   OAUTH_SCOPE,
   oauthKv,
   DEFAULT_RATE_LIMITS,
+  NO_KEY_IN_USE,
   PRODUCT_NAME,
   registeredCaller,
   takeOpen,
@@ -156,7 +158,11 @@ export function oauthHub(deps: OAuthDeps): OAuthHub {
       // A bearer credential the library did not issue: a bot's static key.
       resolveExternalToken: async ({ token }) => {
         const caller = await identify(store, token);
-        if (caller === undefined) return null;
+        // The library answers with this text and its own challenge, so an app
+        // still finds where to sign in.
+        if (caller === undefined) {
+          throw new ExternalTokenError('invalid_token', { statusCode: 401, description: NO_KEY_IN_USE });
+        }
         const props: GrantProps = { bot: caller.id };
         return { props, audience: resource };
       },

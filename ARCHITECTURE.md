@@ -89,7 +89,7 @@ A bot signs in with a static key, sent as `Authorization: Bearer <key>` on every
 - A key is 32 random bytes, issued by `registerBot()` and shown once. The store keeps only its SHA-256 hash.
 - `identify()` hashes the key it was sent and compares the hash with every registered bot's, in constant time and without stopping at a match.
 - The bot's id comes from that match and from nowhere else. No header, tool argument or message text can name a different bot.
-- A missing or unknown key gets a 401, and the request never reaches the MCP server. A key is accepted only in the `Authorization` header, never in the address.
+- A missing or unknown key gets a 401, and the request never reaches the MCP server. The body says that no key in use came with the request and that the owner can make a new one, in the same words for no key, a wrong key and a replaced one. On Workers the OAuth library answers a request that carries no bearer credential itself, with an empty body. A key is accepted only in the `Authorization` header, never in the address.
 - A request that carries an `Origin` header comes from a web page, not a bot. It is refused with a 403 unless the origin is listed in `allowedOrigins`, which is empty by default.
 - A request body over 128 KiB is refused with a 413 before it is parsed.
 

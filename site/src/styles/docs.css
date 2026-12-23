@@ -246,6 +246,23 @@
 .demo img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule);background:var(--surface)}
 .demo figcaption{max-width:var(--measure);margin-top:10px;font-size:14.5px;color:var(--muted)}
 
+/* The recording of a step (docs/recordings.ts): a still, a bar with the button that plays it, and what to do in
+   one line. What a terminal shows looks like a block of code. A page of the hub stands in a plain phone. */
+.doc .shot{width:520px;max-width:100%;margin:18px 0 22px}
+.shot .screen{overflow:hidden;border:1px solid var(--code-rule);border-radius:12px;background:var(--code)}
+.shot img{display:block;width:100%;height:auto;background:var(--code)}
+.shot[data-screen="phone"]{width:280px}
+.shot[data-screen="phone"] .screen{padding:26px 7px 0;border-radius:32px;background:var(--code-bar);box-shadow:inset 0 0 0 1px var(--code-rule)}
+.shot[data-screen="phone"] img{border-radius:10px;background:var(--panel-ink)}
+.shot figcaption{margin-top:10px;color:var(--muted);font-size:15.5px;line-height:1.4;text-wrap:balance}
+.shot figcaption strong{color:var(--ink);font-weight:600}
+.doc .play{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:var(--hit);padding:3px 16px 0;border:0;background:var(--code-bar);color:var(--code-ink);font:600 15px/1.25 var(--font-body);text-decoration:none;cursor:pointer}
+.shot[data-screen="terminal"] .play{border-top:1px solid var(--code-rule)}
+.play:hover span{text-decoration:underline;text-underline-offset:4px}
+.shot .play:focus-visible{outline-color:var(--accent-on-panel);outline-offset:-4px;border-radius:12px}
+.play svg{width:16px;height:16px;margin-top:-3px;fill:var(--accent-on-panel)}
+.play:not([data-playing="true"]) .to-stop,.play[data-playing="true"] .to-play{display:none}
+
 /* A choice between two ways on: the first is the one most readers want. */
 .choices{display:grid;gap:14px;margin-top:20px}
 .doc .choice{display:flex;flex-direction:column;padding:20px 22px 18px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);color:var(--ink);font-weight:400;text-decoration:none}
@@ -285,6 +302,17 @@
 .stations > li:last-child::after{content:"";position:absolute;left:calc(var(--at) - 17px);bottom:0;width:34px;height:7px;border-radius:3px;background:var(--accent)}
 .stations > li > * + *{margin-top:14px}
 .doc .stations h3{min-height:40px;margin:0;padding-top:8px;font-size:1.35rem}
+/* A phone beside the words of its step, where a step is wide enough. Else it stands between them, in reading order. */
+.stations > li{container-type:inline-size}
+.beside > div > * + *{margin-top:14px}
+.beside > div + .shot + div,.beside > .shot + div{margin-top:14px}
+@container (min-width:580px){
+  .beside{display:grid;grid-template-columns:minmax(0,1fr) 280px;grid-template-rows:auto 1fr;gap:0 28px;align-items:start}
+  .beside > div{grid-column:1}
+  .beside > .shot{grid-column:2;grid-row:1 / -1}
+  .doc .beside > .shot{margin-block:4px 0}
+  .beside > .shot:first-child + div{grid-row:1 / -1;margin-top:0}
+}
 .stop{position:absolute;z-index:1;left:calc(var(--at) - 20px);top:0;display:grid;place-items:center;width:40px;height:40px;padding-top:3px;border:4px solid var(--accent);border-radius:50%;background:var(--paper);box-shadow:0 0 0 4px var(--paper);color:var(--accent);font:800 18px/1 var(--font-display);letter-spacing:0;font-variant-numeric:tabular-nums}
 /* The full stop after the number is for a reader who hears the page. */
 .stop span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -430,7 +458,10 @@
   .doc .stations > li{padding-left:42px}
   .stop{width:32px;height:32px;left:calc(var(--at) - 16px);font-size:15px;border-width:3px;padding-top:2px}
   .doc .stations h3{min-height:32px;padding-top:4px;font-size:1.25rem}
-  .stations > li > :is(.code,.shells),.stations .other-way > :is(.code,.shells){position:relative;margin-left:-42px}
+  .stations > li > :is(.code,.shells,.shot[data-screen="terminal"]),.stations .beside > div > :is(.code,.shells),.stations .other-way > :is(.code,.shells){position:relative;margin-left:-42px}
+  .doc .stations .shot[data-screen="terminal"]{width:calc(100% + 42px);max-width:none}
+  .stations .shot[data-screen="terminal"] figcaption{padding-left:42px}
+  .stations .shot[data-screen="phone"]{margin-inline:auto}
   .callout{padding:14px 16px 12px 14px;gap:0 12px}
   .doc .pipeline{padding:18px 14px 14px}
   .steps{--at:16px}

@@ -138,6 +138,11 @@ describe('site launch: every built page', () => {
         if (LAUNCH_STATE === 'launched' && LINKS.includes(href)) continue;
         expect(href, `${file}: ${href}`).toMatch(/^[/#]/);
         const [pathname, anchor] = href.split('#');
+        // A recording of a step is a file of its own, copied as it is. It has no anchors.
+        if (/^\/steps\/[a-z0-9-]+\.webp$/.test(href)) {
+          expect(isServed(href.slice(1)), `${file}: ${href}`).toBe(true);
+          continue;
+        }
         const target = pathname === '' ? html : built.get(fileAt(pathname));
         expect(target, `${file}: ${href}`).toBeDefined();
         if (anchor !== undefined && anchor !== '') expect(idsIn(target ?? ''), `${file}: ${href}`).toContain(anchor);

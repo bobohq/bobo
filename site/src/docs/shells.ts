@@ -4,7 +4,8 @@
 // that way. Here each group gets one bar with a tab for each block. The choice
 // is one for the whole page: pick a shell once and every group follows. It
 // starts at PowerShell on Windows and at macOS and Linux anywhere else, and is
-// not stored: the site keeps nothing about a visitor.
+// not stored: the site keeps nothing about a visitor. A picture of one shell,
+// marked with data-shell, is shown with the blocks of that shell.
 
 import { all, one } from '../dom';
 import { copyButton } from './code-blocks';
@@ -44,6 +45,7 @@ export const startShells = (): void => {
       tab.tabIndex = picked ? 0 : -1;
       block.hidden = !picked;
     }
+    for (const picture of all('.shot[data-shell]')) picture.hidden = picture.dataset['shell'] !== shell;
   };
 
   const build = (group: HTMLElement, at: number): void => {

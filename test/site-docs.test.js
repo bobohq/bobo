@@ -404,9 +404,10 @@ describe('docs pages: the drawn parts', () => {
 
   it('folds the terminal way, each product and each trouble, with every anchor in a summary', () => {
     const page = written['getting-started'];
-    const ways = all(page, /<details class="other-way">\s*<summary>([^<]+)<\/summary>/g);
+    const ways = all(page, /<details class="other-way">\s*<summary>([\s\S]*?)<\/summary>/g).map(text);
     expect(ways.length).toBeGreaterThanOrEqual(5);
-    for (const way of ways) expect(way).toMatch(/^Do .* from the terminal instead$/);
+    // Each says when a reader would want it, not only that it is there.
+    for (const way of ways) expect(way).toMatch(/^From the terminal: .{8,}$/);
     // Each has a name of its own, so that a list of the page's controls tells them apart.
     expect(new Set(ways).size).toBe(ways.length);
     // Without Telegram, the list of held messages is the only way to answer: it is never folded away.
@@ -733,7 +734,13 @@ describe('docs pages: honest about what exists', () => {
     // The terminal way stays: the setup routes, behind the token in a header.
     expect(setup).toContain("app.put('/setup/rules'");
     expect(setup).toContain("app.post('/setup/bots/:id/key'");
-    expect(cloudflare).toContain('Steps 3 to 5 also show how to do each from the terminal instead.');
+    // Before the first step that can be done in two places, the page says which to pick, and why.
+    const choice = cloudflare.slice(cloudflare.indexOf('Steps 3 to 5: on your phone or on this computer?'), cloudflare.indexOf('3. Add your passkey'));
+    expect(choice).toContain('Your hub ends up the same either way.');
+    expect(choice).toContain('Step 3 on your phone. The passkey is how you sign in and answer held messages later');
+    expect(choice).toContain('Steps 4 and 5 on this computer, if your bots run here,');
+    expect(choice).toContain('Steps 4 and 5 on your phone for any other bot.');
+    expect(cloudflare).toContain('npm run setup -- --no-passkey');
   });
 
   it('getting started: the rule file and the keys from the phone, as /owner/setup does them', () => {

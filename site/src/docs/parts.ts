@@ -6,6 +6,7 @@
 //   <!-- signal:allow -->                                  a line with its signal, or ask, or block
 //   <details class="other-way"> or <details class="topic"> a chevron in its summary
 //   <table class="stack">                                  rows that stack on a phone
+//   <a class="play" href="/steps/x.webp">                  the sign on the button that plays a clip (recordings.ts)
 //
 // The signals are the ones of the map (../playground/signal-icons.ts). Text
 // beside each drawing says the same, so every drawing is hidden from a screen
@@ -16,6 +17,10 @@ import { escapeHtml, textOf } from './markup.ts';
 
 export const CHEVRON =
   '<svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** Both signs of the button under a recording. The styles show the one for what a press does next. */
+const PLAY =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="to-play" d="M4.5 2.8v10.4L13 8z"/><path class="to-stop" d="M4 4h8v8H4z"/></svg>';
 
 const KIND_ICONS: Readonly<Record<string, string>> = {
   note: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.4v.1"/>',
@@ -64,6 +69,7 @@ export const withParts = (html: string): string =>
   html
     .replace(/<div class="callout"(?: data-kind="([^"]*)")?>/g, (_open, kind: string | undefined) => callout(kind))
     .replace(/<table class="stack">[\s\S]*?<\/table>/g, stacking)
+    .replace(/(<a class="play" href="[^"]+">)([^<]+)<\/a>/g, (_link, open: string, words: string) => `${open}${PLAY}<span>${words}</span></a>`)
     .replace(/<!-- signal:([a-z]+) -->/g, (_marker, state: string) => signal(state))
     .replace(
       /(<details class="(?:other-way|topic)">\s*<summary>)([\s\S]*?)(<\/summary>)/g,

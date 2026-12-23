@@ -247,7 +247,15 @@ The docs pages are written for an owner who runs a few bots, not for a contribut
 - `data-notes="7 11 16"` on a code block numbers those lines 1, 2 and 3, for a `<ol class="notes">` below it. The numbers are never copied.
 - Steps that follow each other stand on the neutral track, two rails on sleepers. A single solid, dashed or barred line is a rule, and green, amber and red are decisions: use them for nothing else. A warning is plum (`--warn`).
 - `--accent` marks links, the page and the section being read, and focus. It never means that something is allowed. The colours of code say what a word is in its language, never what bobo decides.
+- A step can have a recording: `<figure class="shot" data-screen="phone">` or `"terminal"`, with a still, a link to the clip and a caption, as in `site/docs/getting-started/index.html`. `data-shell` ties one to a shell's tab. The link becomes a Play button (`recordings.ts`), and nothing moves or loads before it is pressed. A clip is an animated WebP, not a video, because the site's host answers no request for a part of a file and Safari then plays no video.
 - `site/src/styles/docs.css` lays the pages out. It takes every colour and typeface from `tokens.css`, like the rest of the site.
+
+The recordings in `site/public/steps/` are captures of the real thing, never drawings of it:
+
+- A phone shows the pages the hub serves, captured from a hub run locally. A terminal shows real output, with account names, subdomains and ids replaced by the page's placeholders and the waits cut short.
+- When a hub page or a command in a step changes, take its recording again in the same pull request. The tests check sizes, lengths and some of the words, not the pictures.
+- No name, address, token or key of anyone may be readable in any frame. Use a throwaway hub and cover a key.
+- Each still is one frame of its clip, at the same size. The `alt` says everything the recording shows, and the text of the step says what to do without it.
 
 To add a page:
 

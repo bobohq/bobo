@@ -47,13 +47,20 @@ npm ci</code></pre>
       <p>It holds your hub's address and your setup token. Where a command differs, there is one for macOS and Linux and one for Windows PowerShell. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
     </div>
 
+    <p>Most steps have a picture of the real screen. Press <strong>Play</strong> under one to watch the step being done, without sound. Names and addresses in the pictures are placeholders, and the waits are cut short.</p>
+
     <ol class="stations">
     <li>
     <h3 id="cloudflare-deploy"><span class="stop">1<span>.</span></span> Sign in and deploy</h3>
     <p>The first command opens a browser and asks you to allow wrangler, Cloudflare's command-line tool. The second puts the hub on your account. These two are the same in every shell.</p>
     <pre tabindex="0" data-code="sh"><code>npx wrangler login
 npx wrangler deploy</code></pre>
-    <p>On a new account, wrangler first asks you to choose your <code>workers.dev</code> subdomain. It then prints the hub's address, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
+    <figure class="shot" data-screen="terminal">
+      <div class="screen"><img src="/steps/step-1-deploy.png" width="1040" height="1072" loading="lazy" alt="A terminal after both commands. After npx wrangler login it says: Successfully logged in. After npx wrangler deploy it lists what it uploaded and says: Deployed bobo triggers. The next line is the hub's address, https://bobo.&lt;your-subdomain&gt;.workers.dev, and the last line is a version ID.">
+      <a class="play" href="/steps/step-1-deploy.webp">Play, 8 seconds</a></div>
+      <figcaption>Your hub's address is just above <strong>Current Version ID</strong>. Copy it for step 2.</figcaption>
+    </figure>
+    <p>On a new account, wrangler first asks you to choose your <code>workers.dev</code> subdomain. It then prints the hub's address, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. If it says that an update is available, you can leave that. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
     <p>The Worker is named <code>bobo</code>. If your account already has a Worker of that name, add <code>--name</code> and a name of your own to every <code>wrangler</code> command on this page.</p>
     </li>
 
@@ -70,6 +77,17 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 $T | npx wrangler secret put SETUP_TOKEN
 $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) | npx wrangler secret put APPROVAL_SECRET</code></pre>
     </div>
+    <figure class="shot" data-screen="terminal" data-shell="sh">
+      <div class="screen"><img src="/steps/step-2-secrets.png" width="1040" height="780" loading="lazy" alt="A terminal on macOS or Linux with the four commands. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
+      <a class="play" href="/steps/step-2-secrets.webp">Play, 8 seconds</a></div>
+      <figcaption>Paste one line at a time. <strong>Success!</strong> comes twice, once for each secret.</figcaption>
+    </figure>
+    <figure class="shot" data-screen="terminal" data-shell="powershell">
+      <div class="screen"><img src="/steps/step-2-secrets-powershell.png" width="1040" height="975" loading="lazy" alt="Windows PowerShell with the four commands. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
+      <a class="play" href="/steps/step-2-secrets-powershell.webp">Play, 8 seconds</a></div>
+      <figcaption>Paste one line at a time. <strong>Success!</strong> comes twice, once for each secret.</figcaption>
+    </figure>
+    <p>The first two lines print nothing: they only keep the address and the token for later. After each of the other two, wrangler says <strong>Success!</strong> and names the secret.</p>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
     <details class="other-way">
     <summary>Do steps 3 to 5 from the terminal instead</summary>
@@ -85,10 +103,21 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <h3 id="cloudflare-passkey"><span class="stop">3<span>.</span></span> Add your passkey</h3>
     <p>On your phone, open your hub's first-run page, paste the setup token once, and add your passkey. Your phone asks for your face, your fingerprint or your screen lock.</p>
     <pre tabindex="0" data-code="text" data-name="On your phone"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
-    <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in. To paste the token there, your phone needs it: show it once in the terminal and save it in your password manager.</p>
+    <div class="beside">
+    <figure class="shot" data-screen="phone">
+      <div class="screen"><img src="/steps/step-3-passkey.png" width="528" height="542" loading="lazy" alt="The hub's page Set up bobo on a phone. The setup token is pasted in the box and shows as dots, with the button Continue below it. The recording goes on: the page Add your passkey with the button Add a passkey, the words Waiting for your passkey, and then the page You are signed in, with a link to Your hub.">
+      <a class="play" href="/steps/step-3-passkey.webp">Play, 9 seconds</a></div>
+      <figcaption>Paste the token in the lower box, press <strong>Continue</strong>, then <strong>Add a passkey</strong>.</figcaption>
+    </figure>
+    <div>
+    <p>After <strong>Add a passkey</strong> your phone asks its own question, which the recording cannot show. Then the page says <strong>You are signed in</strong>.</p>
+    <p>The page works only while the hub has no passkey. After that it adds none, and sends you to sign in.</p>
+    <p>To paste the token there, your phone needs it: show it once in the terminal and save it in your password manager.</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>echo "$T"</code></pre>
     <pre tabindex="0" data-code="powershell"><code>$T</code></pre>
+    </div>
+    </div>
     </div>
     <details class="other-way">
     <summary>Do step 3 from the terminal instead</summary>
@@ -105,8 +134,21 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 
     <li>
     <h3 id="cloudflare-rules"><span class="stop">4<span>.</span></span> Send your rule file</h3>
+    <div class="beside">
+    <div>
     <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. For those two, the file is ready in <a href="#first-two">your first two bots</a>. Or start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
-    <p>On your phone, open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file. A file with a problem is not put in use: the page says what the problem is and on which line, and the file in use stays. If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file. To change the rules later, paste the file again: it is in use from the next request.</p>
+    <p>On your phone, open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file.</p>
+    </div>
+    <figure class="shot" data-screen="phone">
+      <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, after the rule file was put in use. It says: Your rule file is in use. Below are the address for your bots and the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key. The recording shows the way there: the link Your hub, the box under Your rule file at the end of the page, the file pasted into it, and the button Put in use.">
+      <a class="play" href="/steps/step-4-rule-file.webp">Play, 8 seconds</a></div>
+      <figcaption>Scroll down to <strong>Your rule file</strong>, paste, and press <strong>Put in use</strong>.</figcaption>
+    </figure>
+    <div>
+    <p>A file with a problem is not put in use: the page says what the problem is and on which line, and the file in use stays.</p>
+    <p>If the rule file changed since you opened the page, nothing is put in use: your text stays in the box, with the file now in use below it. Compare them before you press again, because yours replaces the whole file. To change the rules later, paste the file again: it is in use from the next request.</p>
+    </div>
+    </div>
     <details class="other-way">
     <summary>Do step 4 from the terminal instead</summary>
     <p>Here the file is <code>my-rules.yaml</code>:</p>
@@ -120,8 +162,21 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 
     <li>
     <h3 id="cloudflare-keys"><span class="stop">5<span>.</span></span> Get a key for each bot</h3>
-    <p><strong>Your hub</strong> lists each bot in your rule file, and whether it has a key. Press <strong>Make a key</strong> under a bot. The key is shown once: put it in that bot's settings now, with the address the page shows. A bot that has a key gets a new one only when you tick <strong>The old key stops working</strong>: the new key replaces it.</p>
+    <div class="beside">
+    <div>
+    <p><strong>Your hub</strong> lists each bot in your rule file, and whether it has a key. Press <strong>Make a key</strong> under a bot. The key is shown once: put it in that bot's settings now, with the address the page shows.</p>
+    </div>
+    <figure class="shot" data-screen="phone">
+      <div class="screen"><img src="/steps/step-5-key.png" width="528" height="745" loading="lazy" alt="The page A key for claude-code on a phone. It says: Copy it now. bobo keeps only a fingerprint of it, so it is never shown again. The key is in a box, covered here after its first characters. Below it are the hub's address ending in /mcp and the link Back to your hub. The recording starts at the button Make a key, and ends on Your hub, where claude-code now says Has a key.">
+      <a class="play" href="/steps/step-5-key.webp">Play, 7 seconds</a></div>
+      <figcaption>Press <strong>Make a key</strong>, copy the key, then go <strong>Back to your hub</strong>. We covered the key here.</figcaption>
+    </figure>
+    <div>
+    <p>Then press <strong>Back to your hub</strong>: the bot now says <strong>Has a key</strong>. Do the same for the next bot. A bot that has a key gets a new one only when you tick <strong>The old key stops working</strong>: the new key replaces it.</p>
     <p>A key made on the phone has to reach the bot. For an agent on your computer, such as Claude Code or Codex, making the key in the terminal there saves carrying it across.</p>
+    <p>A bot that signs in with OAuth needs no key: see step 6.</p>
+    </div>
+    </div>
     <details class="other-way">
     <summary>Do step 5 from the terminal instead</summary>
     <p>Put a bot's name from the rule file in place of <code>&lt;bot-id&gt;</code>, once for each bot. Asking again gives the bot a new key, and the old one stops working.</p>
@@ -130,7 +185,6 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
     </div>
     </details>
-    <p>A bot that signs in with OAuth needs no key: see step 6.</p>
     </li>
 
     <li>
@@ -141,8 +195,20 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 
     <li>
     <h3 id="cloudflare-check"><span class="stop">7<span>.</span></span> See two bots talk</h3>
+    <div class="beside">
+    <div>
     <p>Ask one agent to send the other a message on a topic your rules allow. Then ask the other agent to read its bobo inbox and reply. A bot learns of a message only when it reads its inbox, so tell it to. Then ask the first agent to send a message on a topic your rules do not list: it comes back <code>blocked</code>.</p>
-    <p>See what the hub decided. On your phone, open <strong>What happened</strong>: your hub's pages link to it. It lists the newest first, 25 to a page, with an <strong>Older</strong> link when there are more: the first message went through, and the second was blocked. Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.</p>
+    <p>See what the hub decided. On your phone, open <strong>What happened</strong>: your hub's pages link to it. It lists the newest first, 25 to a page, with an <strong>Older</strong> link when there are more: the first message went through, and the second was blocked.</p>
+    </div>
+    <figure class="shot" data-screen="phone">
+      <div class="screen"><img src="/steps/step-7-what-happened.png" width="528" height="907" loading="lazy" alt="The page What happened on a phone, newest first. Entry 3: a message from claude-code to codex on deploy was blocked, because no rule covers it. Entry 2: a reply from codex to claude-code on second-opinion went through. Entry 1: a message from claude-code to codex on second-opinion went through. Under both it says: Rule 1 of your rule file covers it.">
+      <a class="play" href="/steps/step-7-what-happened.webp">Play, 5 seconds</a></div>
+      <figcaption>Tap <strong>What happened</strong>, and read it from the bottom up: the newest is on top.</figcaption>
+    </figure>
+    <div>
+    <p>Each entry gives the two bots, the topic, what became of the message and why, never its text. A reply has an entry of its own. Above the list it says whether the entries on the page fit together. A page cannot show whether newer entries were cut away.</p>
+    </div>
+    </div>
     <details class="other-way">
     <summary>Do step 7 from the terminal instead</summary>
     <p>Read the log from the terminal. The first message is <code>allow</code>, the second <code>block</code>, and <code>check.ok</code> is <code>true</code>, which means no entry was changed.</p>
@@ -155,11 +221,23 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
 
     <li>
     <h3 id="cloudflare-held"><span class="stop">8<span>.</span></span> Answer held messages</h3>
-    <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>: open it on your phone and press Allow or Deny. The links come in a notice on Telegram, or in a list you ask for in the terminal.</p>
+    <div class="beside">
+    <div>
+    <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>: open it on your phone and press Allow or Deny.</p>
+    </div>
+    <figure class="shot" data-screen="phone">
+      <div class="screen"><img src="/steps/step-8-held.png" width="528" height="954" loading="lazy" alt="The page Allow or deny this message? on a phone. It lists From claude-code, To codex, the topic second-opinion, when it was sent and until when it waits, then why it waits, then the text: Is it safe to retry this request if the first try timed out? Below are two buttons, Allow and Deny. The recording presses Allow, and the page says: Allowed. The message from claude-code is now in the inbox of codex.">
+      <a class="play" href="/steps/step-8-held.webp">Play, 5 seconds</a></div>
+      <figcaption>Read the message, then press <strong>Allow</strong> or <strong>Deny</strong>.</figcaption>
+    </figure>
+    <div>
+    <p>The page shows who wrote to whom, on what topic, why the message waits, and its text. Once you press Allow, it is in the other bot's inbox. The links come in a notice on Telegram, or in a list you ask for in the terminal.</p>
     <p>This command lists the messages that wait, each with a link to allow it and a link to deny it. A link works for 15 minutes: ask for the list again to get new ones.</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
     <pre tabindex="0" data-code="powershell"><code>curl.exe -s "$HUB/setup/held" -H "authorization: Bearer $T"</code></pre>
+    </div>
+    </div>
     </div>
     <p>To be told on Telegram when a message waits, make a Telegram bot for bobo alone: talk to @BotFather, send <code>/newbot</code>, and keep the token it gives you. Use a bot nothing else reads, because the hub reads its messages while pairing. Give your hub the token, from the computer:</p>
     <pre tabindex="0" data-code="sh"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN</code></pre>

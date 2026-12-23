@@ -224,7 +224,7 @@ describe.each(DOCS_PAGES)('docs page: $slug', ({ slug, title }) => {
       }
       expect(href, 'a link stays on the site').toMatch(/^\//);
       const [pathname, anchor] = href.split('#');
-      expect(built.has(fileAt(pathname)), href).toBe(true);
+      expect(isServed(fileAt(pathname)), href).toBe(true);
       if (anchor !== undefined) expect(idsIn(built.get(fileAt(pathname))), href).toContain(anchor);
     }
     const head = withoutCanonical(page);
@@ -816,6 +816,109 @@ describe('docs pages: honest about what exists', () => {
     expect(cloudflare).toContain('npx wrangler delete');
     expect(cloudflare).toContain('bobo deploys none.');
   });
+  describe('getting started: the recordings of the steps', () => {
+    const html = written['getting-started'];
+    const shots = all(html, /<figure class="shot"([\s\S]*?<\/figure>)/g).map((shot) => {
+      const [, still, width, height, alt] = /<img src="\/steps\/([a-z0-9-]+)\.png" width="(\d+)" height="(\d+)" loading="lazy" alt="([^"]+)">/.exec(shot) ?? [];
+      const [, clip, seconds] = /<a class="play" href="\/steps\/([a-z0-9-]+)\.webp">Play, (\d+) seconds<\/a>/.exec(shot) ?? [];
+      return {
+        screen: /^ data-screen="([a-z]+)"/.exec(shot)?.[1],
+        shell: /data-shell="([a-z]+)"/.exec(shot)?.[1],
+        still,
+        clip,
+        size: [Number(width), Number(height)],
+        seconds: Number(seconds),
+        alt: alt ?? '',
+        caption: text(/<figcaption>([\s\S]*?)<\/figcaption>/.exec(shot)?.[1] ?? ''),
+      };
+    });
+
+    /** What an animated WebP says of itself: its size, its number of pictures, how long they take, and how often it plays (0: over and over). */
+    const animation = (file) => {
+      const bytes = readFileSync(path.join(site, 'public', 'steps', file));
+      expect([bytes.toString('latin1', 0, 4), bytes.toString('latin1', 8, 12)]).toEqual(['RIFF', 'WEBP']);
+      const found = { bytes: bytes.length, size: [0, 0], frames: 0, ms: 0, loop: -1 };
+      for (let at = 12; at < bytes.length; ) {
+        const kind = bytes.toString('latin1', at, at + 4);
+        const length = bytes.readUInt32LE(at + 4);
+        if (kind === 'VP8X') found.size = [1 + bytes.readUIntLE(at + 12, 3), 1 + bytes.readUIntLE(at + 15, 3)];
+        if (kind === 'ANIM') found.loop = bytes.readUInt16LE(at + 12);
+        if (kind === 'ANMF') {
+          found.frames += 1;
+          found.ms += bytes.readUIntLE(at + 20, 3);
+        }
+        at += 8 + length + (length % 2);
+      }
+      return found;
+    };
+
+    it('stand in the steps they show, one for each, and step 2 has one for each shell', () => {
+      const steps = html.slice(html.indexOf('<ol class="stations">'), html.indexOf('<h2 id="first-two">')).split('<h3 id="cloudflare-').slice(1);
+      const names = steps.map((step) => all(step, /<img src="\/steps\/([a-z0-9-]+)\.png"/g));
+      expect(names).toEqual([
+        ['step-1-deploy'],
+        ['step-2-secrets', 'step-2-secrets-powershell'],
+        ['step-3-passkey'],
+        ['step-4-rule-file'],
+        ['step-5-key'],
+        [],
+        ['step-7-what-happened'],
+        ['step-8-held'],
+        [],
+      ]);
+      expect(shots.map((shot) => shot.still)).toEqual(names.flat());
+      expect(shots.map((shot) => shot.shell)).toEqual([undefined, 'sh', 'powershell', ...Array(5).fill(undefined)]);
+      expect(shots.map((shot) => shot.screen)).toEqual([...Array(3).fill('terminal'), ...Array(5).fill('phone')]);
+    });
+
+    it('are the files of site/public/steps, each clip with its still, and no other', () => {
+      const files = shots.flatMap((shot) => [`${shot.still}.png`, `${shot.clip}.webp`]).sort();
+      expect(readdirSync(path.join(site, 'public', 'steps')).sort()).toEqual(files);
+      for (const shot of shots) expect(shot.clip).toBe(shot.still);
+    });
+
+    it('are the size and the length the page says, and light', () => {
+      for (const { still, clip, size, seconds } of shots) {
+        const png = readFileSync(path.join(site, 'public', 'steps', `${still}.png`));
+        expect(png.subarray(1, 4).toString('latin1'), still).toBe('PNG');
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)], still).toEqual(size);
+        expect(png.length, still).toBeLessThanOrEqual(150 * 1024);
+        const moving = animation(`${clip}.webp`);
+        expect(moving.size, clip).toEqual(size);
+        expect(moving.frames, clip).toBeGreaterThan(5);
+        expect(moving.loop, clip).toBe(0);
+        expect(Math.round(moving.ms / 1000), clip).toBe(seconds);
+        expect(moving.ms, clip).toBeLessThanOrEqual(12_000);
+        expect(moving.bytes, clip).toBeLessThanOrEqual(700 * 1024);
+      }
+    });
+
+    it('have a caption that says what to do, and words for everything they show', () => {
+      for (const { still, alt, caption } of shots) {
+        expect(alt.length, still).toBeGreaterThan(150);
+        expect(caption.length, still).toBeGreaterThan(20);
+        expect(caption.length, still).toBeLessThanOrEqual(100);
+      }
+    });
+
+    it('show words the hub really says', () => {
+      const hub = ['first-run', 'owner-page', 'owner-setup', 'owner-log', 'approval-page'].map((name) => read(`src/hub/${name}.ts`)).join('\n');
+      for (const words of ['Set up ${PRODUCT_NAME}', 'Continue</button>', 'Add a passkey', 'Waiting for your passkey.', 'You are signed in', 'Your rule file is in use.', 'No key yet.', 'Make a key', 'Has a key.', 'Back to your hub', 'What happened', 'Allow or deny this ', '<h1>Allowed</h1>', ' is now in the inbox of ']) {
+        expect(hub, words).toContain(words);
+      }
+    });
+
+    it('move only when Play is pressed, and are not loaded before', () => {
+      // The page itself names a clip only in a link. The still is the only picture it loads, and only when it is near.
+      const page = builtPage('getting-started');
+      expect(page).not.toMatch(/<video|autoplay|src="[^"]+\.webp/);
+      expect(page.match(/<a class="play" href="\/steps\/[a-z0-9-]+\.webp"><svg /g)).toHaveLength(shots.length);
+      expect(read('site/src/docs/main.ts')).toContain('startRecordings();');
+      expect(read('site/src/docs/recordings.ts')).toContain("play.addEventListener('click'");
+      expect(text(html)).toContain('Press Play under one to watch the step being done, without sound. Names and addresses in the pictures are placeholders, and the waits are cut short.');
+    });
+  });
+
   it('getting started lists the tools the hub registers, all of them', () => {
     const registered = all(read('src/hub/mcp.ts'), /server\.registerTool\(\s*'([a-z_]+)'/g);
     expect(registered.length).toBeGreaterThan(0);

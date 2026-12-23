@@ -217,16 +217,46 @@ In the example, `whatsapp` reads untrusted content and acts outside, and `assist
 
 ### Through another bot
 
-A bot counts as reading untrusted content when you say so in `bots`, and also when strangers' words can reach it through other bots without you seeing them:
+Two things can travel from bot to bot without you seeing them: what strangers write, and private data. The path check counts both, wherever they can get to.
 
-- a message carries its sender's words to the receiver;
-- a reply carries the answering bot's words back to the bot that asked, unless the rule narrows it with an `answer` shape. A yes or no, a number or a time carries no instructions.
+- A bot counts as reading untrusted content when you say so in `bots`, and also when strangers' words can reach it through other bots.
+- A bot counts as holding sensitive data when you say so in `bots`, and also when another bot's private data can reach it through other bots.
 
-A route you approve message by message carries nothing on its own, because you saw the text: a rule that says `ask`, and a route the path check already holds. A route that `without_approval` lets through does carry the question.
+This is what each delivery can carry:
+
+| Delivered with nobody asked | Strangers' words | Private data |
+| --- | --- | --- |
+| A message | yes | yes |
+| A free-text reply | yes | yes |
+| A reply narrowed by an `answer` shape | no: a yes or no, a number or a time carries no instructions | yes: a number can be your balance |
+
+A route you approve message by message carries nothing on its own, because you saw the text: a rule that says `ask`, and a route the path check holds. A question that `without_approval` lets through does carry both. The yes or no that comes back under it does not count, because that is what you agreed to on that rule.
+
+The power to act does not travel. A bot acts outside through another bot only by passing something to it, so the route that is held is always one where one of the two bots can act: the last step before the way out. The bots behind it go on talking freely.
 
 In the example, `whatsapp` writes to `calendar` freely on `scheduling`, and `calendar` writes to `whatsapp` and gets free-text answers back. So `calendar` counts as reading untrusted content. Its questions to `finance` join all three risk facts and are held for you, and so are `finance`'s answers, even though each rule on its own says `allow`. Without this, a stranger could tell `whatsapp` to tell `calendar` what to ask `finance`, and the answers would flow back with nobody seeing them.
 
-To let `calendar` ask `finance` freely, keep what strangers write away from it: make the routes between `whatsapp` and `calendar` `ask`, or narrow `calendar`'s questions to `whatsapp` with an `answer` shape and stop `whatsapp` from writing to it.
+To let `calendar` ask `finance` freely, make the routes between `whatsapp` and `calendar` `ask`. Taking away `whatsapp`'s own rule and narrowing its answers to `calendar` with an `answer` shape also frees those questions, but it moves the held step: `calendar` may then have what `finance` told it, so its messages to `whatsapp` are held instead.
+
+Private data is followed in the same way. Here no two bots have all three risk facts:
+
+```yaml
+bots:
+  inbox:     { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  assistant: { reads_untrusted: false, holds_sensitive: false, acts_outside: false }
+  finance:   { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
+
+rules:
+  - from: [inbox, assistant, finance]
+    to: [inbox, assistant, finance]
+    decision: allow
+```
+
+A stranger could mail `inbox`, which asks `assistant`, which asks `finance`, and the answer would go out by mail. So everything between `inbox` and `assistant` is held for you, in both directions. `assistant` and `finance` talk freely.
+
+When a message is held because of something another bot can pass on, the reasons say so with `passed_on`: what can be passed on, by which bot, and to which bot. Your pages put it in words, such as "Private data can reach assistant: finance can pass it on without asking you."
+
+The path check works from the rules as they are now. It does not remember what a bot read under rules you have since changed. And once you allow a message, its receiver has it, and may pass it on over any route that is open to it.
 
 The envelope's `sender_reads_untrusted` follows the same reading: it is `true` for a bot that strangers' words reach through other bots.
 

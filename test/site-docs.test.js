@@ -1678,6 +1678,61 @@ describe('docs pages: strangers’ words through another bot', () => {
   });
 });
 
+describe('docs pages: private data through another bot', () => {
+  const claim = all(written['decisions'], /<p data-claim="private-data-through-another-bot">([\s\S]*?)<\/p>/g).map(text);
+  const facts = (reads_untrusted, holds_sensitive, acts_outside) => ({ reads_untrusted, holds_sensitive, acts_outside });
+  const bots = { mail: facts(true, false, true), assistant: facts(false, false, false), money: facts(false, true, false) };
+  const file = (answer) => ({
+    bots,
+    rules: [
+      { from: 'mail', to: 'assistant', decision: 'allow' },
+      { from: 'assistant', to: 'money', decision: 'allow', ...(answer === undefined ? {} : { answer }) },
+    ],
+  });
+  const outcome = (rules, kind, from, to, words = 'How much is left?') =>
+    evaluate(rules, { kind, from, to, topic: 'cash', text: words }).outcome;
+
+  it('is stated once, and holds the mail bot and the assistant apart, as the page says', () => {
+    expect(claim).toHaveLength(1);
+    expect(claim[0]).toContain('everything between the mail bot and the assistant is held for you');
+    expect(outcome(file(), 'message', 'mail', 'assistant')).toBe('ask');
+    expect(outcome(file(), 'reply', 'assistant', 'mail')).toBe('ask');
+    expect(claim[0]).toContain('The assistant and the money bot still talk freely.');
+    expect(outcome(file(), 'message', 'assistant', 'money')).toBe('allow');
+    expect(outcome(file(), 'reply', 'money', 'assistant')).toBe('allow');
+  });
+
+  it('counts a narrowed answer too, as the page says', () => {
+    expect(claim[0]).toContain('A number or a yes counts here');
+    for (const answer of ['yes-no', 'number', 'time-window']) {
+      expect(outcome(file(answer), 'message', 'mail', 'assistant'), answer).toBe('ask');
+    }
+  });
+
+  it('the reference decides its own example and its own advice as it says', () => {
+    const reference = read('docs/policy/rule-file.md').replaceAll('\r\n', '\n');
+    const section = reference.slice(reference.indexOf('### Through another bot'), reference.indexOf('### Without approval'));
+    const example = parseRuleFile(/```yaml\n([\s\S]*?)```/.exec(section)?.[1] ?? '');
+    if (!example.ok) throw new Error(example.problem.message);
+    expect(outcome(example.rules, 'message', 'inbox', 'assistant')).toBe('ask');
+    expect(outcome(example.rules, 'message', 'assistant', 'inbox')).toBe('ask');
+    expect(outcome(example.rules, 'message', 'assistant', 'finance')).toBe('allow');
+    expect(outcome(example.rules, 'message', 'finance', 'assistant')).toBe('allow');
+
+    // Narrowing alone frees the calendar's questions to finance, and moves the held step.
+    expect(section).toContain('its messages to `whatsapp` are held instead');
+    const narrowed = {
+      bots: { whatsapp: facts(true, false, true), calendar: facts(false, false, true), finance: facts(false, true, true) },
+      rules: [
+        { from: 'calendar', to: 'whatsapp', answer: 'time-window', decision: 'allow' },
+        { from: 'calendar', to: 'finance', answer: 'yes-no', decision: 'allow' },
+      ],
+    };
+    expect(outcome(narrowed, 'message', 'calendar', 'finance')).toBe('allow');
+    expect(outcome(narrowed, 'message', 'calendar', 'whatsapp')).toBe('ask');
+  });
+});
+
 // "Run your bots as a team": every starter team is a recipe's own rule file, and
 // every claim the page makes is put to the real policy, or to the hub's own numbers.
 describe('docs pages: run your bots as a team', () => {

@@ -44,6 +44,20 @@ describe('reasons in words', () => {
     );
   });
 
+  it('says which bot can pass what on, by the names the owner gave them', () => {
+    const passed = { code: 'passed_on', what: 'private_data', from: 'money-bot', to: 'assistant' };
+    expect(reasonInWords(passed)).toBe('Private data can reach assistant: money-bot can pass it on without asking you.');
+    expect(reasonInWords(passed, 'ask', new Map([['money-bot', 'Savings']]))).toBe(
+      'Private data can reach assistant: money-bot (Savings) can pass it on without asking you.',
+    );
+    expect(reasonInWords({ ...passed, what: 'strangers_words', from: 'inbox' })).toBe(
+      'What strangers write can reach assistant: inbox can pass it on without asking you.',
+    );
+    expect(reasonInWords({ ...passed, what: '<b>', from: '<i>x</i>', to: 7 })).toBe(
+      'Something risky can reach another bot: another bot can pass it on without asking you.',
+    );
+  });
+
   it('places only numbers and plain names in the words', () => {
     expect(reasonInWords({ code: 'rate_limited', limit: 30, window_seconds: 60 })).toBe(
       'The bot sent more than 30 in 60 seconds.',

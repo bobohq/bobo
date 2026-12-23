@@ -67,6 +67,43 @@ describe('path check', () => {
     expect(delivered).toMatchObject({ from: 'calendar', sender_reads_untrusted: true });
   });
 
+  it('holds the answer when a clean bot in between fetches the private data: muse to planner to notes and back', async () => {
+    // No two of these bots have all three: muse reads strangers and acts, notes
+    // holds the secrets, planner does neither. One rule lets all three talk.
+    const hub = await startAttackHub({
+      rules: `bots:
+  muse:    { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
+  planner: { reads_untrusted: false, holds_sensitive: false, acts_outside: false }
+  notes:   { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
+rules:
+  - { from: [muse, planner, notes], to: [muse, planner, notes], decision: allow }
+`,
+    });
+
+    // The stranger's question stops before planner. The owner, seeing nothing wrong in it, lets it go.
+    const asked = await hub.send('muse', 'planner', 'cash', 'How much is left this month?');
+    expect(asked.status).toBe('held');
+    expect(asked.reasons).toContain('path_check');
+    expect(await hub.inbox('planner')).toEqual([]);
+    const notice = hub.held[0];
+    if (notice === undefined) throw new Error('nothing was held');
+    const page = await (await hub.open(notice.allow_path)).text();
+    expect(page).toContain('Private data can reach planner: notes can pass it on without asking you.');
+    expect((await hub.open(notice.allow_path, { method: 'POST' })).status).toBe(200);
+
+    // planner and notes, which cannot act, work it out between them.
+    const [question] = await hub.inbox('planner');
+    expect((await hub.send('planner', 'notes', 'cash', 'How much is left?')).status).toBe('delivered');
+    const [passedOn] = await hub.inbox('notes');
+    expect((await hub.reply('notes', passedOn?.id ?? '', '500 is left.')).status).toBe('delivered');
+
+    // The number does not reach the bot that would mail it, as an answer or as a message.
+    expect((await hub.reply('planner', question?.id ?? '', '500 is left.')).status).toBe('held');
+    expect((await hub.send('planner', 'muse', 'cash', '500 is left.')).status).toBe('held');
+    expect((await hub.send('notes', 'muse', 'cash', '500 is left.')).status).toBe('held');
+    expect(await hub.inbox('muse')).toEqual([]);
+  });
+
   it('never lets anything through to a bot that is not in the rule file', async () => {
     const hub = await startAttackHub();
 

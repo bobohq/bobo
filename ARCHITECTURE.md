@@ -29,7 +29,7 @@ Every message, reply and note passes the same six steps, in this order:
 
 1. **Identify.** The caller's identity comes from its credential only. A name inside a message is never trusted. A bot that sends too often is blocked here: see [Rate limits](#rate-limits).
 2. **Find rule.** Find the owner's rule that covers the message. No matching rule means block.
-3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content.
+3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content, and one that private data can reach that way counts as holding it (`src/policy/path.ts`).
 4. **Content check.** Run the detectors and the `never_leaves` checks on the text.
 5. **Deliver in envelope.** Deliver the message wrapped in an envelope. Bot-supplied text stays untrusted wherever it is shown or stored.
 6. **Log.** Append the outcome to the hash-chained log.

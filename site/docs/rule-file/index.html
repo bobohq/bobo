@@ -73,7 +73,7 @@ defaults:
       <strong>bobo does not check these answers. They are what you say about the bot.</strong>
     </div>
     <p>The facts feed the <a href="/docs/decisions/#path-check">path check</a>: when a sender and a receiver together have all three, an <code>allow</code> rule is treated as <code>ask</code>. In the example, changing the third rule to <code>allow</code> would change nothing. <code>whatsapp</code> reads untrusted content and acts outside, and <code>finance</code> holds sensitive data, so those messages would still be held.</p>
-    <p>A bot that strangers' words can reach through other bots, without you seeing them, counts as reading untrusted content too. In the example that is <code>calendar</code>.</p>
+    <p>A bot that strangers' words can reach through other bots, without you seeing them, counts as reading untrusted content too. In the example that is <code>calendar</code>. In the same way, a bot that another bot's private data can reach counts as holding sensitive data.</p>
     <p>There is one way past the path check, and you have to write it on the rule yourself: <a href="#without-approval"><code>without_approval</code></a>.</p>
 
     <h3 id="names">Names</h3>

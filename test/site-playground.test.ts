@@ -356,6 +356,31 @@ describe('playground: a question on one line', () => {
     expect(hop.decision.outcome).toBe('ask');
     expect(hop.decision.reasons).toContainEqual({ code: 'path_check' });
     expect(approvalOf(hop)?.why).toContain('hears strangers through');
+    expect(approvalOf(hop)?.caption).toContain('with what your other bots pass on');
+  });
+});
+
+describe('playground: private data through another bot', () => {
+  it('says who hears the secrets, and from whom', () => {
+    const rules = {
+      bots: {
+        everyday: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+        calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+        money: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
+      },
+      rules: [
+        { from: 'everyday', to: 'calendar', decision: 'allow' },
+        { from: 'calendar', to: 'money', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    const hop = judgeUnder(
+      rules,
+      { kind: 'message', from: 'everyday', to: 'calendar', topic: 'when', text: 'When?' },
+      BOT_NAMES,
+    );
+    expect(approvalOf(hop)?.why).toBe(
+      'The rule is set to Allow, but Everyday bot reads strangers and Calendar bot hears secrets from Money bot.',
+    );
   });
 });
 

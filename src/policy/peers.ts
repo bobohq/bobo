@@ -1,7 +1,7 @@
 // Which bots a bot may contact, and on which topics: what `list_peers` shows.
 // It reads the same rules as evaluate(), so the two cannot disagree.
 
-import { covering, strictest } from './evaluate';
+import { covering, strictest } from './matching';
 import type { BotId, Peer } from './schema';
 import { compile } from './validate';
 

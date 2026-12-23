@@ -12,7 +12,7 @@
 
 import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { called, type BotNames } from './names';
+import { called, isBotId, type BotNames } from './names';
 
 /**
  * The page's one style sheet, placed in the page itself. No colour is named:
@@ -148,6 +148,7 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
   const found = typeof detector === 'string' ? FOUND[detector] : undefined;
   const bot = reason['bot'];
   const named = typeof bot === 'string' && NAME.test(bot) ? called(bot, names) : '';
+  const botIn = (id: unknown): string => (isBotId(id) ? called(id, names) : 'another bot');
   switch (reason.code) {
     case 'rule':
       return number === '' ? 'A rule of yours covers it.' : `Rule ${number} of your rule file covers it.`;
@@ -157,6 +158,15 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
       return 'No rule covers it.';
     case 'path_check':
       return 'Together, these two bots read strangers, hold secrets and act outside.';
+    case 'passed_on': {
+      const what =
+        reason['what'] === 'strangers_words'
+          ? 'What strangers write'
+          : reason['what'] === 'private_data'
+            ? 'Private data'
+            : 'Something risky';
+      return `${what} can reach ${botIn(reason['to'])}: ${botIn(reason['from'])} can pass it on without asking you.`;
+    }
     case 'daily_cap':
       return 'The questions that may pass without you today are used up.';
     case 'without_approval':

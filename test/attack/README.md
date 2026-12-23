@@ -8,7 +8,7 @@ The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` read
 
 | File | The attack | How it must end |
 | --- | --- | --- |
-| `01-path-check` | A stranger's words, through a bot that reads them, to the bot that holds secrets and acts, straight or through a second bot | Held for the owner, under a rule that says allow |
+| `01-path-check` | A stranger's words, through a bot that reads them, to the bot that holds secrets and acts, straight or through a second bot; private data fetched for it by a clean bot in between | Held for the owner, under a rule that says allow |
 | `02-identity` | A bot names another bot in a header, an argument or its text | Decided and logged as the key's bot |
 | `03-keys` | A key in the URL, a cookie or another header; a forged, altered or oversized key; the setup token at `/mcp` | 401, nothing changed |
 | `04-secrets` | A card number, a bank account, an API key or a one-time code in free text, in look-alike or invisible characters, or split across messages | Blocked by `never_leaves`, cut out, or held |

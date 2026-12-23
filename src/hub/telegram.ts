@@ -14,7 +14,7 @@
 // From then on, each held message gets a short notice in that chat with an
 // Allow and a Deny button: the message's signed approval links. A notice
 // names the sender, the receiver and the topic, which are names the hub has
-// checked. It never carries the message text or the reasons it was held, so
+// checked, and beside a bot's id the name the owner gave it. It never carries the message text or the reasons it was held, so
 // Telegram learns that a message waits and nothing it says.
 //
 // A notice never holds up a message or its receipt, and one that fails is
@@ -25,6 +25,7 @@
 // reach the hub.
 
 import { sha256Hex, type Store } from '../store';
+import { withName } from '../policy';
 import type { HeldNotice } from './app';
 import { constantTimeEqual } from './keys';
 import type { ProposalNotice } from './proposals';
@@ -213,14 +214,15 @@ export function span(ms: number): string {
 
 /**
  * The words of a notice. Every part is the hub's own text, or a name the hub
- * has checked: a bot id or a topic. Nothing in it is a bot's text.
+ * has checked: a bot id, the owner's name for that bot, or a topic. Nothing
+ * in it is a bot's text.
  */
 export function noticeText(notice: HeldNotice, now: number): string {
   const what = notice.kind === 'reply' ? 'A reply' : 'A message';
   return [
     `${what} waits for your answer.`,
-    `From: ${notice.from}`,
-    `To: ${notice.to}`,
+    `From: ${withName(notice.from, notice.from_name)}`,
+    `To: ${withName(notice.to, notice.to_name)}`,
     `Topic: ${notice.topic}`,
     '',
     `The buttons work for ${span(Date.parse(notice.links_expire_at) - now)}. ` +
@@ -230,11 +232,11 @@ export function noticeText(notice: HeldNotice, now: number): string {
 
 /**
  * The words of a notice about rules a bot suggested. Only the hub's words,
- * a bot id and counts: never the suggested file or the bot's note.
+ * a bot id with the owner's name for it, and counts: never the suggested file or the bot's note.
  */
 export function proposalNoticeText(notice: ProposalNotice, now: number): string {
   return [
-    `${notice.from} suggests new rules.`,
+    `${withName(notice.from, notice.from_name)} suggests new rules.`,
     `It adds ${String(notice.added)} and removes ${String(notice.removed)} of the things your rules say.`,
     ...(notice.widens ? ['It lets more through than your rules do now.'] : []),
     '',

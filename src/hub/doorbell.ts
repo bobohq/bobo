@@ -203,6 +203,8 @@ export interface RingerDeps {
   /** Doorbells the owner set on the setup page, opened when a ring is due. See doorbell-keep.ts. */
   kept?: (bot: BotId) => Promise<Doorbell | undefined>;
   now: () => Date;
+  /** What the owner calls a bot, if it has a name. It rings beside the id. */
+  nameOf?: (bot: BotId) => Promise<string | undefined>;
   /** Only tests pass one. */
   fetch?: typeof fetch;
   /** Waits this many milliseconds. Only tests pass one. */
@@ -240,9 +242,17 @@ export function doorbellRinger(deps: RingerDeps): Ring {
     if (doorbell === undefined) return;
     const at = deps.now();
     last.set(bot, at.getTime());
+    // A ring without the name is as good: nothing about names may stop one.
+    const name = await deps.nameOf?.(bot).catch(() => undefined);
     const id = `ring_${crypto.randomUUID()}`;
     const timestamp = String(Math.floor(at.getTime() / 1000));
-    const body = JSON.stringify({ type: 'message.received', bot, at: at.toISOString(), hint: RING_HINT });
+    const body = JSON.stringify({
+      type: 'message.received',
+      bot,
+      ...(name === undefined ? {} : { name }),
+      at: at.toISOString(),
+      hint: RING_HINT,
+    });
     try {
       await send(doorbell.url, {
         method: 'POST',

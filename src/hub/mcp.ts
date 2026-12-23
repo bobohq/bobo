@@ -9,7 +9,7 @@ import { describeRuleFile, peersOf, type Peer } from '../policy';
 import { PRODUCT_NAME } from './brand';
 import { MAX_INBOX_LIMIT, readInbox } from './envelope';
 import type { Caller } from './keys';
-import { NAME_PATTERN } from './names';
+import { NAME_PATTERN, namesInUse } from './names';
 import { submit, type PipelineDeps, type Receipt } from './pipeline';
 import { MAX_NOTE_BYTES, maySuggest, propose, readProposal, type ProposalNotice } from './proposals';
 import { MAX_RULE_FILE_BYTES } from './rules';
@@ -101,10 +101,13 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
     {
       title: 'Who am I',
       description:
-        'Returns the bot id this connection is signed in as, and the three risk facts its owner gave for it. Reads nothing else and changes nothing.',
+        'Returns the bot id this connection is signed in as, the name its owner calls it by, if it has one, and ' +
+        'the three risk facts its owner gave for it. The id is what counts; the name is only for people. ' +
+        'Reads nothing else and changes nothing.',
       outputSchema: z.object({
         hub: z.string(),
         id: z.string(),
+        name: z.string().optional(),
         facts: z.object({
           reads_untrusted: z.boolean(),
           holds_sensitive: z.boolean(),
@@ -113,16 +116,19 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       }),
       annotations: READ_ONLY,
     },
-    () =>
-      jsonResult({
+    async () => {
+      const name = (await namesInUse(deps.loadRules)).get(caller.id);
+      return jsonResult({
         hub: PRODUCT_NAME,
         id: caller.id,
+        ...(name === undefined ? {} : { name }),
         facts: {
           reads_untrusted: caller.facts.reads_untrusted,
           holds_sensitive: caller.facts.holds_sensitive,
           acts_outside: caller.facts.acts_outside,
         },
-      }),
+      });
+    },
   );
 
   server.registerTool(
@@ -131,12 +137,14 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       title: 'List peers',
       description:
         "Lists the bots you may send messages to, and on which topics, under the owner's rules. " +
+        '"bot" is the id to send to. "name", when there is one, is what the owner calls that bot: ' +
+        'use it to find the id when the owner says the name. ' +
         'When "any_topic" is true, a rule opens every topic for that bot. A bot or topic that is ' +
         'not listed is blocked. A listed message can still be held for the owner or blocked for ' +
         'what it contains. Changes nothing.',
       outputSchema: z.object({
         peers: z.array(
-          z.object({ bot: z.string(), topics: z.array(z.string()), any_topic: z.boolean() }),
+          z.object({ bot: z.string(), name: z.string().optional(), topics: z.array(z.string()), any_topic: z.boolean() }),
         ),
       }),
       annotations: READ_ONLY,
@@ -153,7 +161,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
         "The owner's rules decide what happens, and anything they do not list is blocked. " +
         RECEIPT_HELP,
       inputSchema: z.object({
-        to: nameSchema.describe('The bot to send to, as list_peers names it.'),
+        to: nameSchema.describe('The id of the bot to send to: "bot" in list_peers, never its "name".'),
         topic: nameSchema.describe('What the message is about, as list_peers names it.'),
         text: z.string().describe('The message.'),
       }),
@@ -313,9 +321,11 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
             const waiting = await readProposal(deps.store, deps.now().getTime());
             if (deps.onProposal !== undefined && waiting?.id === result.proposal_id) {
               try {
+                const name = (await namesInUse(deps.loadRules)).get(waiting.from);
                 await deps.onProposal({
                   id: waiting.id,
                   from: waiting.from,
+                  ...(name === undefined ? {} : { from_name: name }),
                   added: result.changes.added.length,
                   removed: result.changes.removed.length,
                   widens: result.changes.widens,

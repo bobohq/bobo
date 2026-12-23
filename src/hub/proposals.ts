@@ -28,6 +28,8 @@ export interface ProposalNotice {
   id: string;
   /** The bot that suggested it. */
   from: string;
+  /** What the owner calls it in the rules in use, never in the suggestion. */
+  from_name?: string;
   added: number;
   removed: number;
   /** The suggestion lets more through than the rules in use. */
@@ -163,4 +165,10 @@ export async function takeProposal(store: Store, id: string, now: number): Promi
   // Another suggestion replaced it in the meantime: put that one back.
   await store.kvPut(PROPOSAL_KEY, value, Date.parse(taken.expires_at));
   return undefined;
+}
+
+/** Lets a suggestion that was taken wait again, unless a newer one waits by now. */
+export async function putBackProposal(store: Store, proposal: Proposal, now: number): Promise<void> {
+  if ((await readProposal(store, now)) !== undefined) return;
+  await store.kvPut(PROPOSAL_KEY, JSON.stringify(proposal), Date.parse(proposal.expires_at));
 }

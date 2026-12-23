@@ -34,6 +34,7 @@ import type { Evaluate } from './decide';
 import { doorbellKeeper } from './doorbell-keep';
 import { doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, type Caller } from './keys';
+import { namesInUse } from './names';
 import { buildMcpServer, type McpDeps } from './mcp';
 import { ownerRulesRoutes } from './owner-rules';
 import { ownerSetupRoutes } from './owner-setup';
@@ -125,6 +126,9 @@ export interface HeldNotice extends LinkPair {
   kind: 'message' | 'reply';
   from: string;
   to: string;
+  /** What the owner calls the two bots, if they have names. */
+  from_name?: string;
+  to_name?: string;
   topic: string;
   /** ISO 8601. When the message stops waiting. */
   expires_at: string;
@@ -158,6 +162,8 @@ export function createHub(options: HubOptions): Hub {
   const fromComputer = options.doorbells ?? new Map<BotId, Doorbell>();
   // Doorbells the owner sets on the setup page are sealed under the approval secret. See doorbell-keep.ts.
   const keeper = doorbellKeeper(options.store, options.approvalSecret, now);
+  /** What the owner calls each bot, from the rule file in use at that moment. */
+  const names = () => namesInUse(options.loadRules);
   const ring =
     fromComputer.size === 0 && keeper === undefined
       ? undefined
@@ -165,6 +171,7 @@ export function createHub(options: HubOptions): Hub {
           doorbells: fromComputer,
           ...(keeper === undefined ? {} : { kept: (bot: BotId) => keeper.ring(bot) }),
           now,
+          nameOf: async (bot) => (await names()).get(bot),
           ...(options.doorbellFetch === undefined ? {} : { fetch: options.doorbellFetch }),
           ...(options.waitUntil === undefined ? {} : { waitUntil: options.waitUntil }),
         });
@@ -187,11 +194,15 @@ export function createHub(options: HubOptions): Hub {
           onHeld: async (message) => {
             const at = now().getTime();
             if (!isWaiting(message, at)) return;
+            const known = await names();
+            const [fromName, toName] = [known.get(message.from), known.get(message.to)];
             await onHeld({
               id: message.id,
               kind: message.kind,
               from: message.from,
               to: message.to,
+              ...(fromName === undefined ? {} : { from_name: fromName }),
+              ...(toName === undefined ? {} : { to_name: toName }),
               topic: message.topic,
               expires_at: message.held.expires_at,
               ...(await linkPair(links, message, at, linkMs)),
@@ -294,7 +305,7 @@ export function createHub(options: HubOptions): Hub {
   );
 
   // What happened, for the owner's phone. See owner-log.ts.
-  app.route('/', ownerLogRoutes({ store: options.store, now }));
+  app.route('/', ownerLogRoutes({ store: options.store, now, names }));
 
   app.notFound(() => refusal(404, 'not found'));
   // An unexpected error says nothing about itself to the caller.

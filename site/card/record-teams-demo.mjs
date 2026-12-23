@@ -122,14 +122,27 @@ const expectThat = (what, actual, expected) => {
 const startBrowser = async (profile) => {
   const binary = BROWSERS.find((candidate) => candidate !== undefined && existsSync(candidate));
   if (binary === undefined) throw new Error('no browser: set BROWSER to the path of Chrome or Edge');
-  const child = spawn(binary, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']);
+  // Private, and without the sign-in Edge does by itself on Windows: the profile must hold nothing of the person who records.
+  const child = spawn(binary, ['--headless=new', '--inprivate', '--incognito', '--disable-features=msImplicitSignin', '--disable-sync', '--disable-gpu', '--hide-scrollbars', '--allow-file-access-from-files', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank']);
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let tries = 0; !existsSync(portFile); tries += 1) {
     if (tries > 200) throw new Error('the browser did not start');
     await sleep(100);
   }
-  const port = (await readFile(portFile, 'utf8')).split('\n')[0];
-  return { child, port };
+  const [port, address] = (await readFile(portFile, 'utf8')).split('\n');
+  /** Asks it to close: Edge can start itself again under another process id, which a kill would miss. */
+  const close = async () => {
+    const socket = new globalThis.WebSocket(`ws://127.0.0.1:${port}${address}`);
+    await Promise.race([
+      new Promise((resolve) => {
+        socket.addEventListener('open', () => socket.send(JSON.stringify({ id: 1, method: 'Browser.close' })), { once: true });
+        for (const end of ['close', 'error']) socket.addEventListener(end, resolve, { once: true });
+      }),
+      sleep(5000),
+    ]);
+    child.kill();
+  };
+  return { port, close };
 };
 
 const openTab = async (port) => {
@@ -170,7 +183,11 @@ const openTab = async (port) => {
     },
     untilLoaded,
     evaluate: async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result.value,
-    shot: async () => Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
+    // In front first: a private window draws only the tab in front, and a picture of another never comes.
+    shot: async () => {
+      await send('Page.bringToFront');
+      return Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+    },
     close: () => socket.close(),
   };
 };
@@ -251,7 +268,7 @@ const record = async () => {
     await phone.evaluate("document.querySelector('form.deny').scrollIntoView({ block: 'end' }), true");
     await sleep(150);
     screen = await phoneShot();
-    await frame('Below it: the whole text, and two buttons.', 3);
+    await frame('Below it: why it waits, and two buttons.', 3);
     await phone.evaluate("document.querySelector('form.allow button').click(), true");
     await phone.untilLoaded();
     screen = await phoneShot();
@@ -269,7 +286,7 @@ const record = async () => {
     phone.close();
   } finally {
     hub.child.kill();
-    browser.child.kill();
+    await browser.close();
     await sleep(500);
     await rm(work, { recursive: true, force: true }).catch(() => undefined);
   }

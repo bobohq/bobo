@@ -164,6 +164,10 @@ function oneOf<const T extends string>(row: SqlRow, column: string, allowed: rea
 
 const flag = (value: boolean): number => (value ? 1 : 0);
 
+/** A limit that is not a number shows nothing. One past what SQLite counts in shows everything. */
+const wholeLimit = (limit: number): number =>
+  Number.isNaN(limit) ? 0 : Math.min(Math.max(0, Math.floor(limit)), Number.MAX_SAFE_INTEGER);
+
 function botIn(row: SqlRow): BotRecord {
   return {
     id: textIn(row, 'id'),
@@ -444,11 +448,7 @@ export class SqlStore implements Store {
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
     return this.#answer(() => {
       if (!isExact(bot)) return [];
-      // A limit that is not a number shows nothing. One past what SQLite
-      // counts in shows everything.
-      const limit = Number.isNaN(page.limit)
-        ? 0
-        : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
+      const limit = wholeLimit(page.limit);
 
       // The cursor counts only if it is a message in this bot's own inbox.
       // Without one, the newest page is read from its end and turned round.
@@ -498,6 +498,24 @@ export class SqlStore implements Store {
         [bot, arrival],
       );
       return row === undefined ? 0 : integerIn(row, 'n');
+    });
+  }
+
+  listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]> {
+    return this.#answer(() => {
+      if (!isExact(bot)) return [];
+      return this.#db
+        .query(
+          `SELECT m.id, m.sent_at
+           FROM (SELECT id, kind, sent_at, arrival FROM messages
+                 WHERE to_bot = ? AND state = 'delivered'
+                 ORDER BY arrival DESC LIMIT ?) m
+           WHERE m.kind = 'message'
+             AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.in_reply_to = m.id)
+           ORDER BY m.arrival`,
+          [bot, wholeLimit(among)],
+        )
+        .map((row) => ({ id: textIn(row, 'id'), sent_at: textIn(row, 'sent_at') }));
     });
   }
 
@@ -552,10 +570,7 @@ export class SqlStore implements Store {
 
   readLogBackward(page: LogPage): Promise<LogEntry[]> {
     return this.#answer(() => {
-      // As in listInbox: a limit that is not a number shows nothing.
-      const limit = Number.isNaN(page.limit)
-        ? 0
-        : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
+      const limit = wholeLimit(page.limit);
       if (page.before !== undefined && Number.isNaN(page.before)) return [];
       const before =
         page.before === undefined

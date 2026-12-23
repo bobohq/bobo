@@ -694,7 +694,10 @@ describe('docs pages: honest about what exists', () => {
     expect(read('src/hub/waiting.ts')).toContain('export const DEFAULT_WAIT_SECONDS = 20;');
     expect(read('src/hub/waiting.ts')).toContain('export const MAX_WAIT_SECONDS = 25;');
     expect(words).toContain('20 seconds unless the bot asks for more, and 25 at most.');
-    expect(read('src/hub/mcp.ts')).toContain("status: z.enum(['answered', 'held', 'refused', 'waiting', 'unknown']),");
+    expect(read('src/hub/mcp.ts')).toContain(
+      "status: z.enum(['answered', 'held', 'denied', 'expired', 'blocked', 'waiting', 'unknown']),",
+    );
+    for (const word of ['inbox_waiting', 'held', 'denied', 'expired', 'blocked']) expect(words).toContain(`"${word}"`);
     // The rule-file problem is what parseRuleFile says of the line the page gives.
     const line = /whose second line is ([^\n]*?) answers/.exec(words)?.[1] ?? '';
     const parsed = parseRuleFile(`bots:\n${line}\n`);

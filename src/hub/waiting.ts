@@ -5,8 +5,17 @@
 // a message of another bot, a reply, or an id that does not exist are all
 // "unknown", in the same words, so the tool tells a bot nothing about other
 // bots' messages.
+//
+// Two bots that ask each other at once would both wait for nothing. So a wait
+// ends early when a message waits in the caller's own inbox, with
+// `inbox_waiting`. A bot may leave a message unanswered on purpose, so for one
+// question each message ends a wait early once. Which ones it has told of is
+// kept in memory only: if that is lost, a wait ends early once more.
 
+import type { BotId } from '../policy';
 import type { Store, StoredMessage } from '../store';
+import { isWaiting } from './approvals';
+import { decide, type DecideDeps } from './decide';
 import { INBOX_NOTICE, toEnvelope, type Envelope } from './envelope';
 import type { Caller } from './keys';
 
@@ -15,20 +24,30 @@ export const MAX_WAIT_SECONDS = 25;
 export const DEFAULT_WAIT_SECONDS = 20;
 /** How often the store is read while waiting. */
 export const POLL_MS = 500;
+/** An unanswered message counts as waiting if it was sent at most this long before the question. */
+export const RECENT_MS = 10 * 60 * 1000;
+/** How many of the newest messages of the inbox are looked at. */
+const AMONG = 20;
+/** For how many questions of one store it is remembered what a wait has told of. */
+const REMEMBERED = 500;
 
 export type ReplyWait =
   /** The answer arrived. */
   | { status: 'answered'; notice: string; reply: Envelope }
   /** The question or its answer waits for the owner. */
-  | { status: 'held' }
-  /** The owner denied the question or its answer, or its time ran out. */
-  | { status: 'refused' }
+  | { status: 'held'; inbox_waiting?: true }
+  /** The owner denied the question or its answer. */
+  | { status: 'denied' }
+  /** The question or its answer waited for the owner until its time ran out. */
+  | { status: 'expired' }
+  /** The owner's rules no longer let an answer through, whatever it says. */
+  | { status: 'blocked' }
   /** No answer yet. The bot may call again. */
-  | { status: 'waiting' }
+  | { status: 'waiting'; inbox_waiting?: true }
   /** Not a message the caller sent. */
   | { status: 'unknown' };
 
-export interface WaitDeps {
+export interface WaitDeps extends DecideDeps {
   store: Store;
   now: () => Date;
   /** Waits this many milliseconds. Only tests pass one. */
@@ -40,27 +59,85 @@ const pause = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-const ENDED: readonly StoredMessage['state'][] = ['denied', 'expired'];
+/** Where a question stands: with an answer or an end to tell, or open. */
+type Standing = { found: ReplyWait } | { open: StoredMessage };
 
-/** Where the question stands now, or `undefined` while there is no answer yet. */
-async function look(store: Store, caller: Caller, messageId: string): Promise<ReplyWait | undefined> {
+/** How a message that is not delivered stands. The time is compared here: the store learns of it later. */
+function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | 'expired' {
+  if (message.state === 'denied') return 'denied';
+  return isWaiting(message, now) ? 'held' : 'expired';
+}
+
+async function look({ store, now }: WaitDeps, caller: Caller, messageId: string): Promise<Standing> {
   const question = await store.getMessage(messageId);
-  if (question?.kind !== 'message' || question.from !== caller.id) return { status: 'unknown' };
-  if (ENDED.includes(question.state)) return { status: 'refused' };
+  if (question?.kind !== 'message' || question.from !== caller.id) return { found: { status: 'unknown' } };
+  if (question.state !== 'delivered') return { found: { status: undelivered(question, now().getTime()) } };
 
   const reply = await store.findReply(messageId);
-  if (reply === undefined || reply.to !== caller.id) {
-    return question.state === 'pending' ? { status: 'held' } : undefined;
+  if (reply === undefined || reply.to !== caller.id) return { open: question };
+  if (reply.state !== 'delivered') return { found: { status: undelivered(reply, now().getTime()) } };
+  return { found: { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) } };
+}
+
+/** The policy's reasons that close a line whatever the text says. */
+const CLOSES: ReadonlySet<string> = new Set(['rule', 'no_rule', 'unknown_bot', 'invalid_rules']);
+
+/**
+ * Whether the rules as they are now block every answer to a question. It is
+ * the caller's own line, which `list_peers` shows it too. A reason that
+ * depends on the text, or an error, is not told: it says nothing about the next answer.
+ */
+async function closed(deps: WaitDeps, question: StoredMessage): Promise<boolean> {
+  const { outcome, reasons } = await decide(deps, {
+    kind: 'reply',
+    from: question.to,
+    to: question.from,
+    topic: question.topic,
+    text: '',
+  });
+  return outcome === 'block' && reasons.some((reason) => CLOSES.has(reason.code));
+}
+
+const toldOf = new WeakMap<Store, Map<string, Set<string>>>();
+
+/** The messages that waits for this question have told of. The oldest question is forgotten when there are too many. */
+function told(store: Store, question: string): Set<string> {
+  let questions = toldOf.get(store);
+  if (questions === undefined) {
+    questions = new Map<string, Set<string>>();
+    toldOf.set(store, questions);
   }
-  if (reply.state === 'delivered') return { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) };
-  if (reply.state === 'pending') return { status: 'held' };
-  return { status: 'refused' };
+  let messages = questions.get(question);
+  if (messages === undefined) {
+    messages = new Set<string>();
+    questions.set(question, messages);
+    const [oldest] = questions.keys();
+    if (questions.size > REMEMBERED && oldest !== undefined) questions.delete(oldest);
+  }
+  return messages;
+}
+
+/** Finds what waits in the caller's inbox, beside the wait for one question. */
+function inboxWatch(store: Store, bot: BotId): (question: StoredMessage) => Promise<string[]> {
+  let atStart: ReadonlySet<string> | undefined;
+  return async (question) => {
+    const unanswered = await store.listUnanswered(bot, AMONG);
+    atStart ??= new Set(unanswered.map(({ id }) => id));
+    const since = Date.parse(question.sent_at) - RECENT_MS;
+    // One that came during this call counts too, however long ago it was
+    // sent: the owner may have just allowed it.
+    return unanswered
+      .filter(({ id, sent_at }) => atStart?.has(id) !== true || Date.parse(sent_at) >= since)
+      .map(({ id }) => id);
+  };
 }
 
 /**
  * Waits up to `seconds` for the answer to `messageId` and returns as soon as
- * there is one. A question or an answer that waits for the owner returns
- * `held` at once: the owner may take far longer than a call can wait.
+ * there is one, or as soon as a message waits in the caller's own inbox that
+ * no wait for this question has told of. A question or an answer that waits
+ * for the owner returns `held` at once: the owner may take far longer than a
+ * call can wait.
  */
 export async function waitForReply(
   deps: WaitDeps,
@@ -71,13 +148,24 @@ export async function waitForReply(
   const sleep = deps.sleep ?? pause;
   const wait = Math.min(Math.max(0, Math.floor(seconds)), MAX_WAIT_SECONDS) * 1000;
   const until = deps.now().getTime() + wait;
+  const inbox = inboxWatch(deps.store, caller.id);
   // Bounded by count as well as by the clock, so a clock that stands still
   // cannot keep a call open.
-  for (let looks = Math.ceil(wait / POLL_MS); ; looks -= 1) {
-    const found = await look(deps.store, caller, messageId);
-    if (found !== undefined) return found;
+  const most = Math.ceil(wait / POLL_MS);
+  for (let looks = most; ; looks -= 1) {
+    const standing = await look(deps, caller, messageId);
+    if ('found' in standing) return standing.found;
+    const { open } = standing;
     const left = until - deps.now().getTime();
-    if (left <= 0 || looks <= 0) return { status: 'waiting' };
+    const last = left <= 0 || looks <= 0;
+    // Reading the rules costs more than reading the store: at the start and at the end is enough.
+    if ((looks === most || last) && (await closed(deps, open))) return { status: 'blocked' };
+
+    const mail = await inbox(open);
+    const known = told(deps.store, messageId);
+    const news = mail.some((id) => !known.has(id));
+    for (const id of mail) known.add(id);
+    if (news || last) return { status: 'waiting', ...(mail.length === 0 ? {} : { inbox_waiting: true }) };
     await sleep(Math.min(POLL_MS, left));
   }
 }

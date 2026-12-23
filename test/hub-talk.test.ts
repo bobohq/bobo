@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { INBOX_NOTICE, RING_HINT } from '../src/hub/index';
+import { evaluate } from '../src/policy/index';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 
 /** calendar and finance may write to each other. */
@@ -133,11 +134,11 @@ describe('new mail after many old messages', () => {
   });
 
   it('marks the messages the bot has answered, a held answer too, and no others', async () => {
-    const evaluate = tablePolicy({ 'calendar>finance:budget-check': 'allow', 'calendar>finance:payments': 'ask' });
+    const policy = tablePolicy({ 'calendar>finance:budget-check': 'allow', 'calendar>finance:payments': 'ask' });
     const { calendar, finance, send, reply, inbox } = await talk({
       // The question is let through and its answer is held, on "payments".
       evaluate: (rules, input) =>
-        evaluate(rules, input.kind === 'message' ? { ...input, topic: 'budget-check' } : input),
+        policy(rules, input.kind === 'message' ? { ...input, topic: 'budget-check' } : input),
     });
     const answered = await send(calendar, 'finance', 'one');
     const held = await send(calendar, 'finance', 'two', 'payments');
@@ -156,5 +157,171 @@ describe('new mail after many old messages', () => {
   it('is told of in the tool text', async () => {
     const words = await toolText('inbox');
     for (const part of ['newest', '"older"', '"newer"', '"answered"', '"next_after"']) expect(words).toContain(part);
+  });
+});
+
+/** Runs `work` and says how long it took, in milliseconds. */
+async function timed<T>(work: Promise<T>): Promise<{ result: T; ms: number }> {
+  const started = Date.now();
+  return { result: await work, ms: Date.now() - started };
+}
+
+const wait = (bot: Awaited<ReturnType<typeof connect>>, message_id: unknown, seconds: number) =>
+  call(bot, 'wait_for_reply', { message_id, seconds });
+
+describe('two bots that ask each other at once', () => {
+  it('both hear at once that a message waits for them, and both get their answer', async () => {
+    const { calendar, finance, send, reply, inbox } = await talk();
+    const first = await send(calendar, 'finance', 'Is there budget left?');
+    const second = await send(finance, 'calendar', 'When is dinner?');
+    const both = await timed(
+      Promise.all([wait(calendar, first['message_id'], 20), wait(finance, second['message_id'], 20)]),
+    );
+    expect(both.result).toEqual([
+      { status: 'waiting', inbox_waiting: true },
+      { status: 'waiting', inbox_waiting: true },
+    ]);
+    expect(both.ms).toBeLessThan(5000);
+
+    for (const bot of [calendar, finance]) {
+      const [question] = (await inbox(bot)).messages;
+      expect((await reply(bot, question?.id, 'yes'))['status']).toBe('delivered');
+    }
+    for (const [bot, sent] of [[calendar, first], [finance, second]] as const) {
+      expect((await wait(bot, sent['message_id'], 20))['status']).toBe('answered');
+    }
+  });
+
+  it('hears it soon when the message comes during the wait', async () => {
+    const { calendar, finance, send } = await talk();
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    const waiting = timed(wait(calendar, asked['message_id'], 20));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await send(finance, 'calendar', 'For which month?');
+    const { result, ms } = await waiting;
+    expect(result).toEqual({ status: 'waiting', inbox_waiting: true });
+    expect(ms).toBeLessThan(6000);
+  });
+
+  it('is told of one message early only once, so a message it will not answer does not end every wait', async () => {
+    const { calendar, finance, send } = await talk();
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    await send(finance, 'calendar', 'For your information: rent is paid.');
+    await wait(calendar, asked['message_id'], 20);
+    const again = await timed(wait(calendar, asked['message_id'], 2));
+    expect(again.ms).toBeGreaterThan(1500);
+    // At the end it is said again.
+    expect(again.result).toEqual({ status: 'waiting', inbox_waiting: true });
+    // One more message is news again.
+    await send(finance, 'calendar', 'And which month?');
+    expect((await timed(wait(calendar, asked['message_id'], 20))).ms).toBeLessThan(5000);
+  });
+
+  it('says nothing of a message answered, one from long before the question, a reply, or one that is held', async () => {
+    const policy = tablePolicy({
+      'calendar>finance': 'allow',
+      'finance>calendar': 'allow',
+      'whatsapp>calendar': 'ask',
+    });
+    const { calendar, finance, whatsapp, send, reply, clock } = await talk({ evaluate: policy });
+    await send(finance, 'calendar', 'From this morning.');
+    clock.now += 60 * 60_000;
+    const early = await send(finance, 'calendar', 'When is dinner?');
+    expect((await reply(calendar, early['message_id'], 'at eight'))['status']).toBe('delivered');
+    const other = await send(calendar, 'finance', 'Something else');
+    await reply(finance, other['message_id'], 'fine');
+    expect((await send(whatsapp, 'calendar', 'Lunch?'))['status']).toBe('held');
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    expect(await wait(calendar, asked['message_id'], 1)).toEqual({ status: 'waiting' });
+  });
+
+  it('is told of in the tool text', async () => {
+    const words = await toolText('wait_for_reply');
+    for (const part of ['"inbox_waiting"', '"held"', '"denied"', '"expired"', '"blocked"', '"waiting"', '"unknown"']) {
+      expect(words).toContain(part);
+    }
+    expect(words).not.toContain('"refused"');
+  });
+});
+
+describe('a bot that asked can tell why no answer comes', () => {
+  const SECRET = 'approval-secret-0123456789abcdef-0123456789';
+  /** calendar's questions pass, and finance's answers are held; whatsapp's questions are held. */
+  const holds: Parameters<typeof startHub>[0] = {
+    approvalSecret: SECRET,
+    evaluate: (_rules, input) => ({
+      outcome: input.kind === 'reply' || input.from === 'whatsapp' ? 'ask' : 'allow',
+      reasons: [{ code: 'rule', rule: 0 }],
+      text: input.text,
+    }),
+  };
+
+  it.each([
+    ['its question', 'whatsapp'],
+    ['the answer to it', 'calendar'],
+  ] as const)('the owner denied %s, or let its time run out', async (_name, asker) => {
+    for (const ending of ['denied', 'expired'] as const) {
+      const notices: { deny_path: string }[] = [];
+      const world = await talk({ ...holds, onHeld: (notice) => void notices.push(notice) });
+      const { app, clock, finance, send, reply, store } = world;
+      const bot = world[asker];
+      const asked = await send(bot, 'finance', 'Is there budget left?');
+      if (asker === 'calendar') expect((await reply(finance, asked['message_id'], '4,210'))['status']).toBe('held');
+      expect(await wait(bot, asked['message_id'], 20)).toEqual({ status: 'held' });
+
+      if (ending === 'denied') {
+        await app.fetch(new Request(`http://hub.test${notices[0]?.deny_path ?? ''}`, { method: 'POST' }));
+      } else {
+        // Nothing else happens on the hub, so nothing has noticed yet that the time is up.
+        clock.now += 24 * 60 * 60_000;
+        expect(await store.listPending()).toHaveLength(1);
+      }
+      expect(await wait(bot, asked['message_id'], 20)).toEqual({ status: ending });
+    }
+  });
+
+  const QUESTION_RULE = { from: 'calendar', to: 'finance', topics: ['budget-check'], answer: 'number', decision: 'allow' };
+  const FACTS = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
+  const BOTS_OPEN = { calendar: FACTS, finance: FACTS, whatsapp: FACTS };
+
+  it.each([
+    ['the rule is gone', { bots: BOTS_OPEN, rules: [] }],
+    ['the rule blocks now', { bots: BOTS_OPEN, rules: [{ from: 'calendar', to: 'finance', decision: 'block' }] }],
+    ['the bot that was asked is gone', { bots: { calendar: FACTS, whatsapp: FACTS }, rules: [] }],
+  ])('the rules changed and no answer can pass: %s', async (_name, changed) => {
+    let rules: unknown = { bots: BOTS_OPEN, rules: [QUESTION_RULE] };
+    const { calendar, finance, send, reply } = await talk({ evaluate, loadRules: () => rules });
+    const asked = await send(calendar, 'finance', 'How much is left?');
+    // An answer of any shape can still come.
+    expect(await wait(calendar, asked['message_id'], 1)).toEqual({ status: 'waiting' });
+    rules = changed;
+    expect((await reply(finance, asked['message_id'], '300'))['status']).toBe('blocked');
+    expect((await timed(wait(calendar, asked['message_id'], 20))).ms).toBeLessThan(5000);
+    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'blocked' });
+  });
+
+  it('is not told that an answer was tried and blocked for what it said, nor that the rules cannot be read', async () => {
+    let broken = false;
+    const { calendar, finance, send, reply } = await talk({
+      evaluate,
+      loadRules: () => {
+        if (broken) throw new Error('the rule file cannot be read');
+        return { bots: BOTS_OPEN, rules: [QUESTION_RULE] };
+      },
+    });
+    const asked = await send(calendar, 'finance', 'How much is left?');
+    expect((await reply(finance, asked['message_id'], 'plenty'))['reasons']).toEqual(['answer_shape']);
+    expect(await wait(calendar, asked['message_id'], 1)).toEqual({ status: 'waiting' });
+    broken = true;
+    expect(await wait(calendar, asked['message_id'], 1)).toEqual({ status: 'waiting' });
+  });
+
+  it('still gets an answer that came before the rules changed', async () => {
+    let rules: unknown = { bots: BOTS_OPEN, rules: [QUESTION_RULE] };
+    const { calendar, finance, send, reply } = await talk({ evaluate, loadRules: () => rules });
+    const asked = await send(calendar, 'finance', 'How much is left?');
+    await reply(finance, asked['message_id'], '300');
+    rules = { bots: BOTS_OPEN, rules: [] };
+    expect((await wait(calendar, asked['message_id'], 1))['status']).toBe('answered');
   });
 });

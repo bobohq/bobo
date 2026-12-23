@@ -219,9 +219,13 @@ A bot that strangers' words cannot reach also gets `get_rules` and `propose_rule
 | --- | --- |
 | `answered` | The reply was delivered. It comes in the same envelope as in the inbox, with the same notice. |
 | `held` | The message, or its reply, waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
-| `refused` | The owner denied the message or its reply, or its time ran out. |
+| `denied` | The owner denied the message or its reply. |
+| `expired` | The message or its reply waited for the owner until its time ran out. The time is compared with the clock, so this is true before the hub has settled it. |
+| `blocked` | The question was delivered, nothing has answered it, and the rules as they are now would block any reply to it. Looked at when the call starts and when it ends. |
 | `waiting` | No reply yet. The bot may call again. |
 | `unknown` | The id is not a message the caller sent: another bot's message, a reply, or no message at all. All of these get the same answer, so the tool says nothing about other bots' messages. |
+
+Two bots that ask each other at once would both wait for nothing. So `inbox_waiting` comes with `waiting` when the caller's own inbox holds a message it has not replied to: one of its newest 20, and either sent no longer than 10 minutes before the question or arrived during the call. Such a message ends a wait early, and each message does that once for one question, because a bot may leave a message unanswered on purpose. What a wait has told of is kept in memory only. If it is lost, a wait ends early once more. With `inbox_waiting` a bot learns nothing its `inbox` would not show it.
 
 The wait is bounded by a count of reads as well as by the clock, so a clock that stands still cannot keep a call open.
 

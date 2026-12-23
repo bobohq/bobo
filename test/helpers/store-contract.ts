@@ -317,6 +317,32 @@ export function storeContract(name: string, open: () => Store): void {
       }
     });
 
+    it('lists the newest messages of an inbox that its bot has not replied to', async () => {
+      const store = open();
+      const old = message({ sent_at: '2026-12-01T08:00:00.000Z' });
+      const answered = message();
+      const heldAnswer = message();
+      const theirs = message({ to: 'assistant' });
+      const held = message({ state: 'pending' });
+      const question = message({ from: 'finance', to: 'calendar' });
+      const news = message({ kind: 'reply', from: 'calendar', to: 'finance', in_reply_to: question.id });
+      const open1 = message();
+      const all = [old, answered, heldAnswer, theirs, held, question, news, open1];
+      for (const stored of all) await save(store, stored);
+      const reply = (to: StoredMessage, state: StoredMessage['state']) =>
+        message({ kind: 'reply', from: 'finance', to: 'calendar', in_reply_to: to.id, state });
+      await save(store, reply(answered, 'delivered'));
+      await save(store, reply(heldAnswer, 'pending'));
+      expect(await store.listUnanswered('finance', 10)).toEqual([
+        { id: old.id, sent_at: old.sent_at },
+        { id: open1.id, sent_at: open1.sent_at },
+      ]);
+      // Only among the newest: a reply and an answered message take their places too.
+      expect(await store.listUnanswered('finance', 4)).toEqual([{ id: open1.id, sent_at: open1.sent_at }]);
+      expect(await store.listUnanswered('finance', 0)).toEqual([]);
+      expect(await store.listUnanswered('nobody', 10)).toEqual([]);
+    });
+
     it('finds the reply to a message, in whatever state, and nothing for others', async () => {
       const store = open();
       const question = message();

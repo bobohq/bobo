@@ -102,6 +102,13 @@ export class MemoryStore implements Store {
     return Promise.resolve('before' in side ? at : inbox.length - at - 1);
   }
 
+  async listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]> {
+    const answered = new Set(this.#messages.map((m) => m.in_reply_to));
+    return (await this.listInbox(bot, { limit: among }))
+      .filter((m) => m.kind === 'message' && !answered.has(m.id))
+      .map(({ id, sent_at }) => ({ id, sent_at }));
+  }
+
   #inbox(bot: BotId): StoredMessage[] {
     return this.#messages.filter((m) => m.to === bot && m.state === 'delivered');
   }

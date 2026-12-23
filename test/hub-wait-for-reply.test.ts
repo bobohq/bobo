@@ -89,7 +89,7 @@ describe('wait_for_reply', () => {
     expect(result).toEqual({ status: 'held' });
   });
 
-  it('says "refused" once the owner denies the question', async () => {
+  it('says "denied" once the owner denies the question', async () => {
     const hub = await world();
     const id = await hub.ask(hub.whatsapp);
     const links = approvalLinks(SECRET);
@@ -98,7 +98,7 @@ describe('wait_for_reply', () => {
     if (message === undefined) throw new Error('not held');
     const pair = await linkPair(links, message, Date.now(), DEFAULT_LINK_MS);
     await hub.app.fetch(new Request(`http://hub.test${pair.deny_path}`, { method: 'POST' }));
-    expect(await hub.wait(hub.whatsapp, id)).toEqual({ status: 'refused' });
+    expect(await hub.wait(hub.whatsapp, id)).toEqual({ status: 'denied' });
   });
 
   it('says "unknown", in the same words, for anything that is not a message the caller sent', async () => {
@@ -160,6 +160,8 @@ describe('waitForReply', () => {
     const result = await waitForReply(
       {
         store,
+        loadRules: () => ({}),
+        evaluate: POLICY,
         now: () => new Date(clock),
         sleep: (ms) => {
           clock += ms;

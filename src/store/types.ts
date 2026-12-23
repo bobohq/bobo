@@ -209,6 +209,12 @@ export interface Store {
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]>;
   /** How many messages of `bot`'s inbox lie on one side of one of them. 0 for an id that is not in it. */
   countInbox(bot: BotId, side: InboxSide): Promise<number>;
+  /**
+   * Of the newest `among` messages in `bot`'s inbox, those it has stored no
+   * reply to, in the order they arrived. A reply cannot be answered, so none is
+   * listed. It leaves out the text, because it is asked for again and again.
+   */
+  listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]>;
   /** Every pending message, oldest first. */
   listPending(): Promise<StoredMessage[]>;
   /**

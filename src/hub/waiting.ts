@@ -5,6 +5,11 @@
 // a message of another bot, a reply, or an id that does not exist are all
 // "unknown", in the same words, so the tool tells a bot nothing about other
 // bots' messages.
+//
+// It never says that an answer is held, was denied or ran out of time. To the
+// bot that asked, that looks like no answer yet, and takes as long. Otherwise a
+// stranger could have one bot answer or stay silent, and read from another,
+// question by question, what the owner was never asked about.
 
 import type { Store, StoredMessage } from '../store';
 import { INBOX_NOTICE, toEnvelope, type Envelope } from './envelope';
@@ -19,11 +24,11 @@ export const POLL_MS = 500;
 export type ReplyWait =
   /** The answer arrived. */
   | { status: 'answered'; notice: string; reply: Envelope }
-  /** The question or its answer waits for the owner. */
+  /** The question waits for the owner. */
   | { status: 'held' }
-  /** The owner denied the question or its answer, or its time ran out. */
+  /** The owner denied the question, or its time ran out. */
   | { status: 'refused' }
-  /** No answer yet. The bot may call again. */
+  /** No answer was delivered yet. The bot may call again. */
   | { status: 'waiting' }
   /** Not a message the caller sent. */
   | { status: 'unknown' };
@@ -47,20 +52,17 @@ async function look(store: Store, caller: Caller, messageId: string): Promise<Re
   const question = await store.getMessage(messageId);
   if (question?.kind !== 'message' || question.from !== caller.id) return { status: 'unknown' };
   if (ENDED.includes(question.state)) return { status: 'refused' };
+  if (question.state === 'pending') return { status: 'held' };
 
   const reply = await store.findReply(messageId);
-  if (reply === undefined || reply.to !== caller.id) {
-    return question.state === 'pending' ? { status: 'held' } : undefined;
-  }
-  if (reply.state === 'delivered') return { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) };
-  if (reply.state === 'pending') return { status: 'held' };
-  return { status: 'refused' };
+  if (reply === undefined || reply.to !== caller.id || reply.state !== 'delivered') return undefined;
+  return { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) };
 }
 
 /**
  * Waits up to `seconds` for the answer to `messageId` and returns as soon as
- * there is one. A question or an answer that waits for the owner returns
- * `held` at once: the owner may take far longer than a call can wait.
+ * there is one. A question that waits for the owner returns `held` at once: the
+ * owner may take far longer than a call can wait.
  */
 export async function waitForReply(
   deps: WaitDeps,

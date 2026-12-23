@@ -515,7 +515,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     </details>
     <details class="topic">
     <summary><h3 id="trouble-waiting">wait_for_reply says "waiting"</h3></summary>
-    <p>No answer came while it waited: 20 seconds unless the bot asks for more, and 25 at most. The other bot has not answered yet. It learns of a message only when it reads its inbox, so tell it to read its bobo inbox and reply, then call <code>wait_for_reply</code> again with the same message. <code>"held"</code> means the message or its answer waits for you, and <code>"refused"</code> means you denied it or its time ran out.</p>
+    <p>No answer came while it waited: 20 seconds unless the bot asks for more, and 25 at most. Most often the other bot has not answered yet. It learns of a message only when it reads its inbox, so tell it to read its bobo inbox and reply, then call <code>wait_for_reply</code> again with the same message. If the answer itself is held for you, the bot is told only <code>"waiting"</code>: you find it on <code>/owner</code>. <code>"held"</code> means the bot's own message waits for you, and <code>"refused"</code> means you denied that message or its time ran out.</p>
     </details>
     <details class="topic">
     <summary><h3 id="trouble-rule-file">The hub refuses your rule file</h3></summary>

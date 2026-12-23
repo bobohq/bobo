@@ -89,7 +89,7 @@ Doorbells (`test/hub-doorbell.test.ts`):
 - Ringing never changes a delivery. Only a delivered message rings, after it is stored and logged. A ring that fails is not tried again, and rings to one bot are at least 5 seconds apart.
 - A doorbell set on the owner's setup page (`test/hub-owner-doorbell.test.ts`) needs the owner's passkey session and a form from the hub's own page. Its key is kept sealed with AES-GCM under a key derived from the approval secret, bound to the bot and the URL. The store, a backup and the log hold no usable key, and the page never shows it again. A key that no longer opens, after the approval secret changed or the URL was altered in the store, is never sent. A doorbell set with `DOORBELLS` wins and cannot be changed from the page.
 
-`wait_for_reply` only reads (`test/hub-wait-for-reply.test.ts`). It answers only for a message the caller sent: another bot's message, a reply and an id that does not exist all get the same `unknown`. It shows a reply only once it is delivered.
+`wait_for_reply` only reads (`test/hub-wait-for-reply.test.ts`). It answers only for a message the caller sent: another bot's message, a reply and an id that does not exist all get the same `unknown`. It shows a reply only once it is delivered. Until then, and after the owner denied it or its time ran out, the asking bot gets the same `waiting`, as late, as for a question nobody answered: otherwise which questions got a held answer would tell it one yes or no each (`test/attack/07-reading.test.ts`).
 
 Rate limits (`test/hub-rate.test.ts`, `test/worker-oauth.test.ts`):
 
@@ -181,7 +181,7 @@ What bobo protects, from whom, and what it does not stop. Each attack named here
 - **Words that mislead the owner.** A held message shows the owner what the bot wrote. A tricked bot can write something that looks harmless.
 - **What a bot does outside bobo.** The hub decides what passes between bots. It does not see a bot's own tools, mail or web requests.
 - **Whoever runs the hub.** Someone with control of the machine or the Cloudflare account can read the store, change the rules and answer for the owner.
-- **Traffic and timing.** A Telegram notice tells Telegram which bots and which topic. A watcher of the network can see when bots talk.
+- **Traffic and timing.** A bot that was tricked can say something by when it answers, or by not answering, on a route where its answers are free. A reply you allow carries the time it was sent. A Telegram notice tells Telegram which bots and which topic. A watcher of the network can see when bots talk.
 - **Floods past the limits.** Whoever uses up the hub-wide limit before sign-in also makes the owner wait, for up to an hour.
 - **A cut log.** Entries cut from the end of the log are detected only by an owner who kept the last hash somewhere the hub cannot write.
 - **A name that leads to a private address.** A doorbell URL is checked by its text. A public name that leads to a private address is not caught.

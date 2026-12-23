@@ -212,10 +212,12 @@ A bot that strangers' words cannot reach also gets `get_rules` and `propose_rule
 | `status` | When |
 | --- | --- |
 | `answered` | The reply was delivered. It comes in the same envelope as in the inbox, with the same notice. |
-| `held` | The message, or its reply, waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
-| `refused` | The owner denied the message or its reply, or its time ran out. |
-| `waiting` | No reply yet. The bot may call again. |
+| `held` | The message waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
+| `refused` | The owner denied the message, or its time ran out. |
+| `waiting` | No reply was delivered yet. The bot may call again. |
 | `unknown` | The id is not a message the caller sent: another bot's message, a reply, or no message at all. All of these get the same answer, so the tool says nothing about other bots' messages. |
+
+A reply that is held for the owner, that the owner denied or whose time ran out shows as `waiting`, and takes as long to come back. If it showed as anything else, whether a bot answered at all would tell the asking bot one yes or no, with the owner asked nothing yet. The owner sees such a reply on the [waiting page](#where-the-owner-finds-what-is-waiting).
 
 The wait is bounded by a count of reads as well as by the clock, so a clock that stands still cannot keep a call open.
 

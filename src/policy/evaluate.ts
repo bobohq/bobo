@@ -27,6 +27,7 @@ const isEvaluation = (input: unknown): input is Evaluation => {
   const fields = input as Record<string, unknown>;
   const { kind, from, to, topic, text } = fields;
   const passed = fields['passed_without_approval'];
+  const uncounted = fields['question_not_counted'];
   return (
     (kind === 'message' || kind === 'reply') &&
     typeof from === 'string' &&
@@ -34,7 +35,8 @@ const isEvaluation = (input: unknown): input is Evaluation => {
     typeof topic === 'string' &&
     typeof text === 'string' &&
     (passed === undefined ||
-      (typeof passed === 'number' && Number.isSafeInteger(passed) && passed >= 0))
+      (typeof passed === 'number' && Number.isSafeInteger(passed) && passed >= 0)) &&
+    (uncounted === undefined || typeof uncounted === 'boolean')
   );
 };
 
@@ -76,10 +78,11 @@ const decide = (rules: CompiledRules, input: Evaluation): Decision => {
   // not delivered without the owner. What other bots can pass on counts,
   // whatever the file says of the bot itself: see path.ts. The one way past is
   // `without_approval`, on every rule that covers the message. A question then
-  // passes while the lowest `per_day` is not used up. A reply always passes:
-  // it can only be the one yes or no to a question that was counted, or that
-  // the owner approved. So a question under it is judged together with its
-  // answer: if the answer would be held, the question is what gets counted.
+  // passes while the lowest `per_day` is not used up. A reply passes when it is
+  // the one yes or no to a question that was counted, or that the owner
+  // approved: the hub says when it is not. So a question under it is judged
+  // together with its answer: if the answer would be held, the question is what
+  // gets counted.
   const reach = travelled(rules);
   const freeAnswer = matched.every((rule) => rule.answer === undefined);
   const waiver = outcome === 'allow' ? waiving(matched) : undefined;
@@ -88,7 +91,7 @@ const decide = (rules: CompiledRules, input: Evaluation): Decision => {
     (waiver !== undefined && kind === 'message' && isHeld(rules, reach, { from: to, to: from, words: freeAnswer }));
   if (held) {
     const passed = input.passed_without_approval;
-    if (waiver === undefined) {
+    if (waiver === undefined || (kind === 'reply' && input.question_not_counted === true)) {
       outcome = 'ask';
       reasons.push({ code: 'path_check' }, ...passedOn(reach, from, to));
     } else if (kind === 'reply' || (passed !== undefined && passed < waiver.perDay)) {

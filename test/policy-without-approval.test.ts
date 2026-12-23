@@ -55,6 +55,18 @@ const reply = (text: string): Evaluation => ({
 });
 
 describe('policy without_approval: what it lets through', () => {
+  it('holds the yes or no to a question the hub says was not counted', () => {
+    expect(evaluate(rules, { ...reply('yes'), question_not_counted: true })).toEqual({
+      outcome: 'ask',
+      reasons: [{ code: 'rule', rule: 0 }, { code: 'path_check' }],
+      text: 'yes',
+    });
+    expect(evaluate(rules, { ...reply('yes'), question_not_counted: false }).outcome).toBe('allow');
+    expect(evaluate(rules, { ...reply('yes'), question_not_counted: 'no' } as unknown as Evaluation).outcome).toBe('block');
+    // It changes nothing for a question.
+    expect(evaluate(rules, { ...question(0), question_not_counted: true }).outcome).toBe('allow');
+  });
+
   it('lets a question pass while the day has room', () => {
     for (const passed of [0, 1, 2]) {
       expect(evaluate(rules, question(passed))).toEqual({

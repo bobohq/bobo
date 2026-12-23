@@ -110,6 +110,12 @@ export interface Evaluation {
    * needs the count is held, as if the cap were reached.
    */
   passed_without_approval?: number;
+  /**
+   * For a reply: the message it answers passed with nobody asked and was not
+   * counted, because the rules were others then. Its yes or no does not pass
+   * under `without_approval`. The hub looks it up in its log.
+   */
+  question_not_counted?: boolean;
 }
 
 /**

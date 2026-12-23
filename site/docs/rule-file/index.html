@@ -139,6 +139,7 @@ rules:
     <ul data-list="without-approval-effects">
       <li>A question passes while fewer than <code>per_day</code> questions from that bot to that bot have passed in the last 24 hours. The count is per pair of bots, across all their rules. The next question is held for you, with the reason <code>daily_cap</code>.</li>
       <li>The answer passes if it is yes or no, in English or in Hebrew. The bot that asked reads <code>yes</code> or <code>no</code>. Anything else is blocked, as with every answer shape.</li>
+      <li>An answer passes this way only if its question was counted, or you allowed the question yourself. If the question passed freely before you wrote <code>without_approval</code> on the rule, its answer is held for you.</li>
       <li>If another rule covers the same question without <code>without_approval</code>, the question is held. If two rules with it cover the question, the lower <code>per_day</code> counts.</li>
       <li>Detectors and <code>never_leaves</code> run as always.</li>
       <li>The log names the rule on every message that passed this way, with the reason <code>without_approval</code>.</li>

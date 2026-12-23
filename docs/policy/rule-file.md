@@ -307,6 +307,7 @@ What happens then:
 - Detectors and `never_leaves` run as always.
 - The log names the rule on every message that passed this way, with the reason `without_approval`.
 - A question that was held and that you then allowed yourself does not count toward `per_day`.
+- An answer passes this way only if its question was counted, or you allowed the question yourself. If the question passed freely before you wrote `without_approval` on the rule, its answer is held for you.
 
 All this is where the path check would hold the question or its answer. The yes or no then does not count as carrying private data any further, because it is what you agreed to on that rule. The bot that hears it could still pass it on to another bot. Where the path check would hold neither, `without_approval` changes nothing: the question passes and is not counted, and its answers count as carrying private data, like any other.
 

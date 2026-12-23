@@ -22,7 +22,7 @@
 import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
 import type { DecisionEvent, LogReason, SaveResult, Store, StoredMessage } from '../store';
 import { expireHeld, MAX_WAITING_PER_BOT } from './approvals';
-import { countPassed, DAY_MS, oneAtATime } from './cap';
+import { countPassed, DAY_MS, oneAtATime, wasCounted } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
 import { isBotId, isTopic } from './names';
@@ -189,6 +189,7 @@ export async function submit(
     // it answers, on that message's topic.
     let to: BotId;
     let topic: Topic;
+    let answered: StoredMessage | undefined;
     if (submission.kind === 'message') {
       if (!isBotId(submission.to) || !isTopic(submission.topic)) {
         return await block(route, [{ code: 'invalid_request' }]);
@@ -206,6 +207,7 @@ export async function submit(
       const answerable =
         original?.to === caller.id && original.state === 'delivered' && original.kind === 'message';
       if (!answerable) return await block(route, [{ code: 'no_such_message' }]);
+      answered = original;
       to = original.from;
       ({ topic } = original);
       route = { to, topic, in_reply_to: original.id };
@@ -295,6 +297,18 @@ export async function submit(
         const passed = await countPassed(deps.store, caller.id, to, Date.parse(at) - DAY_MS);
         return finish(await decide(deps, { ...input, passed_without_approval: passed }));
       });
+    }
+
+    // A yes or no that a rule lets back without the owner answers a question
+    // that was counted, or that the owner allowed. One from before the rule was
+    // written was neither, so its answer is decided again without that rule's leave.
+    if (
+      answered !== undefined &&
+      answered.held === undefined &&
+      decision.reasons.some((reason) => reason.code === 'without_approval') &&
+      !(await wasCounted(deps.store, answered))
+    ) {
+      return await finish(await decide(deps, { ...input, question_not_counted: true }));
     }
     return await finish(decision);
   } catch {

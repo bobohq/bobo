@@ -1508,9 +1508,12 @@ describe('docs pages: without_approval', () => {
     expect(cost.length).toBeGreaterThan(200);
     expect(listAfter('It is accepted only where a tricked bot can do little:')).toHaveLength(4);
     const effects = listAfter('What happens then:');
-    expect(effects).toHaveLength(6);
-    // The last one is about the hub, not the engine: the count takes pipeline decisions only.
-    expect(effects[5]).toBe('A question that was held and that you then allowed yourself does not count toward per_day.');
+    expect(effects).toHaveLength(7);
+    // This one is about the hub, not the engine: it looks the question up in its log.
+    expect(effects[2]).toContain('An answer passes this way only if its question was counted, or you allowed the question yourself.');
+    expect(read('src/hub/pipeline.ts')).toContain('question_not_counted: true');
+    // The last one is about the hub too: the count takes pipeline decisions only.
+    expect(effects[6]).toBe('A question that was held and that you then allowed yourself does not count toward per_day.');
     expect(read('src/hub/cap.ts')).toContain("if (event.type !== 'decision') continue;");
   });
 

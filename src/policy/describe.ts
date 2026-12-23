@@ -13,6 +13,7 @@
 // not what the hub will decide: the path check and the content check still
 // run on every message.
 
+import { readsLike, takenBy } from './bot-name';
 import type { AnswerShape, BotId, DetectorName, Outcome, RiskFacts } from './schema';
 import { compile, type CompiledRules } from './validate';
 
@@ -31,6 +32,12 @@ export interface RuleChanges {
   removed: Statement[];
   /** Whether the new file lets through anything the old one did not, or holds back less. */
   widens: boolean;
+  /**
+   * A bot that would take the name or the id another bot goes by now, in the
+   * hub's words. Apart from `widens`: no decision changes, but the owner could
+   * take one bot for the other.
+   */
+  warnings: string[];
 }
 
 const OUTCOME: Record<Outcome, string> = {
@@ -136,6 +143,23 @@ export const describeRuleFile = (value: unknown): Statement[] => {
   return sentencesOf(rules, rules.names).map(statement);
 };
 
+/** Every bot of `to` that is newly called what another bot of `from` goes by. */
+function takeovers(from: CompiledRules, to: CompiledRules): string[] {
+  const taken = takenBy(from.bots.keys(), from.names);
+  const out: string[] = [];
+  for (const id of to.bots.keys()) {
+    if (!from.bots.has(id)) {
+      const other = readsLike(id, id, taken);
+      if (other !== undefined) out.push(`${id} is a new bot, and its id reads like what ${other} goes by now.`);
+    }
+    const name = to.names.get(id);
+    if (name === undefined || name === from.names.get(id)) continue;
+    const other = readsLike(name, id, taken);
+    if (other !== undefined) out.push(`${id} would be shown with a name that reads like what ${other} goes by now.`);
+  }
+  return out;
+}
+
 /**
  * What changes from `before` to `after`, in the hub's words. `before` may be
  * `undefined` when there is no rule file yet. Throws `InvalidRules` if
@@ -143,7 +167,9 @@ export const describeRuleFile = (value: unknown): Statement[] => {
  *
  * A name that is added, changed or removed is listed like anything else, but
  * does not count as widening: no decision looks at a name, and a warning that
- * rang for every new name would soon not be read.
+ * rang for every new name would soon not be read. A name that another bot goes
+ * by now is pointed out in `warnings`: the new file alone does not show that it
+ * was that bot's.
  */
 export function compareRuleFiles(before: unknown, after: unknown): RuleChanges {
   const to = compile(after);
@@ -167,5 +193,6 @@ export function compareRuleFiles(before: unknown, after: unknown): RuleChanges {
     added: added.map(statement),
     removed: removed.map(statement),
     widens: added.some((s) => !s.label && s.opens) || removed.some((s) => !s.label && !s.opens),
+    warnings: from === undefined ? [] : takeovers(from, to),
   };
 }

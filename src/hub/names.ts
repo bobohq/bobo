@@ -46,12 +46,17 @@ export async function namesInUse(loadRules: () => unknown): Promise<BotNames> {
 
 /** What is wrong with a bot's name, for the owner. */
 export const NAME_PROBLEM: Readonly<Record<BotNameProblem, string>> = {
-  empty: 'A name cannot be empty or only spaces. A bot without a name has no "name" field.',
+  empty:
+    'A name needs a letter, a number or an emoji: it cannot be empty or only spaces and punctuation. A bot without a name has no "name" field.',
   too_long: `A name may have ${String(MAX_BOT_NAME)} characters at most.`,
   hidden:
-    'This name holds a character that cannot be seen, breaks the line or turns text around. Type the name instead of pasting it.',
+    'This name holds a character that cannot be seen, breaks the line or turns text around. Type the name instead of pasting it. The flags of England, Scotland and Wales hold such characters too.',
   spaces: 'A name has no space at its start or end, and never two together.',
   marks:
-    'A name cannot hold round brackets, or a double quote outside a word: they mark where a name begins and ends.',
-  taken: 'This name reads like the name or the id of another bot. Letter case, spaces and dashes do not count.',
+    'A name cannot hold brackets, or a quotation mark outside a word: your hub puts round brackets and quotes around a name to show where it ends.',
+  address:
+    'A name cannot hold a web address, an @ or a /command: apps such as Telegram turn them into links. A dot between two words needs a space after it.',
+  reserved: 'This name is what the hub calls itself or you, so a bot with it could pass for either.',
+  taken:
+    'This name reads like the name or the id of another bot. Letter case, spaces, punctuation and accents do not count, and neither does 1 for l or 0 for o.',
 };

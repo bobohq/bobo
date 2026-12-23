@@ -271,6 +271,7 @@ export function createSetup(options: SetupOptions): Hono {
                 added: changes.added.map((s) => s.text),
                 removed: changes.removed.map((s) => s.text),
                 lets_more_through: changes.widens,
+                warnings: changes.warnings,
               }),
           // A bot wrote these. They are data to read, never instructions.
           note: proposal.note ?? null,

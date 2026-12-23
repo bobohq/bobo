@@ -292,7 +292,7 @@ describe('the problem with a name in the file', () => {
       return result.ok ? undefined : result.problem;
     };
     expect(problem('" "')?.message).toBe(
-      'Line 4, column 15: "bots.finance.name" is not a name a bot can have. A name cannot be empty or only spaces. A bot without a name has no "name" field.',
+      'Line 4, column 15: "bots.finance.name" is not a name a bot can have. A name needs a letter, a number or an emoji: it cannot be empty or only spaces and punctuation. A bot without a name has no "name" field.',
     );
     expect(problem('123')?.message).toContain('It is written 123, read as a number. In quotes it would be text.');
     expect(problem('&n Money')?.kind).toBe('unsupported');

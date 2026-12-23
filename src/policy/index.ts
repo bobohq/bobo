@@ -2,7 +2,7 @@
 // Pure: no I/O, no dependencies, and no imports from outside src/policy.
 // Lint enforces this (see eslint-rules/policy-purity.js).
 
-/** Version of the rule model. Bump when the rule-file schema changes. */
+/** Version of the rule model. Bump on a change that makes rule files already written invalid, or mean something else. */
 export const POLICY_VERSION = 1;
 
 export { evaluate, exposedOf } from './evaluate';

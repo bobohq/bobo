@@ -26,7 +26,7 @@ export interface Tried {
 export interface RulesPageView {
   proposal: Proposal;
   /** The hub's sentences. `undefined` when the suggested file can no longer be read. */
-  changes: { added: string[]; removed: string[]; widens: boolean } | undefined;
+  changes: { added: string[]; removed: string[]; widens: boolean; warnings?: string[] } | undefined;
   /** The bots of both files, to try a message between. */
   bots: string[];
   /** What the owner calls each bot now. A name the suggestion brings shows only among its changes. */
@@ -89,7 +89,7 @@ export function rulesPage(view: RulesPageView): string {
       ? '<p class="warn">The suggested file can no longer be read. Reject it.</p>\n'
       : changes.added.length === 0 && changes.removed.length === 0
         ? '<p>Nothing would change: your rules already say this.</p>\n'
-        : `${changes.widens ? '<p class="warn">This lets more through than your rules do now.</p>\n' : ''}${
+        : `${changes.widens ? '<p class="warn">This lets more through than your rules do now.</p>\n' : ''}${(changes.warnings ?? []).map((text) => `<p class="warn">${escapeHtml(text)}</p>\n`).join('')}${
             changes.added.length === 0 ? '' : `<h2>It adds</h2>\n${list(changes.added)}\n`
           }${changes.removed.length === 0 ? '' : `<h2>It removes</h2>\n${list(changes.removed)}\n`}`;
   const result =

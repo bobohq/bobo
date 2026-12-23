@@ -120,6 +120,7 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
                 added: changes.added.map((s) => s.text),
                 removed: changes.removed.map((s) => s.text),
                 widens: changes.widens,
+                warnings: changes.warnings,
               },
         bots: [...bots].sort(),
         // The names in use, never those the suggestion brings.

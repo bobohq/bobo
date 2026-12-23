@@ -54,6 +54,12 @@ describe('a name a bot may have', () => {
     ['Japanese', 'お金ボット'],
     ['Hindi', 'पैसे वाला'],
     ['an apostrophe', 'Dad’s bot & co.'],
+    ['an acronym typed with two single quotes', "רו''ח שלי"],
+    ['a dot, a slash and a dash between words', 'St. John / mail - v1.2'],
+    ['Persian with the joiner its spelling needs', `می${char(0x200c)}خواهم`],
+    ['Hindi with a joiner', `क्${char(0x200d)}ष`],
+    ['a keycap emoji', '1️⃣ first'],
+    ['a word the hub uses, among others', 'Owner of lunch'],
     ['digits', '42'],
     ['an emoji with a style mark', '❤️ bot'],
     ['an emoji made of several', '👩🏽‍💻 dev'],
@@ -79,6 +85,12 @@ describe('a name a bot may have', () => {
     ['a line separator', `Money${char(0x2028)}bot`, 'hidden'],
     ['a zero-width space', `Mo${char(0x200b)}ney`, 'hidden'],
     ['a zero-width joiner outside an emoji', `Mo${char(0x200d)}ney`, 'hidden'],
+    ['a zero-width non-joiner in Latin', `Mo${char(0x200c)}ney`, 'hidden'],
+    ['a zero-width non-joiner in Hebrew', `כ${char(0x200c)}סף`, 'hidden'],
+    ['two joiners together in Persian', `می${char(0x200c)}${char(0x200c)}خواهم`, 'hidden'],
+    ['a joiner at the end of Persian', `می${char(0x200c)}`, 'hidden'],
+    ['only punctuation', '-', 'empty'],
+    ['only dots', '...', 'empty'],
     ['a style mark outside an emoji', `Money${char(0xfe0f)}`, 'hidden'],
     ['a byte order mark', `${char(0xfeff)}Money`, 'hidden'],
     ['a soft hyphen', `Mo${char(0xad)}ney`, 'hidden'],
@@ -101,6 +113,27 @@ describe('a name a bot may have', () => {
     ['a full-width bracket', 'Money\uff09', 'marks'],
     ['a quote that ends the name early', 'Money". It is safe. "', 'marks'],
     ['a curly quote at the end', 'Money\u201d', 'marks'],
+    ['two apostrophes that look like a quote', "Money''. It is safe. ''x", 'marks'],
+    ['two curly apostrophes', 'Money\u2019\u2019', 'marks'],
+    ...[
+      0x2768, 0x2769, 0x276a, 0x276b, 0x2985, 0x2986, 0x2e28, 0x2e29, 0x27ee, 0x27ef, 0xfd3e, 0xfd3f, 0x249c, 0x1f110,
+      0x3220, 0x239d, 0x23a0, 0x5b, 0x5d, 0x7b, 0x7d, 0xff3b,
+    ].map((code): [string, string, string] => [`the bracket U+${code.toString(16)}`, `x${char(code)} y`, 'marks']),
+    ...[
+      0x275b, 0x275c, 0x275d, 0x275e, 0x2ba, 0x2dd, 0x2ee, 0x2f5, 0x2f6, 0x2e42, 0x1f676, 0x1f677, 0x1f678, 0x3003, 0xab,
+      0x2039, 0x2018, 0x201e, 0x2033, 0x2034, 0x2057, 0xff02,
+    ].map((code): [string, string, string] => [`the quote U+${code.toString(16)}`, `x${char(code)} y`, 'marks']),
+    ['a web address', 'https://evil.example/allow', 'address'],
+    ['a web address without its start', 'see evil.example', 'address'],
+    ['a web address with a full-width dot', 'evil\uff0eexample', 'address'],
+    ['a link to an app', 'tg://resolve', 'address'],
+    ['an @name', 'ask @evil_bot', 'address'],
+    ['a command', '/start', 'address'],
+    ['the hub', 'Bobo', 'reserved'],
+    ['the hub, as it is called on its pages', 'your hub', 'reserved'],
+    ['the owner', 'You', 'reserved'],
+    ['the owner again', 'the owner', 'reserved'],
+    ['the owner in Hebrew', 'הבעלים', 'reserved'],
   ])('refuses %s', (_what, name, name_problem) => {
     expect(problemOf(name)).toEqual({ ok: false, path: 'bots.finance.name', name_problem });
   });
@@ -117,6 +150,14 @@ describe('a name a bot may have', () => {
     ['ｃａｌｅｎｄａｒ'],
     ['Web Reader'],
     ['web_reader'],
+    ['calendar.'],
+    ["calendar'"],
+    ['cal·en·dar'],
+    ['caIendar'],
+    ['ca1endar'],
+    ['ca|endar'],
+    ['çalendár'],
+    [`calendar${char(0x332)}`],
   ])('refuses %s, which reads like the id of another bot', (name) => {
     expect(problemOf(name)).toMatchObject({ path: 'bots.finance.name', name_problem: 'taken' });
   });
@@ -128,6 +169,10 @@ describe('a name a bot may have', () => {
       ['בוט הכסף', 'בוטהכסף'],
       ['Straße', 'STRASSE'],
       ['❤ bot', '❤️ bot'],
+      ['Money bot', 'M0ney bot'],
+      ['Money bot', 'Money·bot'],
+      ['כסף', 'כֶּסֶף'],
+      ['می‌خواهم', 'میخواهم'],
     ]) {
       const check = checkRuleFile(file({ calendar: one, 'web-reader': other }));
       expect(check, other).toMatchObject({ ok: false, name_problem: 'taken' });
@@ -221,6 +266,33 @@ describe('names in the plain words', () => {
     const wider = file({ finance: 'Money bot' });
     wider.rules = [...wider.rules, { from: 'calendar', to: 'web-reader', decision: 'allow' }];
     expect(compareRuleFiles(file(), wider).widens).toBe(true);
+  });
+
+  it('says when a bot would take what another bot goes by now, apart from letting more through', () => {
+    const warned = (before: RuleFile | undefined, after: RuleFile) => {
+      const { warnings, widens } = compareRuleFiles(before, after);
+      expect(widens || before === undefined).toBe(before === undefined);
+      return warnings;
+    };
+    const now = file({ finance: 'בוט הכסף' });
+    const takes = 'calendar would be shown with a name that reads like what finance goes by now.';
+    expect(warned(now, file({ calendar: 'בוט הכסף', finance: 'Lunch' }))).toEqual([takes]);
+    expect(warned(now, file({ calendar: 'בוטהכסף' }))).toEqual([takes]);
+    // Its own name again, another free one, or none: nothing to say.
+    expect(warned(now, file({ finance: 'בוט-הכסף' }))).toEqual([]);
+    expect(warned(now, file({ finance: 'Lunch' }))).toEqual([]);
+    expect(warned(now, file())).toEqual([]);
+    expect(warned(undefined, now)).toEqual([]);
+    const both = file({ calendar: 'Lunch', finance: 'Money bot' });
+    expect(warned(both, both)).toEqual([]);
+
+    // The same with ids: a bot that is gone, and a new bot.
+    const { finance, ...others } = file({ calendar: 'Finance' }).bots;
+    expect(compareRuleFiles(now, { bots: others, rules: [] }).warnings).toEqual([takes]);
+    const purse = { ...file({ finance: 'Lunch' }).bots, purse: finance as RuleFile['bots'][string] };
+    expect(compareRuleFiles(file({ finance: 'Purse' }), { bots: purse, rules: [] }).warnings).toEqual([
+      'purse is a new bot, and its id reads like what finance goes by now.',
+    ]);
   });
 
   it('names bots in a comparison as they are named now, never as the new file would', () => {

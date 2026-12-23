@@ -131,6 +131,8 @@ export interface Receipt {
   message_id?: string;
   /** This message was sent before: `message_id` and `status` are those of the first one, and nothing more happened. */
   duplicate?: true;
+  /** With `rate_limited`: when the sender may send again. */
+  retry_after_seconds?: number;
 }
 
 const codes = (reasons: readonly { code: string }[]): string[] => [
@@ -149,6 +151,37 @@ interface Route {
   to: BotId | null;
   topic: Topic | null;
   in_reply_to?: string;
+}
+
+/** A submission that names nowhere to go. What was given in the place of a name is not kept. */
+const NOWHERE: Route = { to: null, topic: null };
+
+type Destination =
+  | { to: BotId; topic: Topic; in_reply_to?: string }
+  /** It goes nowhere, for this reason. `route` is as much as may be logged. */
+  | { refused: HubReason; route: Route };
+
+/**
+ * Where a submission is going. A message says. A reply goes back along the
+ * message it answers, on that message's topic.
+ */
+async function destination(store: Store, caller: Caller, submission: Submission): Promise<Destination> {
+  if (submission.kind === 'message') {
+    const { to, topic } = submission;
+    if (!isBotId(to) || !isTopic(topic)) return { refused: { code: 'invalid_request' }, route: NOWHERE };
+    return { to, topic };
+  }
+  const id = submission.in_reply_to;
+  const original = typeof id === 'string' && id.length <= MAX_ID_LENGTH ? await store.getMessage(id) : undefined;
+  // Only the bot a message was delivered to may answer it.
+  if (original?.to !== caller.id || original.state !== 'delivered') {
+    return { refused: { code: 'no_such_message' }, route: NOWHERE };
+  }
+  const route = { to: original.from, topic: original.topic, in_reply_to: original.id };
+  // Only a message can be answered. A reply runs back along the rule that
+  // let the question through, free of its cap, so an answer to a reply
+  // would open a line of talk no rule of the owner's covers.
+  return original.kind === 'message' ? route : { refused: { code: 'reply_to_reply' }, route };
 }
 
 export async function submit(
@@ -182,7 +215,7 @@ export async function submit(
 
   await sweepExpired(deps);
 
-  let route: Route = { to: null, topic: null };
+  let route: Route = NOWHERE;
   try {
     // Counted before anything else, so that every try counts, a broken one too.
     const limits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
@@ -194,38 +227,24 @@ export async function submit(
       const reasons: HubReason[] = [
         { code: 'rate_limited', limit: taken.limit.max, window_seconds: taken.limit.windowMs / 1000 },
       ];
-      if (taken.first) return await block(route, reasons);
-      return { status: 'blocked', reasons: codes(reasons) };
+      // Only the one that is logged is worth looking up: the log names its
+      // receiver, if that is a bot of this hub.
+      if (taken.first) {
+        const going = await destination(deps.store, caller, submission);
+        if (!('refused' in going) && (await deps.store.getBot(going.to)) !== undefined) route = going;
+        await block(route, reasons);
+      }
+      const wait = Math.max(1, Math.ceil((taken.retryAt - Date.parse(at)) / 1000));
+      return { status: 'blocked', reasons: codes(reasons), retry_after_seconds: wait };
     }
 
-    // Where is it going? A message says. A reply goes back along the message
-    // it answers, on that message's topic.
-    let to: BotId;
-    let topic: Topic;
-    if (submission.kind === 'message') {
-      if (!isBotId(submission.to) || !isTopic(submission.topic)) {
-        return await block(route, [{ code: 'invalid_request' }]);
-      }
-      ({ to, topic } = submission);
-      route = { to, topic };
-    } else {
-      const id = submission.in_reply_to;
-      const original =
-        typeof id === 'string' && id.length <= MAX_ID_LENGTH
-          ? await deps.store.getMessage(id)
-          : undefined;
-      // Only the bot a message was delivered to may answer it.
-      if (original?.to !== caller.id || original.state !== 'delivered') {
-        return await block(route, [{ code: 'no_such_message' }]);
-      }
-      to = original.from;
-      ({ topic } = original);
-      route = { to, topic, in_reply_to: original.id };
-      // Only a message can be answered. A reply runs back along the rule that
-      // let the question through, free of its cap, so an answer to a reply
-      // would open a line of talk no rule of the owner's covers.
-      if (original.kind !== 'message') return await block(route, [{ code: 'reply_to_reply' }]);
+    const going = await destination(deps.store, caller, submission);
+    if ('refused' in going) {
+      ({ route } = going);
+      return await block(route, [going.refused]);
     }
+    const { to, topic } = going;
+    route = going;
 
     const { text } = submission;
     if (typeof text !== 'string') return await block(route, [{ code: 'invalid_request' }]);

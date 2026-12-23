@@ -55,6 +55,7 @@ const receiptSchema = z.object({
   reasons: z.array(z.string()),
   message_id: z.string().optional(),
   duplicate: z.boolean().optional(),
+  retry_after_seconds: z.number().optional(),
   peers: z.array(z.string()).optional(),
   help: z.string().optional(),
 });
@@ -73,8 +74,8 @@ const envelopeSchema = z.object({
 
 const RECEIPT_HELP =
   'The result says what happened: "delivered", "held" (waiting for the owner to approve) or ' +
-  '"blocked" (dropped; do not retry unchanged). A block with the reason "rate_limited" means ' +
-  'you sent too many in a short time: wait a minute before you send again.';
+  '"blocked" (not sent; do not retry unchanged). With the reason "rate_limited", wait ' +
+  '"retry_after_seconds" and send it again.';
 
 const DUPLICATE_HELP =
   'You sent this same message a moment ago. It was not sent twice: this is how the first one stands. ' +
@@ -83,6 +84,9 @@ const DUPLICATE_HELP =
 /** What to do about a block, for the reasons a bot can do something about. The hub's own fixed words. */
 const HELP: Readonly<Record<string, string>> = {
   unknown_bot: 'Not sent: no bot here has that id. "peers" holds the ids you may send to.',
+  rate_limited:
+    'Not sent: you sent too many in a short time. Wait "retry_after_seconds", then send it again. ' +
+    'If you cannot wait, tell your person what was not sent.',
   reply_to_reply:
     'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
 };

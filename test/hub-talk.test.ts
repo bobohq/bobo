@@ -603,3 +603,24 @@ describe('a message to a bot the hub does not have', () => {
     expect(await send(calendar, 'fianance', 'hi')).toMatchObject({ reasons: ['unknown_bot'], peers: [] });
   });
 });
+
+describe('a bot at its rate limit', () => {
+  it('is told that the message was not sent and how long to wait', async () => {
+    const { calendar, finance, send, inbox, clock } = await talk();
+    clock.now += 20_000;
+    for (let n = 0; n < 30; n += 1) await send(calendar, 'finance', `message ${String(n)}`);
+    expect(await send(calendar, 'finance', 'one too many')).toEqual({
+      status: 'blocked',
+      reasons: ['rate_limited'],
+      retry_after_seconds: 40,
+      help: 'Not sent: you sent too many in a short time. Wait "retry_after_seconds", then send it again. If you cannot wait, tell your person what was not sent.',
+    });
+    clock.now += 40_000;
+    expect((await send(calendar, 'finance', 'one too many'))['status']).toBe('delivered');
+    expect((await inbox(finance)).older).toBe(11);
+  });
+
+  it('is told so by the tools that send', async () => {
+    for (const tool of ['send', 'reply']) expect(await toolText(tool)).toContain('"retry_after_seconds"');
+  });
+});

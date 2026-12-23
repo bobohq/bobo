@@ -235,7 +235,11 @@ describe("a bot's rate limit", () => {
   it('blocks the 31st send in a minute with rate_limited, by default', async () => {
     const { send } = await pipeline();
     for (let n = 0; n < 30; n += 1) expect((await send('instinct')).status).toBe('delivered');
-    expect(await send('instinct')).toEqual({ status: 'blocked', reasons: ['rate_limited'] });
+    expect(await send('instinct')).toEqual({
+      status: 'blocked',
+      reasons: ['rate_limited'],
+      retry_after_seconds: 60,
+    });
   });
 
   it('logs the first block of a window and no more, and the log stays whole', async () => {
@@ -247,11 +251,49 @@ describe("a bot's rate limit", () => {
     expect(log[3]?.event).toMatchObject({
       type: 'decision',
       from: 'instinct',
-      to: null,
+      to: 'grok',
+      topic: 'ping',
       outcome: 'block',
       reasons: [{ code: 'rate_limited', limit: 3, window_seconds: 60 }],
     });
     expect(await verifyLog(log)).toMatchObject({ ok: true });
+  });
+
+  it('names in the log only a receiver the hub can name, and for a reply the bot it answers', async () => {
+    const last = async (store: Store) => (pipelineOnly(await store.readLog())).at(-1)?.event;
+
+    const odd = await pipeline(SMALL);
+    for (let n = 0; n < 3; n += 1) await odd.send('instinct');
+    await odd.send('instinct', 'Not a bot <b>');
+    expect(await last(odd.store)).toMatchObject({ to: null, topic: null, reasons: [{ code: 'rate_limited' }] });
+
+    // A well-formed id that no bot here has is a name a bot made up.
+    const made = await pipeline(SMALL);
+    for (let n = 0; n < 3; n += 1) await made.send('instinct');
+    await made.send('instinct', 'nobody');
+    expect(await last(made.store)).toMatchObject({ to: null, topic: null, reasons: [{ code: 'rate_limited' }] });
+
+    const answers = await pipeline(SMALL);
+    const { message_id } = await answers.send('instinct');
+    const reply = (id: unknown) =>
+      submit(answers.deps, answers.caller('grok'), { kind: 'reply', in_reply_to: id, text: 'yes' });
+    for (let n = 0; n < 3; n += 1) await reply('nothing');
+    expect(await reply(message_id)).toEqual({ status: 'blocked', reasons: ['rate_limited'], retry_after_seconds: 60 });
+    expect(await last(answers.store)).toMatchObject({
+      kind: 'reply',
+      from: 'grok',
+      to: 'instinct',
+      topic: 'ping',
+      in_reply_to: message_id,
+    });
+
+    // A message the bot did not receive is not named, neither to it nor in the log.
+    const theirs = await pipeline(SMALL);
+    const sent = await theirs.send('instinct');
+    for (let n = 0; n < 4; n += 1) {
+      await submit(theirs.deps, theirs.caller('muse'), { kind: 'reply', in_reply_to: sent.message_id, text: 'yes' });
+    }
+    expect(await last(theirs.store)).toMatchObject({ from: 'muse', to: null, reasons: [{ code: 'rate_limited' }] });
   });
 
   it('stores nothing that a limited bot sent', async () => {
@@ -292,7 +334,12 @@ describe("a bot's rate limit", () => {
     expect((await send('instinct')).status).toBe('delivered');
     expect((await send('instinct')).status).toBe('delivered');
     clock.now += MINUTE;
-    expect(await send('instinct')).toEqual({ status: 'blocked', reasons: ['rate_limited'] });
+    expect(await send('instinct')).toEqual({
+      status: 'blocked',
+      reasons: ['rate_limited'],
+      // The hour that is full began at START.
+      retry_after_seconds: 58 * 60,
+    });
     const last = (pipelineOnly(await store.readLog())).at(-1)?.event;
     expect(last?.reasons).toEqual([{ code: 'rate_limited', limit: 5, window_seconds: 3600 }]);
     clock.now = START + HOUR;

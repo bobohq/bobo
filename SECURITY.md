@@ -92,7 +92,7 @@ Doorbells (`test/hub-doorbell.test.ts`):
 
 Rate limits (`test/hub-rate.test.ts`, `test/worker-oauth.test.ts`):
 
-- A bot may send 30 messages and replies a minute and 300 an hour, every try counted. Past that a send is blocked with `rate_limited` and nothing it sent is stored. Only the first such block in a window is logged, so a bot in a loop cannot fill the log.
+- A bot may send 30 messages and replies a minute and 300 an hour, every try counted. Past that a send is blocked with `rate_limited` and nothing it sent is stored. The bot is told how long to wait. Only the first such block in a window is logged, so a bot in a loop cannot fill the log.
 - Before sign-in, asking for a passkey prompt, and on Workers registering an app or opening the connect page, are limited to 20 in 10 minutes for an address and 200 an hour for the hub. Past that the answer is a 429.
 - A count is one record per limit and subject, and expires with its window. A refused try writes nothing after the first of its window. An address is kept only as a hash. A count that cannot be read counts as full; in the pipeline, a store that fails blocks.
 

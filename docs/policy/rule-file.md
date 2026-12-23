@@ -230,9 +230,14 @@ This is what each delivery can carry:
 | A free-text reply | yes | yes |
 | A reply narrowed by an `answer` shape | no: a yes or no, a number or a time carries no instructions | yes: a number can be your balance |
 
-A route you approve message by message carries nothing on its own, because you saw the text: a rule that says `ask`, and a route the path check holds. A question that `without_approval` lets through does carry both. The yes or no that comes back under it does not count, because that is what you agreed to on that rule.
+A message or a reply that you approve one by one carries nothing further on its own, because you saw the text: under a rule that says `ask`, and where the path check holds it. A question that `without_approval` lets through carries both. See [Without approval](#without-approval) for what its answer carries.
 
-The power to act does not travel. A bot acts outside through another bot only by passing something to it, so the route that is held is always one where one of the two bots can act: the last step before the way out. The bots behind it go on talking freely.
+What is held depends on where the private data is:
+
+- **One of the two bots holds it itself.** Everything between them is held, both ways, as above.
+- **It only reaches one of them through other bots.** Then only what would bring it together with strangers' words at a bot that can act outside is held. What goes the other way stays free.
+
+The power to act does not travel. A bot acts outside through another bot only by passing something to it, so every chain is stopped by the last step at the latest, the one into a bot that can act. The text you read there is the text that would leave. The bots behind it go on talking freely.
 
 In the example, `whatsapp` writes to `calendar` freely on `scheduling`, and `calendar` writes to `whatsapp` and gets free-text answers back. So `calendar` counts as reading untrusted content. Its questions to `finance` join all three risk facts and are held for you, and so are `finance`'s answers, even though each rule on its own says `allow`. Without this, a stranger could tell `whatsapp` to tell `calendar` what to ask `finance`, and the answers would flow back with nobody seeing them.
 
@@ -252,9 +257,11 @@ rules:
     decision: allow
 ```
 
-A stranger could mail `inbox`, which asks `assistant`, which asks `finance`, and the answer would go out by mail. So everything between `inbox` and `assistant` is held for you, in both directions. `assistant` and `finance` talk freely.
+A stranger could mail `inbox`, which asks `assistant`, which asks `finance`, and the answer would go out by mail. So everything `assistant` sends to `inbox` is held for you, messages and replies. `inbox` still writes to `assistant` freely, because `assistant` cannot act, and `assistant` and `finance` talk freely.
 
-When a message is held because of something another bot can pass on, the reasons say so with `passed_on`: what can be passed on, by which bot, and to which bot. Your pages put it in words, such as "Private data can reach assistant: finance can pass it on without asking you."
+To let `assistant` write to `inbox` freely, make the routes between `assistant` and `finance` `ask` instead. That is often the better choice when many bots talk to each other and only one of them talks to `finance`: what it hears from `finance` can reach all of them, and then each of them is held on its way to `inbox`.
+
+When something is held because of what other bots can pass on, the reasons say so with `passed_on`: what it is, the bot it sets out from, the bot that passes it on last, and the bot it reaches. Your pages put it in words, such as "Private data of finance can reach assistant without your OK."
 
 The path check works from the rules as they are now. It does not remember what a bot read under rules you have since changed. And once you allow a message, its receiver has it, and may pass it on over any route that is open to it.
 
@@ -300,6 +307,8 @@ What happens then:
 - Detectors and `never_leaves` run as always.
 - The log names the rule on every message that passed this way, with the reason `without_approval`.
 - A question that was held and that you then allowed yourself does not count toward `per_day`.
+
+All this is where the path check would hold the question or its answer. The yes or no then does not count as carrying private data any further, because it is what you agreed to on that rule. The bot that hears it could still pass it on to another bot. Where the path check would hold neither, `without_approval` changes nothing: the question passes and is not counted, and its answers count as carrying private data, like any other.
 
 What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. `per_day` is what makes that slow, and the log is where you would see it. Keep `per_day` as low as your day needs, and do not use `without_approval` for a bot whose answers you would not want guessed at.
 

@@ -24,7 +24,7 @@ import { Hono, type Context } from 'hono';
 import type { LogEntry, Store } from '../store';
 import { verifyLogPage } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, reasonInWords, showHidden } from './approval-page';
+import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, reasonsInWords, showHidden } from './approval-page';
 import { called, type BotNames } from './names';
 import { isOwner, OWNER_PATH } from './owner';
 
@@ -85,8 +85,8 @@ export function entryInWords(entry: LogEntry, names?: BotNames): string {
       const what = event.kind === 'reply' ? 'A reply' : 'A message';
       const to = event.to === null ? 'no bot it could name' : bot(event.to);
       const topic = event.topic === null ? '' : ` on &quot;${shown(event.topic)}&quot;`;
-      const reasons = event.reasons
-        .map((reason) => `<li>${escapeHtml(reasonInWords(reason, event.outcome, now))}</li>`)
+      const reasons = reasonsInWords(event.reasons, event.outcome, now)
+        .map((words) => `<li>${escapeHtml(words)}</li>`)
         .join('');
       return `${head}<br>${what} from ${bot(event.from)} to ${to}${topic}: ${OUTCOME[event.outcome] ?? 'it was blocked'}.</p>${
         reasons === '' ? '' : `\n<ul>${reasons}</ul>`

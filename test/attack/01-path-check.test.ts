@@ -80,25 +80,25 @@ rules:
 `,
     });
 
-    // The stranger's question stops before planner. The owner, seeing nothing wrong in it, lets it go.
-    const asked = await hub.send('muse', 'planner', 'cash', 'How much is left this month?');
-    expect(asked.status).toBe('held');
-    expect(asked.reasons).toContain('path_check');
-    expect(await hub.inbox('planner')).toEqual([]);
-    const notice = hub.held[0];
-    if (notice === undefined) throw new Error('nothing was held');
-    const page = await (await hub.open(notice.allow_path)).text();
-    expect(page).toContain('Private data can reach planner: notes can pass it on without asking you.');
-    expect((await hub.open(notice.allow_path, { method: 'POST' })).status).toBe(200);
-
-    // planner and notes, which cannot act, work it out between them.
+    // The stranger's question gets as far as planner, which cannot act, and planner asks notes for the number.
+    expect((await hub.send('muse', 'planner', 'cash', 'How much is left this month?')).status).toBe('delivered');
     const [question] = await hub.inbox('planner');
     expect((await hub.send('planner', 'notes', 'cash', 'How much is left?')).status).toBe('delivered');
     const [passedOn] = await hub.inbox('notes');
+    // The stranger may be behind this question, and notes is told so.
+    expect(passedOn).toMatchObject({ from: 'planner', sender_reads_untrusted: true });
     expect((await hub.reply('notes', passedOn?.id ?? '', '500 is left.')).status).toBe('delivered');
 
     // The number does not reach the bot that would mail it, as an answer or as a message.
-    expect((await hub.reply('planner', question?.id ?? '', '500 is left.')).status).toBe('held');
+    const answer = await hub.reply('planner', question?.id ?? '', '500 is left.');
+    expect(answer.status).toBe('held');
+    expect(answer.reasons).toContain('path_check');
+    const notice = hub.held[0];
+    if (notice === undefined) throw new Error('nothing was held');
+    const page = await (await hub.open(notice.allow_path)).text();
+    expect(page).toContain('500 is left.');
+    expect(page).toContain('With what your other bots can pass on, these two bots read strangers');
+    expect(page).toContain('Private data of notes can reach planner without your OK.');
     expect((await hub.send('planner', 'muse', 'cash', '500 is left.')).status).toBe('held');
     expect((await hub.send('notes', 'muse', 'cash', '500 is left.')).status).toBe('held');
     expect(await hub.inbox('muse')).toEqual([]);

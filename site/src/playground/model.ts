@@ -313,9 +313,10 @@ const riskOf = (hop: Hop): string => {
   const reads =
     words === undefined
       ? `${nameIn(names, reader)} reads strangers`
-      : `${nameIn(names, reader)} hears strangers through ${nameIn(names, words.from)}`;
+      : `${nameIn(names, reader)} hears strangers through ${[...new Set([words.source, words.from])].map((bot) => nameIn(names, bot)).join(' and ')}`;
   if (data !== undefined) {
-    return `${reads} and ${nameIn(names, data.to)} hears secrets from ${nameIn(names, data.from)}.`;
+    const through = data.from === data.source ? '' : ` through ${nameIn(names, data.from)}`;
+    return `${reads} and ${nameIn(names, data.to)} hears secrets from ${nameIn(names, data.source)}${through}.`;
   }
   const holder = pair.find((bot) => rules.bots[bot]?.holds_sensitive === true) ?? message.to;
   if (reader !== holder) {

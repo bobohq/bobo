@@ -5,7 +5,7 @@
 // script.
 
 import { PRODUCT_NAME } from './brand';
-import { escapeHtml, PAGE_STYLE, reasonInWords, showHidden } from './approval-page';
+import { escapeHtml, PAGE_STYLE, reasonsInWords, showHidden } from './approval-page';
 import { called, type BotNames } from './names';
 import type { Proposal } from './proposals';
 import type { Decision } from '../policy';
@@ -68,7 +68,7 @@ const list = (items: string[]): string => `<ul>\n${items.map((item) => `<li>${es
 
 const decided = (label: string, decision: Decision, names?: BotNames): string =>
   `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(OUTCOME[decision.outcome])}.${
-    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome, names)).join(' '))}`
+    decision.reasons.length === 0 ? '' : ` ${escapeHtml(reasonsInWords(decision.reasons, decision.outcome, names).join(' '))}`
   }</dd>`;
 
 const options = (bots: string[], picked: string | undefined, names?: BotNames): string =>

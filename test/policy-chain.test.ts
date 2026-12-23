@@ -53,29 +53,37 @@ const held = (decision: Decision): boolean =>
   decision.outcome === 'ask' && decision.reasons.some((reason) => reason.code === 'path_check');
 
 describe('policy chain: a stranger, a mail bot, an assistant and the money', () => {
-  it('asks the owner before the assistant and the mail bot exchange anything, both ways', () => {
-    for (const input of [
-      message('inbox', 'assistant'),
-      reply('assistant', 'inbox'),
-      message('assistant', 'inbox'),
-      reply('inbox', 'assistant'),
-    ]) {
+  it('asks the owner before anything goes from the assistant to the mail bot, as a message or as an answer', () => {
+    for (const input of [reply('assistant', 'inbox'), message('assistant', 'inbox')]) {
       expect(evaluate(recorded, input)).toEqual({
         outcome: 'ask',
         reasons: [
           { code: 'rule', rule: 0 },
           { code: 'path_check' },
-          { code: 'passed_on', what: 'private_data', from: 'finance', to: 'assistant' },
+          { code: 'passed_on', what: 'private_data', source: 'finance', from: 'finance', to: 'assistant' },
         ],
         text: input.text,
       });
     }
   });
 
-  it('still lets the assistant and the finance bot talk freely: no stranger is heard there', () => {
+  it('asks once per question, not twice: the way in stays free, because the assistant cannot act', () => {
+    expect(evaluate(recorded, message('inbox', 'assistant')).outcome).toBe('allow');
+    expect(evaluate(recorded, reply('inbox', 'assistant')).outcome).toBe('allow');
+    // So strangers' words do reach the assistant, and the hub marks what it sends.
+    expect(exposedOf(recorded).get('assistant')).toBe('inbox');
+  });
+
+  it('still lets the assistant and the finance bot talk freely: neither can act', () => {
     expect(evaluate(recorded, message('assistant', 'finance')).outcome).toBe('allow');
     expect(evaluate(recorded, reply('finance', 'assistant')).outcome).toBe('allow');
-    expect([...exposedOf(recorded)]).toEqual([['inbox', undefined]]);
+  });
+
+  it('holds both ways, as ever, where one of the two bots holds the private data itself', () => {
+    for (const [from, to] of [['inbox', 'finance'], ['finance', 'inbox']] as const) {
+      expect(evaluate(recorded, message(from, to)).reasons).toEqual([{ code: 'rule', rule: 0 }, { code: 'path_check' }]);
+      expect(held(evaluate(recorded, reply(from, to)))).toBe(true);
+    }
   });
 
   it('leaves no way for the money to reach the stranger', () => {
@@ -129,14 +137,14 @@ describe('policy chain: a stranger, a mail bot, an assistant and the money', () 
     } satisfies RuleFile;
     expect(evaluate(file, message('reader', 'notes')).outcome).toBe('allow');
     expect(evaluate(file, message('notes', 'helper')).outcome).toBe('allow');
-    // Both names are of the bot that passes it on to the helper, the last step before the way out.
+    // The notes pass both on to the helper. The words set out from the reader, and the owner is told so.
     expect(evaluate(file, message('helper', 'poster'))).toMatchObject({
       outcome: 'ask',
       reasons: [
         { code: 'rule', rule: 2 },
         { code: 'path_check' },
-        { code: 'passed_on', what: 'strangers_words', from: 'notes', to: 'helper' },
-        { code: 'passed_on', what: 'private_data', from: 'notes', to: 'helper' },
+        { code: 'passed_on', what: 'strangers_words', source: 'reader', from: 'notes', to: 'helper' },
+        { code: 'passed_on', what: 'private_data', source: 'notes', from: 'notes', to: 'helper' },
       ],
     });
   });
@@ -164,44 +172,88 @@ describe('policy chain: a stranger, a mail bot, an assistant and the money', () 
       { from: 'assistant', to: 'finance', decision: second },
     ];
     const asksFinance = { ...recorded, rules: rules('allow', 'ask') };
-    expect(evaluate(asksFinance, message('inbox', 'assistant')).outcome).toBe('allow');
+    expect(evaluate(asksFinance, reply('assistant', 'inbox')).outcome).toBe('allow');
     const asksInbox = { ...recorded, rules: rules('ask', 'allow') };
     expect(evaluate(asksInbox, message('assistant', 'finance')).outcome).toBe('allow');
+    expect(exposedOf(asksInbox).has('assistant')).toBe(false);
   });
 
   it('goes over the team again when a held step changes what else can travel', () => {
-    // At first the words seem to reach finance through the assistant, so finance and
-    // the calendar would be held. But the inbox and the assistant are held, so
-    // no words get there, and finance and the calendar may talk. Then the calendar
-    // has the finance bot's data, and its messages to the inbox are held instead.
+    // The clerk hears no strangers, so it may ask the money. What it learns can reach
+    // the reader, so the reader may not write to the planner. So the planner hears no
+    // strangers either, may ask the money too, and then may not write to the mail bot.
+    // Each of these can be seen only once the one before it is.
     const file = {
-      bots: { ...recorded.bots, calendar: facts(false, false, true) },
+      bots: {
+        money: facts(false, true, false),
+        clerk: facts(false, false, true),
+        reader: facts(true, false, false),
+        planner: facts(false, false, true),
+        mail: facts(true, false, true),
+      },
       rules: [
-        { from: 'inbox', to: 'assistant', decision: 'allow' },
-        { from: 'assistant', to: 'finance', answer: 'yes-no', decision: 'allow' },
-        { from: 'finance', to: 'assistant', decision: 'allow' },
-        { from: 'calendar', to: 'finance', answer: 'yes-no', decision: 'allow' },
-        { from: 'calendar', to: 'inbox', answer: 'yes-no', decision: 'allow' },
+        { from: 'clerk', to: ['money', 'reader'], answer: 'yes-no', decision: 'allow' },
+        { from: 'reader', to: 'planner', answer: 'yes-no', decision: 'allow' },
+        { from: 'planner', to: ['money', 'mail'], answer: 'yes-no', decision: 'allow' },
       ],
     } satisfies RuleFile;
-    expect(held(evaluate(file, message('inbox', 'assistant')))).toBe(true);
-    expect(evaluate(file, message('calendar', 'finance')).outcome).toBe('allow');
-    expect(evaluate(file, message('calendar', 'inbox')).reasons).toContainEqual({
-      code: 'passed_on',
-      what: 'private_data',
-      from: 'finance',
-      to: 'calendar',
-    });
+    expect(evaluate(file, message('clerk', 'money')).outcome).toBe('allow');
+    expect(held(evaluate(file, message('reader', 'planner')))).toBe(true);
+    expect(evaluate(file, message('planner', 'money')).outcome).toBe('allow');
+    expect(held(evaluate(file, message('planner', 'mail')))).toBe(true);
+    expect(meeting(file, deliveries(file, evaluate))).toBeUndefined();
+  });
+
+  it('still asks right before a bot that pays, whatever came before it', () => {
+    const file = {
+      bots: { ...recorded.bots, pay: facts(false, true, true) },
+      rules: [{ from: [...everyone, 'pay'], to: [...everyone, 'pay'], decision: 'allow' }],
+    } satisfies RuleFile;
+    expect(held(evaluate(file, message('assistant', 'pay')))).toBe(true);
+    expect(held(evaluate(file, reply('pay', 'assistant')))).toBe(true);
+    expect(exposedOf(file).has('assistant')).toBe(true);
+  });
+
+  it('leaves a team alone when every answer is too narrow for a stranger and no words get through', () => {
+    // The web bot hears the money's yes or no, but it cannot act, and its own yes or no carries no words.
+    const file = {
+      bots: { calendar: facts(false, false, true), money: facts(false, true, false), web: facts(true, false, false) },
+      rules: [{ from: 'calendar', to: ['money', 'web'], answer: 'yes-no', decision: 'allow' }],
+    } satisfies RuleFile;
+    for (const other of ['money', 'web']) {
+      expect(evaluate(file, message('calendar', other)).outcome).toBe('allow');
+      expect(evaluate(file, reply(other, 'calendar', 'cash', 'yes')).outcome).toBe('allow');
+    }
+    // With one free-text answer from the web bot, there is something to hold.
+    const free = { ...file, rules: [...file.rules, { from: 'calendar', to: 'web', topics: ['news'], decision: 'allow' as const }] };
+    expect(meeting(free, deliveries(free, evaluate))).toBeUndefined();
+  });
+
+  it('judges a free answer and a narrow one apart, on two topics between the same two bots', () => {
+    // On `news` the web bot may write freely, and on `cash` only a yes or no: one is held, the other is not,
+    // and what the other carries is still followed.
+    const file = {
+      bots: { poster: facts(false, false, true), web: facts(true, false, false), notes: facts(false, true, false), mail: facts(true, false, true) },
+      rules: [
+        { from: 'notes', to: 'web', answer: 'yes-no', decision: 'allow' },
+        { from: 'poster', to: 'web', topics: ['news'], decision: 'allow' },
+        { from: 'poster', to: 'web', topics: ['cash'], answer: 'number', decision: 'allow' },
+        { from: 'poster', to: 'mail', answer: 'yes-no', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    expect(held(evaluate(file, reply('web', 'poster', 'news')))).toBe(true);
+    expect(evaluate(file, reply('web', 'poster', 'cash', '500')).outcome).toBe('allow');
+    expect(held(evaluate(file, message('poster', 'mail')))).toBe(true);
     expect(meeting(file, deliveries(file, evaluate))).toBeUndefined();
   });
 
   it('blocks a chain that a rule blocks, and never turns a block into a question', () => {
     const file = {
       ...recorded,
-      rules: [...recorded.rules, { from: 'inbox', to: 'assistant', topics: ['cash'], decision: 'block' }],
+      rules: [...recorded.rules, { from: 'assistant', to: 'inbox', topics: ['cash'], decision: 'block' }],
     };
-    expect(evaluate(file, message('inbox', 'assistant')).outcome).toBe('block');
-    expect(evaluate(file, message('inbox', 'assistant', 'weather')).outcome).toBe('ask');
+    expect(evaluate(file, message('assistant', 'inbox')).outcome).toBe('block');
+    expect(evaluate(file, message('assistant', 'inbox', 'weather')).outcome).toBe('ask');
   });
 });
 
@@ -220,7 +272,8 @@ describe('policy chain: without_approval stays the one written way past', () => 
   } satisfies RuleFile;
   const asked = (passed: number): Evaluation => ({ ...message('inbox', 'assistant'), passed_without_approval: passed });
 
-  it('passes a held chain step within its count, and holds the next one', () => {
+  it('counts the question when only its answer would be held, and holds the next one', () => {
+    // Without the waiver the question is free and the answer waits. With it, nobody sees the answer, so the question counts.
     expect(checkRuleFile(file)).toEqual({ ok: true });
     expect(evaluate(file, asked(0))).toMatchObject({
       outcome: 'allow',
@@ -231,7 +284,7 @@ describe('policy chain: without_approval stays the one written way past', () => 
       reasons: [
         { code: 'rule', rule: 0 },
         { code: 'path_check' },
-        { code: 'passed_on', what: 'private_data', from: 'finance', to: 'assistant' },
+        { code: 'passed_on', what: 'private_data', source: 'finance', from: 'finance', to: 'assistant' },
         { code: 'daily_cap', rule: 0 },
       ],
     });
@@ -259,7 +312,7 @@ describe('policy chain: without_approval stays the one written way past', () => 
       ],
     } satisfies RuleFile;
     expect(meeting(uncounted, deliveries(uncounted, evaluate))).toBeUndefined();
-    expect(held(evaluate(uncounted, message('inbox', 'assistant')))).toBe(true);
+    expect(held(evaluate(uncounted, reply('assistant', 'inbox')))).toBe(true);
   });
 });
 
@@ -295,6 +348,50 @@ describe('policy chain: the promise, on random teams', { timeout: 60_000 }, () =
     }
   });
 
+  it('holds nothing new that could safely go: letting any one of them pass would make all three meet', () => {
+    let checked = 0;
+    for (const file of teams(3)) {
+      const moves = deliveries(file, evaluate);
+      const holds = (bot: string): boolean => file.bots[bot]?.holds_sensitive === true;
+      for (const from of Object.keys(file.bots)) {
+        for (const to of Object.keys(file.bots)) {
+          // Between a bot that holds the data itself and another, both ways are held by design.
+          if (from === to || holds(from) || holds(to)) continue;
+          for (const topic of TOPICS) {
+            for (const input of [message(from, to, topic), reply(from, to, topic, 'yes'), reply(from, to, topic, '500')]) {
+              const { outcome, reasons } = evaluate(file, input);
+              const ruled = reasons.some((reason) => reason.code === 'rule' && file.rules[reason.rule]?.decision === 'allow');
+              if (outcome !== 'ask' || !ruled || reasons.some((reason) => reason.code === 'daily_cap')) continue;
+              checked += 1;
+              const freeText = evaluate(file, { ...input, text: 'Free text.' }).outcome !== 'block';
+              const passed = [...moves, { from, to, words: freeText, data: true }];
+              expect(meeting(file, passed), `${input.kind} ${from} to ${to} in ${JSON.stringify(file)}`).toBeDefined();
+            }
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+  });
+
+  it('never lets an answer pass under without_approval to a question it did not count', () => {
+    let waivers = 0;
+    for (const file of teams(5)) {
+      for (const from of Object.keys(file.bots)) {
+        for (const to of Object.keys(file.bots)) {
+          for (const topic of TOPICS) {
+            const answer = evaluate(file, reply(to, from, topic, 'yes'));
+            if (!answer.reasons.some((reason) => reason.code === 'without_approval')) continue;
+            waivers += 1;
+            const question = evaluate(file, message(from, to, topic));
+            expect(question.reasons.map((reason) => reason.code), JSON.stringify(file)).toContain('daily_cap');
+          }
+        }
+      }
+    }
+    expect(waivers).toBeGreaterThan(5);
+  });
+
   it('holds a route only where all three would meet on it, and says who passed what on', () => {
     let chains = 0;
     for (const file of teams(7).slice(0, 250)) {
@@ -322,6 +419,9 @@ describe('policy chain: the promise, on random teams', { timeout: 60_000 }, () =
                 chains += 1;
                 expect(pair, where).toContain(reason.to);
                 expect(has(pocket, reason.from), where).toBe(true);
+                // The owner is told where it sets out from, and that is a bot the file says it of.
+                expect(file.bots[reason.source]?.[fact], where).toBe(true);
+                expect(pocket.get(reason.to)?.has(reason.source), where).toBe(true);
               }
             }
           }

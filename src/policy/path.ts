@@ -5,30 +5,41 @@
 // across a route, or a chain of routes, without the owner being asked.
 //
 // How it is kept. A bot has what the rule file says it has, and also whatever
-// other bots can pass on to it over routes that nobody is asked about. A route
-// is held when its two bots together have all three. A held route passes
-// nothing on by itself, because the owner sees the text.
+// other bots can pass on to it over routes that nobody is asked about. A
+// delivery is held in two cases:
+//
+// 1. The two bots together read strangers' words, hold private data and can
+//    act, and one of them holds the data itself, by the rule file. Then
+//    everything between them is held, both ways.
+// 2. Neither holds private data itself, but some can reach one of them through
+//    other bots. Then only the delivery that would bring it together with
+//    strangers' words at a bot that can act is held. The other way stays free.
+//
+// A held delivery passes nothing on by itself, because the owner sees the text.
 //
 // Which step of a chain is held, and why that one. The two things that travel
 // are the words and the data. The power to act does not: a bot acts outside
 // through another only by passing something to it. So the step that is held is
-// one that touches a bot that can act, where the words and the data would come
-// together. It is the last step before the way out. The bots behind it, which
-// cannot act, go on talking freely, and the text the owner reads there is the
-// text that would leave. For words and data to be together at a bot that can
-// act, the later of the two has to arrive over some route, and that route has
-// all three on it, so it is held. That is why no chain gets past.
+// the last one, into a bot that can act, and the text the owner reads there is
+// the text that would leave. The bots behind it go on talking freely, and may
+// be asked questions freely. For words and data to be together at a bot that
+// can act, the later of the two has to arrive in some delivery, and both cases
+// together hold every such delivery. That is why no chain gets past.
 
 import { strictest, waiving } from './matching';
 import type { BotId, Reason } from './schema';
 import type { CompiledRule, CompiledRules } from './validate';
 
-/** One way something can pass from a bot to another. All of them can carry private data. */
-interface Step {
+/** A message or an answer from one bot to another. All of them can carry private data. */
+export interface Delivery {
   from: BotId;
   to: BotId;
   /** Whether it is free text, which can carry a stranger's instructions. An answer in a shape cannot. */
   words: boolean;
+}
+
+/** One way something can pass from a bot to another. */
+interface Step extends Delivery {
   /**
    * Whether it passes even on a route the path check holds: a question under
    * `without_approval`. The yes or no that comes back on such a route is what
@@ -94,23 +105,21 @@ const openSteps = (rules: CompiledRules): Steps => {
           between.length === 1 ? [rule.topics?.[0]] : [...(rule.topics ?? [undefined])],
         ),
       );
-      let [open, freeAnswer, waived] = [false, false, false];
+      let [open, waived, freeAnswer, shapedAnswer] = [false, false, false, false];
       for (const topic of topics) {
         const matched = between.filter(
           (rule) => rule.topics === undefined || (topic !== undefined && rule.topics.includes(topic)),
         );
         if (strictest(matched) !== 'allow') continue;
-        if (waiving(matched) !== undefined) {
-          waived = true;
-          continue;
-        }
-        open = true;
+        if (waiving(matched) === undefined) open = true;
+        else waived = true;
         if (matched.every((rule) => rule.answer === undefined)) freeAnswer = true;
+        else shapedAnswer = true;
       }
-      if (open || waived) {
-        add({ from, to, words: true, waived });
-        add({ from: to, to: from, words: freeAnswer, waived: false });
-      }
+      if (open || waived) add({ from, to, words: true, waived });
+      // Two steps, not one: on one topic a free answer may be held while a number on another passes.
+      if (freeAnswer) add({ from: to, to: from, words: true, waived: false });
+      if (shapedAnswer) add({ from: to, to: from, words: false, waived: false });
     }
   }
   return steps;
@@ -138,25 +147,31 @@ const spread = (sources: readonly BotId[], steps: Steps, passes: (step: Step) =>
   return reached;
 };
 
-/** Whether either of two bots can act outside. */
-const canAct = (rules: CompiledRules, a: BotId, b: BotId): boolean =>
-  rules.bots.get(a)?.acts_outside === true || rules.bots.get(b)?.acts_outside === true;
-
-/** Whether two bots together have a stranger's words, private data and the power to act. */
-export const joinsAllThree = (rules: CompiledRules, { words, data }: Travelled, a: BotId, b: BotId): boolean =>
-  (words.has(a) || words.has(b)) && (data.has(a) || data.has(b)) && canAct(rules, a, b);
+/** Whether a delivery needs the owner: the two cases at the top of this file. */
+export const isHeld = (rules: CompiledRules, { words, data }: Travelled, delivery: Delivery): boolean => {
+  const { from, to } = delivery;
+  const [sender, receiver] = [rules.bots.get(from), rules.bots.get(to)];
+  const together =
+    (words.has(from) || words.has(to)) &&
+    (sender?.holds_sensitive === true || receiver?.holds_sensitive === true) &&
+    (sender?.acts_outside === true || receiver?.acts_outside === true);
+  const meetsAtReceiver =
+    receiver?.acts_outside === true &&
+    (words.has(to) || (delivery.words && words.has(from))) &&
+    (data.has(from) || data.has(to));
+  return together || meetsAtReceiver;
+};
 
 /**
  * Where strangers' words and private data can travel with nobody asked.
  *
- * What travels decides which routes are held, and a held route stops what
- * travels. To settle that, the words go first, as far as they can: they stop
- * only at a route that is held whatever else happens, because one of its two
- * bots holds private data by the file and one acts. The data goes next, and
- * stops where it would meet the words beside a bot that can act. That may hold
- * a route the words had used, so both are followed again, until the words stop
- * at the same bots. A round can only take bots away from the words, never add
- * one, so it ends.
+ * What travels decides which deliveries are held, and a held delivery stops
+ * what travels. To settle that, start as if the words could be anywhere. The
+ * data then goes as far as it surely can, and the words go as far as that data
+ * lets them. Fewer bots have the words now, so the data may go further, and
+ * the words less far: both are followed again, until the words stop at the
+ * same bots. A round can only take bots away from the words, never add one, so
+ * it ends.
  */
 export const travelled = (rules: CompiledRules): Travelled => {
   const steps = openSteps(rules);
@@ -165,24 +180,20 @@ export const travelled = (rules: CompiledRules): Travelled => {
   const readers = having('reads_untrusted');
   const holders = having('holds_sensitive');
 
-  const holdsByFile = new Set(holders);
-  let words = spread(
-    readers,
-    steps,
-    ({ from, to, words: carried, waived }) =>
-      carried && (waived || !((holdsByFile.has(from) || holdsByFile.has(to)) && canAct(rules, from, to))),
-  );
+  const everyBot: Reached = new Map([...rules.bots.keys()].map((bot) => [bot, undefined]));
+  let words = everyBot;
   for (let round = 0; round <= rules.bots.size; round += 1) {
     const before = words;
+    // What is being followed is with the sender of every step it takes, so `everyBot` stands for it.
     const data = spread(
       holders,
       steps,
-      ({ from, to, waived }) => waived || !((before.has(from) || before.has(to)) && canAct(rules, from, to)),
+      (step) => step.waived || !isHeld(rules, { words: before, data: everyBot }, step),
     );
     words = spread(
       readers,
       steps,
-      (step) => step.words && (step.waived || !joinsAllThree(rules, { words: before, data }, step.from, step.to)),
+      (step) => step.words && (step.waived || !isHeld(rules, { words: everyBot, data }, step)),
     );
     if (words.size === before.size) return { words, data };
   }
@@ -190,9 +201,17 @@ export const travelled = (rules: CompiledRules): Travelled => {
   throw new Error('the path check did not settle');
 };
 
+/** The bot that something set out from, by the rule file, on its way to `bot`. */
+const sourceOf = (reached: Reached, bot: BotId): BotId => {
+  let source = bot;
+  for (let from = reached.get(source); from !== undefined; from = reached.get(source)) source = from;
+  return source;
+};
+
 /**
- * For a held route, what one of its two bots has only because another bot can
- * pass it on. Empty when the rule file itself gives the two all three.
+ * For a held delivery, what one of its two bots has only because other bots
+ * can pass it on: from which bot it sets out, and which bot passes it on last.
+ * Empty when the rule file itself gives the two all three.
  */
 export const passedOn = ({ words, data }: Travelled, from: BotId, to: BotId): Reason[] => {
   const reasons: Reason[] = [];
@@ -205,9 +224,9 @@ export const passedOn = ({ words, data }: Travelled, from: BotId, to: BotId): Re
     if (having.some((bot) => reached.get(bot) === undefined)) continue;
     // Where one of them got it from the other, name the bot it came from before that.
     const receiver = having.find((bot) => !having.includes(reached.get(bot) ?? bot)) ?? having[0];
-    const source = receiver === undefined ? undefined : reached.get(receiver);
-    if (receiver === undefined || source === undefined) continue;
-    reasons.push({ code: 'passed_on', what, from: source, to: receiver });
+    const last = receiver === undefined ? undefined : reached.get(receiver);
+    if (receiver === undefined || last === undefined) continue;
+    reasons.push({ code: 'passed_on', what, source: sourceOf(reached, last), from: last, to: receiver });
   }
   return reasons;
 };

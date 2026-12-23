@@ -159,13 +159,15 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
     case 'path_check':
       return 'Together, these two bots read strangers, hold secrets and act outside.';
     case 'passed_on': {
+      const source = botIn(reason['source']);
       const what =
         reason['what'] === 'strangers_words'
-          ? 'What strangers write'
+          ? `What ${source} reads from strangers`
           : reason['what'] === 'private_data'
-            ? 'Private data'
-            : 'Something risky';
-      return `${what} can reach ${botIn(reason['to'])}: ${botIn(reason['from'])} can pass it on without asking you.`;
+            ? `Private data of ${source}`
+            : `Something risky from ${source}`;
+      const through = reason['from'] === reason['source'] ? '' : ` through ${botIn(reason['from'])}`;
+      return `${what} can reach ${botIn(reason['to'])}${through} without your OK.`;
     }
     case 'daily_cap':
       return 'The questions that may pass without you today are used up.';
@@ -217,6 +219,20 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
   }
 }
 
+/**
+ * All the reasons for one decision, in plain words. They are read together:
+ * when the path check counted what other bots can pass on, the two bots do not
+ * have all three risk facts by the owner's own answers, so its line says so.
+ */
+export function reasonsInWords(reasons: readonly LogReason[], outcome?: string, names?: BotNames): string[] {
+  const passedOn = reasons.some((reason) => reason.code === 'passed_on');
+  return reasons.map((reason) =>
+    passedOn && reason.code === 'path_check'
+      ? 'With what your other bots can pass on, these two bots read strangers, hold secrets and act outside.'
+      : reasonInWords(reason, outcome, names),
+  );
+}
+
 const htmlPage = (title: string, body: string): string => `<!doctype html>
 <html lang="en">
 <head>
@@ -247,8 +263,8 @@ export function askPage(
   names?: BotNames,
 ): string {
   const { text, found } = showHidden(message.text);
-  const reasons = message.held.reasons
-    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask', names))}</li>`)
+  const reasons = reasonsInWords(message.held.reasons, 'ask', names)
+    .map((words) => `<li>${escapeHtml(words)}</li>`)
     .join('\n');
   const kind = message.kind === 'reply' ? 'Reply' : 'Message';
   return htmlPage(

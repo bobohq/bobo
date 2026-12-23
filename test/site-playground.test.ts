@@ -375,11 +375,34 @@ describe('playground: private data through another bot', () => {
     } satisfies RuleFile;
     const hop = judgeUnder(
       rules,
-      { kind: 'message', from: 'everyday', to: 'calendar', topic: 'when', text: 'When?' },
+      { kind: 'reply', from: 'calendar', to: 'everyday', topic: 'when', text: 'On Monday.' },
       BOT_NAMES,
     );
     expect(approvalOf(hop)?.why).toBe(
       'The rule is set to Allow, but Everyday bot reads strangers and Calendar bot hears secrets from Money bot.',
+    );
+  });
+
+  it('names the bot it sets out from, not only the one that passes it on', () => {
+    const none = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
+    const rules = {
+      bots: {
+        web: { ...none, reads_untrusted: true },
+        money: { ...none, holds_sensitive: true },
+        clerk: none,
+        calendar: none,
+        everyday: { ...none, acts_outside: true },
+      },
+      rules: [
+        { from: ['web', 'money'], to: 'clerk', decision: 'allow' },
+        { from: 'clerk', to: 'calendar', decision: 'allow' },
+        { from: 'calendar', to: 'everyday', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    const names = { ...BOT_NAMES, web: 'Web bot', clerk: 'Clerk' };
+    const hop = judgeUnder(rules, { kind: 'message', from: 'calendar', to: 'everyday', topic: 'when', text: 'Now.' }, names);
+    expect(approvalOf(hop)?.why).toBe(
+      'The rule is set to Allow, but Calendar bot hears strangers through Web bot and Clerk and Calendar bot hears secrets from Money bot through Clerk.',
     );
   });
 });

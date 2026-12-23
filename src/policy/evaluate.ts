@@ -1,7 +1,7 @@
 import { fitAnswer } from './answer';
 import { detect, redact } from './detectors';
 import { covering, strictest, waiving } from './matching';
-import { joinsAllThree, passedOn, travelled } from './path';
+import { isHeld, passedOn, travelled } from './path';
 import type { BotId, Decision, DetectorName, Evaluation, Outcome, Reason } from './schema';
 import { compile, InvalidRules, isId, type CompiledRules } from './validate';
 
@@ -72,16 +72,21 @@ const decide = (rules: CompiledRules, input: Evaluation): Decision => {
   }
   if (outcome === 'block') return block(reasons);
 
-  // 3. Path check: a route that joins all three risk facts is not delivered
-  // without the owner. What other bots can pass on counts, whatever the file
-  // says of the bot itself: see path.ts. The one way past is
+  // 3. Path check: a message or a reply that would join all three risk facts is
+  // not delivered without the owner. What other bots can pass on counts,
+  // whatever the file says of the bot itself: see path.ts. The one way past is
   // `without_approval`, on every rule that covers the message. A question then
   // passes while the lowest `per_day` is not used up. A reply always passes:
   // it can only be the one yes or no to a question that was counted, or that
-  // the owner approved.
+  // the owner approved. So a question under it is judged together with its
+  // answer: if the answer would be held, the question is what gets counted.
   const reach = travelled(rules);
-  if (joinsAllThree(rules, reach, from, to)) {
-    const waiver = outcome === 'allow' ? waiving(matched) : undefined;
+  const freeAnswer = matched.every((rule) => rule.answer === undefined);
+  const waiver = outcome === 'allow' ? waiving(matched) : undefined;
+  const held =
+    isHeld(rules, reach, { from, to, words: kind === 'message' || freeAnswer }) ||
+    (waiver !== undefined && kind === 'message' && isHeld(rules, reach, { from: to, to: from, words: freeAnswer }));
+  if (held) {
     const passed = input.passed_without_approval;
     if (waiver === undefined) {
       outcome = 'ask';

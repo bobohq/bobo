@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { reasonInWords } from '../src/hub/approval-page';
+import { reasonInWords, reasonsInWords } from '../src/hub/approval-page';
 
 // Every reason code the hub or the policy can make, read from the source, so a
 // new code without words fails here instead of reaching the owner as a code.
@@ -45,17 +45,32 @@ describe('reasons in words', () => {
   });
 
   it('says which bot can pass what on, by the names the owner gave them', () => {
-    const passed = { code: 'passed_on', what: 'private_data', from: 'money-bot', to: 'assistant' };
-    expect(reasonInWords(passed)).toBe('Private data can reach assistant: money-bot can pass it on without asking you.');
-    expect(reasonInWords(passed, 'ask', new Map([['money-bot', 'Savings']]))).toBe(
-      'Private data can reach assistant: money-bot (Savings) can pass it on without asking you.',
+    const passed = { code: 'passed_on', what: 'private_data', source: 'money-bot', from: 'money-bot', to: 'assistant' };
+    expect(reasonInWords(passed)).toBe('Private data of money-bot can reach assistant without your OK.');
+    expect(reasonInWords({ ...passed, from: 'clerk' }, 'ask', new Map([['money-bot', 'Savings']]))).toBe(
+      'Private data of money-bot (Savings) can reach assistant through clerk without your OK.',
     );
-    expect(reasonInWords({ ...passed, what: 'strangers_words', from: 'inbox' })).toBe(
-      'What strangers write can reach assistant: inbox can pass it on without asking you.',
+    expect(reasonInWords({ ...passed, what: 'strangers_words', source: 'inbox', from: 'notes' })).toBe(
+      'What inbox reads from strangers can reach assistant through notes without your OK.',
     );
-    expect(reasonInWords({ ...passed, what: '<b>', from: '<i>x</i>', to: 7 })).toBe(
-      'Something risky can reach another bot: another bot can pass it on without asking you.',
+    expect(reasonInWords({ ...passed, what: '<b>', source: '<i>x</i>', from: '<i>x</i>', to: 7 })).toBe(
+      'Something risky from another bot can reach another bot without your OK.',
     );
+  });
+
+  it('does not tell the owner that two bots have what only others can pass on to them', () => {
+    const together = 'Together, these two bots read strangers, hold secrets and act outside.';
+    expect(reasonsInWords([{ code: 'path_check' }])).toEqual([together]);
+    const chain = reasonsInWords([
+      { code: 'rule', rule: 0 },
+      { code: 'path_check' },
+      { code: 'passed_on', what: 'private_data', source: 'money', from: 'clerk', to: 'assistant' },
+    ]);
+    expect(chain).toEqual([
+      'Rule 1 of your rule file covers it.',
+      'With what your other bots can pass on, these two bots read strangers, hold secrets and act outside.',
+      'Private data of money can reach assistant through clerk without your OK.',
+    ]);
   });
 
   it('places only numbers and plain names in the words', () => {

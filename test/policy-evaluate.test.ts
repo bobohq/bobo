@@ -278,12 +278,12 @@ describe('policy evaluate: path check', () => {
 
 describe("policy evaluate: strangers' words through another bot", () => {
   /** Held, and the owner is told which bot passes the words on to the calendar. */
-  const heldBy = (from: string) => ({
+  const heldBy = (from: string, source = from) => ({
     outcome: 'ask',
     reasons: [
       { code: 'rule', rule: 2 },
       { code: 'path_check' },
-      { code: 'passed_on', what: 'strangers_words', from, to: 'calendar' },
+      { code: 'passed_on', what: 'strangers_words', source, from, to: 'calendar' },
     ],
   });
 
@@ -309,7 +309,7 @@ describe("policy evaluate: strangers' words through another bot", () => {
       ],
     };
     expect(exposedOf(chain).get('calendar')).toBe('notes');
-    expect(evaluate(chain, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(heldBy('notes'));
+    expect(evaluate(chain, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(heldBy('notes', 'whatsapp'));
   });
 
   it('follows a free-text reply back to the bot that asked', () => {

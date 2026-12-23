@@ -1689,23 +1689,32 @@ describe('docs pages: private data through another bot', () => {
       { from: 'assistant', to: 'money', decision: 'allow', ...(answer === undefined ? {} : { answer }) },
     ],
   });
+  const codes = (decision) => decision.reasons.map((reason) => reason.code);
   const outcome = (rules, kind, from, to, words = 'How much is left?') =>
     evaluate(rules, { kind, from, to, topic: 'cash', text: words }).outcome;
 
-  it('is stated once, and holds the mail bot and the assistant apart, as the page says', () => {
+  it('is stated once, and holds what the assistant sends to the mail bot, as the page says', () => {
     expect(claim).toHaveLength(1);
-    expect(claim[0]).toContain('everything between the mail bot and the assistant is held for you');
-    expect(outcome(file(), 'message', 'mail', 'assistant')).toBe('ask');
+    expect(claim[0]).toContain('everything the assistant sends to the mail bot is held for you, its answers too');
     expect(outcome(file(), 'reply', 'assistant', 'mail')).toBe('ask');
-    expect(claim[0]).toContain('The assistant and the money bot still talk freely.');
+    const both = { bots, rules: [...file().rules, { from: 'assistant', to: 'mail', decision: 'allow' }] };
+    expect(outcome(both, 'message', 'assistant', 'mail')).toBe('ask');
+    expect(claim[0]).toContain('The mail bot may still ask');
+    expect(outcome(file(), 'message', 'mail', 'assistant')).toBe('allow');
+    expect(claim[0]).toContain('the assistant and the money bot still talk freely');
     expect(outcome(file(), 'message', 'assistant', 'money')).toBe('allow');
     expect(outcome(file(), 'reply', 'money', 'assistant')).toBe('allow');
+
+    expect(claim[0]).toContain('set the line between the assistant and the money bot to ask instead');
+    const asks = { bots, rules: both.rules.map((rule) => (rule.to === 'money' ? { ...rule, decision: 'ask' } : rule)) };
+    expect(outcome(asks, 'message', 'assistant', 'mail')).toBe('allow');
+    expect(outcome(asks, 'reply', 'assistant', 'mail')).toBe('allow');
   });
 
   it('counts a narrowed answer too, as the page says', () => {
     expect(claim[0]).toContain('A number or a yes counts here');
     for (const answer of ['yes-no', 'number', 'time-window']) {
-      expect(outcome(file(answer), 'message', 'mail', 'assistant'), answer).toBe('ask');
+      expect(outcome(file(answer), 'reply', 'assistant', 'mail'), answer).toBe('ask');
     }
   });
 
@@ -1714,10 +1723,41 @@ describe('docs pages: private data through another bot', () => {
     const section = reference.slice(reference.indexOf('### Through another bot'), reference.indexOf('### Without approval'));
     const example = parseRuleFile(/```yaml\n([\s\S]*?)```/.exec(section)?.[1] ?? '');
     if (!example.ok) throw new Error(example.problem.message);
-    expect(outcome(example.rules, 'message', 'inbox', 'assistant')).toBe('ask');
-    expect(outcome(example.rules, 'message', 'assistant', 'inbox')).toBe('ask');
+    const everything = (rules, from, to) => [outcome(rules, 'message', from, to), outcome(rules, 'reply', from, to)];
+    expect(section).toContain('everything `assistant` sends to `inbox` is held for you, messages and replies');
+    expect(everything(example.rules, 'assistant', 'inbox')).toEqual(['ask', 'ask']);
+    expect(section).toContain('`inbox` still writes to `assistant` freely');
+    expect(everything(example.rules, 'inbox', 'assistant')).toEqual(['allow', 'allow']);
     expect(outcome(example.rules, 'message', 'assistant', 'finance')).toBe('allow');
     expect(outcome(example.rules, 'message', 'finance', 'assistant')).toBe('allow');
+
+    // The way out it offers: ask between the assistant and finance, and the rest talks freely.
+    expect(section).toContain('make the routes between `assistant` and `finance` `ask` instead');
+    const asking = {
+      ...example.rules,
+      rules: [
+        ...example.rules.rules,
+        { from: 'assistant', to: 'finance', decision: 'ask' },
+        { from: 'finance', to: 'assistant', decision: 'ask' },
+      ],
+    };
+    expect(everything(asking, 'assistant', 'inbox')).toEqual(['allow', 'allow']);
+    expect(everything(asking, 'inbox', 'assistant')).toEqual(['allow', 'allow']);
+    expect(everything(asking, 'assistant', 'finance')).toEqual(['ask', 'ask']);
+
+    // One clean bot more, and it is held on its way to the inbox as well, as the reference says.
+    const wider = {
+      bots: { ...example.rules.bots, calendar: facts(false, false, false) },
+      rules: [
+        { from: ['inbox', 'assistant', 'calendar'], to: ['inbox', 'assistant', 'calendar'], decision: 'allow' },
+        { from: 'assistant', to: 'finance', decision: 'allow' },
+      ],
+    };
+    expect(section).toContain('each of them is held on its way to `inbox`');
+    expect(everything(wider, 'calendar', 'inbox')).toEqual(['ask', 'ask']);
+    const wide = { ...wider, rules: [wider.rules[0], { ...wider.rules[1], decision: 'ask' }] };
+    expect(everything(wide, 'calendar', 'inbox')).toEqual(['allow', 'allow']);
+    expect(everything(wide, 'assistant', 'inbox')).toEqual(['allow', 'allow']);
 
     // Narrowing alone frees the calendar's questions to finance, and moves the held step.
     expect(section).toContain('its messages to `whatsapp` are held instead');
@@ -1730,6 +1770,26 @@ describe('docs pages: private data through another bot', () => {
     };
     expect(outcome(narrowed, 'message', 'calendar', 'finance')).toBe('allow');
     expect(outcome(narrowed, 'message', 'calendar', 'whatsapp')).toBe('ask');
+  });
+
+  it('the reference says when a waived yes or no carries private data, and the policy agrees', () => {
+    const reference = read('docs/policy/rule-file.md');
+    const waived = { topics: ['cash'], answer: 'yes-no', decision: 'allow', without_approval: { per_day: 1 } };
+    const ask = (rules, from, to) => evaluate(rules, { kind: 'message', from, to, topic: 'cash', text: 'Enough?' });
+
+    // Nothing would be held between the assistant and the money: not counted, and the yes or no is followed.
+    expect(reference).toContain('`without_approval` changes nothing: the question passes and is not counted');
+    const behind = { bots, rules: [{ from: 'mail', to: 'assistant', decision: 'allow' }, { from: 'assistant', to: 'money', ...waived }] };
+    expect(codes(ask(behind, 'assistant', 'money'))).toEqual(['rule']);
+    expect(outcome(behind, 'reply', 'assistant', 'mail')).toBe('ask');
+
+    // It would be held between the mail bot and the money: counted, and followed no further.
+    expect(reference).toContain('The yes or no then does not count as carrying private data any further');
+    expect(claim[0]).toContain('Only the yes or no that without_approval lets past the path check is not followed further');
+    const more = { ...bots, poster: facts(false, false, true) };
+    const direct = { bots: more, rules: [{ from: 'mail', to: 'money', ...waived }, { from: 'mail', to: 'poster', decision: 'allow' }] };
+    expect(codes(ask(direct, 'mail', 'money'))).toContain('daily_cap');
+    expect(outcome(direct, 'message', 'mail', 'poster')).toBe('allow');
   });
 });
 

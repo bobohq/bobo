@@ -27,12 +27,25 @@ const NAMES_KEY = 'bots:names';
 /**
  * Keeps what the owner calls each bot, taken from the rule file that goes in
  * use, for the approval pages: answering a held message never reads the
- * rules, so those pages read the names here.
+ * rules, so those pages read the names here. Never throws: the names are only
+ * labels, so if they cannot be kept the old ones are dropped and those pages
+ * show ids.
  */
 export async function keepNames(store: Store, rules: RuleFile): Promise<void> {
   const names = namesOf(rules);
-  if (names.size === 0) await store.kvDelete(NAMES_KEY);
-  else await store.kvPut(NAMES_KEY, JSON.stringify([...names]));
+  try {
+    if (names.size > 0) {
+      await store.kvPut(NAMES_KEY, JSON.stringify([...names]));
+      return;
+    }
+  } catch {
+    // Dropped below.
+  }
+  try {
+    await store.kvDelete(NAMES_KEY);
+  } catch {
+    // Nothing more can be done, and the rules are in use either way.
+  }
 }
 
 /** The names `keepNames` kept. None if there are none, or they cannot be read. Never throws. */
@@ -70,4 +83,28 @@ export async function putRulesInUse(
     if (bot !== undefined) await store.putBot({ ...bot, facts });
   }
   return { ok: true, bots: listed.map(({ id }) => ({ id, has_key: registered.has(id) })) };
+}
+
+/**
+ * The same, but only while `read` still gives `seen`, the text the owner's
+ * page was made with. Otherwise writes nothing and gives `undefined`: the
+ * new file was made from the old one, and would quietly undo the change
+ * between. The look and the write are one step, with nothing awaited between
+ * them, so of two forms sent together one is refused. That holds where `read`
+ * and `writeRules` answer at once, as the Worker's do.
+ */
+export async function replaceRulesInUse(
+  store: Store,
+  file: {
+    read: () => string | undefined | Promise<string | undefined>;
+    writeRules: (text: string) => void | Promise<void>;
+  },
+  seen: string | undefined,
+  text: string,
+  rules: RuleFile,
+  now: Date,
+): Promise<Awaited<ReturnType<typeof putRulesInUse>> | undefined> {
+  const found = file.read();
+  if ((found instanceof Promise ? await found : found) !== seen) return undefined;
+  return putRulesInUse(store, file.writeRules, text, rules, now);
 }

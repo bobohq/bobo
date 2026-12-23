@@ -166,3 +166,9 @@ export async function takeProposal(store: Store, id: string, now: number): Promi
   await store.kvPut(PROPOSAL_KEY, value, Date.parse(taken.expires_at));
   return undefined;
 }
+
+/** Lets a suggestion that was taken wait again, unless a newer one waits by now. */
+export async function putBackProposal(store: Store, proposal: Proposal, now: number): Promise<void> {
+  if ((await readProposal(store, now)) !== undefined) return;
+  await store.kvPut(PROPOSAL_KEY, JSON.stringify(proposal), Date.parse(proposal.expires_at));
+}

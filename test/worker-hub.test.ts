@@ -366,6 +366,22 @@ describe('the hub on the Workers runtime', () => {
     expect(await (await hub.owner('/setup/rules')).text()).toBe(named);
     await rename('');
     expect(await (await hub.owner('/setup/rules')).text()).toBe(before);
+
+    // Two names sent together from one page: one is written, and the other is told.
+    const page = await (await hub.workers.fetch('/owner/setup', { headers: { cookie: ownerCookie } })).text();
+    const rules = /name="rules" value="([0-9a-f]{64})"/.exec(page)?.[1] ?? '';
+    const together = await Promise.all(
+      ['calendar', 'finance'].map((bot) =>
+        hub.workers.fetch('/owner/setup/name', {
+          method: 'POST',
+          headers: { origin, cookie: ownerCookie, 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ bot, name: 'Together', rules }).toString(),
+        }),
+      ),
+    );
+    expect(together.map((response) => response.status).sort()).toEqual([200, 409]);
+    expect((await (await hub.owner('/setup/rules')).text()).match(/Together/g)).toHaveLength(1);
+    expect((await hub.owner('/setup/rules', { method: 'PUT', body: before })).status).toBe(200);
     expect(await call(finance, 'whoami')).not.toHaveProperty('name');
   });
 });

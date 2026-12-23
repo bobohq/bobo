@@ -371,6 +371,14 @@ describe('changing a name in the text of a rule file', () => {
   it('changes nothing where it cannot do so safely, and says to edit the file', () => {
     const literal = block(`    name: |-\n      Old\n${LINES}`);
     const explicit = `bots:\n  finance:\n    ? reads_untrusted\n    : false\n    ? holds_sensitive\n    : true\n    ? acts_outside\n    : false\nrules: []\n`;
+    // A comment between the field and its value would go with the name.
+    const between = block(`    name: # my note\n      Money bot\n${LINES}`);
+    const inBraces = flow(`{\n    name: # my note\n      Money bot,\n    ${FACTS}\n  }`);
+    for (const text of [between, inBraces]) {
+      expect(parsed(text).bots['finance']?.name).toBe('Money bot');
+      expect(renameBot(text, 'finance', undefined)).toMatchObject({ ok: false, reason: 'refused' });
+      expect(renamed(text, 'New')).toBe(text.replace('Money bot', '"New"'));
+    }
     for (const text of [literal, explicit, 'bots: {']) {
       expect(renameBot(text, 'finance', 'New')).toMatchObject({ ok: false, reason: 'refused', message: expect.stringContaining('Change it in the file') as string });
     }
@@ -439,6 +447,44 @@ describe('the Change name form', () => {
     expect(hub.state.writes).toBe(0);
   });
 
+  it('gives back what was typed when it is refused, so that it can be corrected', async () => {
+    const hub = await world({ text: NAMED });
+    for (const [rules, status] of [[undefined, 400], ['0'.repeat(64), 409]] as const) {
+      const refused = await hub.rename('finance', 'Money "bot"', rules);
+      expect(refused.status).toBe(status);
+      expect(refused.html).toContain('name="name" value="Money &quot;bot&quot;"');
+      // The bot is still called what the file calls it, and the other form is as it was.
+      expect(refused.html).toContain(`<h3>${HEBREW}</h3>`);
+      expect(refused.html).toContain('name="name" value="Day &lt;planner&gt;"');
+    }
+  });
+
+  it('never undoes a change made at the same moment: one goes in use, and the other is told', async () => {
+    const blocked = RULES.replace('topics: [budget-check], decision: allow', 'topics: [budget-check], decision: block');
+    for (const order of ['rules first', 'name first']) {
+      const hub = await world();
+      const rules = await hub.fingerprint();
+      const paste = () => hub.post('/owner/setup/rules', { text: blocked, rules });
+      const rename = () => hub.post('/owner/setup/name', { bot: 'calendar', name: 'Days', rules });
+      const answers = await Promise.all((order === 'rules first' ? [paste, rename] : [rename, paste]).map(async (send) => send()));
+      expect(answers.map((answer) => answer.status).sort(), order).toEqual([200, 409]);
+      expect(hub.state.writes, order).toBe(1);
+      const pasted = answers[order === 'rules first' ? 0 : 1]?.status === 200;
+      expect(hub.state.text === blocked, order).toBe(pasted);
+    }
+    for (const same of ['name', 'rules']) {
+      const hub = await world();
+      const rules = await hub.fingerprint();
+      const send = (bot: string) =>
+        same === 'name'
+          ? hub.post('/owner/setup/name', { bot, name: `The ${bot} bot`, rules })
+          : hub.post('/owner/setup/rules', { text: `# ${bot}\n${RULES}`, rules });
+      const answers = await Promise.all(['finance', 'calendar'].map(async (bot) => send(bot)));
+      expect(answers.map((answer) => answer.status).sort(), same).toEqual([200, 409]);
+      expect(hub.state.writes, same).toBe(1);
+    }
+  });
+
   it('is not offered, and is refused, where the hub cannot write its rule file', async () => {
     const hub = await world({ text: NAMED, canWrite: false });
     const html = await hub.page('/owner/setup');
@@ -450,6 +496,23 @@ describe('the Change name form', () => {
 });
 
 describe('the names kept for the approval pages', () => {
+  it('never stop a file from going in use: if they cannot be kept, the pages show ids', async () => {
+    const facts = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
+    class Failing extends MemoryStore {
+      override kvPut(key: string, value: string, until?: number): Promise<void> {
+        return key === 'bots:names' && value.includes('Purse') ? Promise.reject(new Error('full')) : super.kvPut(key, value, until);
+      }
+    }
+    const store = new Failing();
+    await registerBot(store, { id: 'finance', facts });
+    const put = (text: string) => putRulesInUse(store, () => undefined, text, parsed(text), new Date(START));
+    await put(NAMED);
+    for (const bot of await store.listBots()) await store.putBot({ ...bot, facts });
+    expect(await put(NAMED.replace('בוט הכסף', 'Purse'))).toMatchObject({ ok: true });
+    expect((await store.listBots())[0]?.facts).toEqual({ reads_untrusted: false, holds_sensitive: true, acts_outside: true });
+    expect((await keptNames(store, START)).size).toBe(0);
+  });
+
   it('follow the file each time one is put in use, and an unreadable record gives none', async () => {
     const store = new MemoryStore();
     const put = (text: string) => putRulesInUse(store, () => undefined, text, parsed(text), new Date(START));

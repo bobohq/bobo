@@ -19,8 +19,8 @@ import { decide } from './decide';
 import { PAGE_HEADERS } from './approval-page';
 import { called } from './names';
 import { isOwner, OWNER_PATH } from './owner';
-import { changesOf, readProposal, takeProposal } from './proposals';
-import { putRulesInUse } from './registration';
+import { changesOf, putBackProposal, readProposal, takeProposal } from './proposals';
+import { replaceRulesInUse } from './registration';
 import { parseRuleFile } from './rules';
 import {
   noRulesPage,
@@ -73,22 +73,24 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     }
   };
 
+  /** The rule file in use, as written. `undefined` if the hub does not give it. */
+  const textNow = async (): Promise<string | undefined> => {
+    try {
+      return await deps.readRulesText?.();
+    } catch {
+      return undefined;
+    }
+  };
+
   /**
    * A fingerprint of the rules in use, put in the page's form. An answer
    * that carries another one was given to a page made before the rules
    * changed, and is refused: accepting it would quietly undo that change.
    */
-  const fingerprint = async (rules: unknown): Promise<string> => {
+  const fingerprint = async (rules: unknown, text: string | undefined): Promise<string> =>
     // The file as written, so a change to its comments counts too: accepting
     // replaces the whole file. The parsed rules where the text is not known.
-    let text: string | undefined;
-    try {
-      text = await deps.readRulesText?.();
-    } catch {
-      text = undefined;
-    }
-    return sha256Hex(text === undefined ? `parsed:${JSON.stringify(rules ?? null)}` : `text:${text}`);
-  };
+    sha256Hex(text === undefined ? `parsed:${JSON.stringify(rules ?? null)}` : `text:${text}`);
 
   /** The page for the suggestion that waits, with what was tried, if anything. */
   const show = async (
@@ -110,7 +112,7 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     return html(
       c,
       rulesPage({
-        rulesInUse: await fingerprint(inUse),
+        rulesInUse: await fingerprint(inUse, await textNow()),
         ...(status === 409 ? { changedSinceShown: true } : {}),
         proposal,
         changes:
@@ -191,7 +193,8 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     if (decision === 'accept' && writeRules === undefined) return html(c, rulesFailedPage(), 400);
     // Accepting puts the whole suggested file in use: only if the rules are
     // still the ones the owner saw beside it.
-    if (decision === 'accept' && fields.get('rules') !== (await fingerprint(await rulesNow()))) {
+    const seen = await textNow();
+    if (decision === 'accept' && fields.get('rules') !== (await fingerprint(await rulesNow(), seen))) {
       if ((await readProposal(store, deps.now().getTime()))?.id !== id) return html(c, rulesFailedPage(), 400);
       return show(c, undefined, 409);
     }
@@ -202,7 +205,12 @@ export function ownerRulesRoutes(deps: OwnerRulesDeps): Hono {
     if (decision === 'reject' || writeRules === undefined) return html(c, rulesAnsweredPage('reject', from));
     const parsed = parseRuleFile(proposal.text);
     if (!parsed.ok) return html(c, rulesFailedPage(), 400);
-    await putRulesInUse(store, writeRules, proposal.text, parsed.rules, deps.now());
+    const file = { read: () => deps.readRulesText?.(), writeRules };
+    if ((await replaceRulesInUse(store, file, seen, proposal.text, parsed.rules, deps.now())) === undefined) {
+      // Another file went in use in this very moment: the suggestion waits on, to be read against it.
+      await putBackProposal(store, proposal, deps.now().getTime());
+      return show(c, undefined, 409);
+    }
     return html(c, rulesAnsweredPage('accept', from));
   });
 

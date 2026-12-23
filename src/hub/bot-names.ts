@@ -9,7 +9,7 @@
 // said apart from that one name. Where that cannot be done, nothing changes
 // and the owner is told to edit the file.
 
-import { isMap, isScalar, parseDocument, type Pair, type YAMLMap } from 'yaml';
+import { isMap, isScalar, parseDocument, type Pair, type Scalar, type YAMLMap } from 'yaml';
 
 import { botNameProblem, namesOf, takenBy, type BotId, type RuleFile } from '../policy';
 import { escapeHtml } from './approval-page';
@@ -69,8 +69,11 @@ function add(text: string, entry: YAMLMap, name: string): Splice | undefined {
 function remove(text: string, entry: YAMLMap, index: number): Splice | undefined {
   const pair = entry.items[index];
   const span = pair === undefined ? undefined : spanOf(pair);
-  if (span === undefined) return undefined;
+  if (pair === undefined || span === undefined) return undefined;
   let { from, to } = span;
+  // A comment between the field and its value would go with them.
+  const [keyEnd, valueStart] = [(pair.key as Scalar).range?.[1], (pair.value as Scalar).range?.[0]];
+  if (!/^\s*:\s*$/.test(text.slice(keyEnd, valueStart))) return undefined;
   const spaces = /^[ \t]*/.exec(text.slice(to))?.[0].length ?? 0;
   if (entry.flow === true) {
     const comma = /^[ \t]*,[ \t]*/.exec(text.slice(to));
@@ -153,14 +156,17 @@ export function renameBot(text: string, id: BotId, name: string | undefined): Re
   return { ok: true, text: changed, rules: after.rules };
 }
 
-/** The small form that changes one bot's name. It carries the fingerprint of the file the owner saw. */
+/**
+ * The small form that changes one bot's name. It carries the fingerprint of the
+ * file the owner saw. `typed` is what the owner typed, when that was refused.
+ */
 export const nameForm = (
   action: string,
-  bot: { id: string; name?: string },
+  bot: { id: string; name?: string; typed?: string },
   fingerprint: string,
 ): string => `<form method="post" action="${action}">
 <input type="hidden" name="bot" value="${escapeHtml(bot.id)}">
 <input type="hidden" name="rules" value="${escapeHtml(fingerprint)}">
-<input type="text" name="name" value="${escapeHtml(bot.name ?? '')}" dir="auto" autocomplete="off" placeholder="No name yet" aria-label="Name of ${escapeHtml(bot.id)}">
+<input type="text" name="name" value="${escapeHtml(bot.typed ?? bot.name ?? '')}" dir="auto" autocomplete="off" placeholder="No name yet" aria-label="Name of ${escapeHtml(bot.id)}">
 <button type="submit">Change name</button>
 </form>`;

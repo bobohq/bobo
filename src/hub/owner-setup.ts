@@ -38,7 +38,7 @@ import type { DoorbellKeeper } from './doorbell-keep';
 import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
 import { isOwner, OWNER_PATH } from './owner';
-import { botsInRuleFile, putRulesInUse } from './registration';
+import { botsInRuleFile, replaceRulesInUse } from './registration';
 import { MAX_RULE_FILE_BYTES, parseRuleFile, type RuleFileProblem } from './rules';
 import { RULES_PAGE_PATH } from './rules-page';
 import { finishPairing, forgetOwnerChat, hasOwnerChat, startPairing, type TelegramDeps } from './telegram';
@@ -108,7 +108,7 @@ export interface SetupView {
   /** The hub's own origin, for the address the bots connect to. */
   origin: string;
   /** The bots of the rule file in use, the name of each that has one, and whether it has a key someone was shown. */
-  bots: { id: string; name?: string; hasKey: boolean }[];
+  bots: { id: string; name?: string; hasKey: boolean; typed?: string }[];
   /** The text in the box: the file in use, or what the owner pasted and was not put in use. */
   text: string;
   /** A fingerprint of the file in use when the page was made. */
@@ -350,8 +350,8 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
   };
 
   /** A bot the rule file in use lists, by the id a form gave; `undefined` if none. */
-  const listedBot = async (id: string) => {
-    const text = await textInUse();
+  const listedBot = async (id: string, inUse?: string) => {
+    const text = inUse ?? (await textInUse());
     const parsed = text === undefined ? undefined : parseRuleFile(text);
     return parsed?.ok === true && isBotId(id) ? botsInRuleFile(parsed.rules).find((each) => each.id === id) : undefined;
   };
@@ -364,11 +364,13 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       pasted?: string;
       showInUse?: boolean;
       link?: string;
+      typed?: { bot: BotId; name: string };
     } = {},
     status: 200 | 400 | 409 | 413 | 502 = 200,
   ) => {
     const text = await textInUse();
-    const bots = await botsNow(text);
+    const { typed } = more;
+    const bots = (await botsNow(text)).map((bot) => (bot.id === typed?.bot ? { ...bot, typed: typed.name } : bot));
     const changes = more.showInUse === true && more.pasted !== undefined ? changedBy(text, more.pasted) : undefined;
     return html(
       c,
@@ -430,8 +432,9 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     const pasted = fields.get('text');
     if (writeRules === undefined || pasted === null) return failed(c, 400);
     // The whole file is replaced: only if it is still the one the owner saw.
-    if (fields.get('rules') !== (await fingerprint(await textInUse()))) {
-      return show(
+    const seen = await textInUse();
+    const stale = () =>
+      show(
         c,
         {
           notice: {
@@ -443,11 +446,12 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
         },
         409,
       );
-    }
+    if (fields.get('rules') !== (await fingerprint(seen))) return stale();
     // A file with a problem never replaces the one in use.
     const parsed = parseRuleFile(pasted);
     if (!parsed.ok) return show(c, { problem: parsed.problem, pasted }, 400);
-    await putRulesInUse(store, writeRules, pasted, parsed.rules, deps.now());
+    const file = { read: () => deps.readRulesText?.(), writeRules };
+    if ((await replaceRulesInUse(store, file, seen, pasted, parsed.rules, deps.now())) === undefined) return stale();
     return show(c, { notice: { text: 'Your rule file is in use.', warn: false } });
   });
 
@@ -457,13 +461,14 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
     const { writeRules } = deps;
     const given = fields.get('name');
     const text = await textInUse();
-    const bot = await listedBot(fields.get('bot') ?? '');
+    const bot = await listedBot(fields.get('bot') ?? '', text);
     if (writeRules === undefined || given === null || text === undefined || bot === undefined) return failed(c, 400);
-    const warn = (words: string, status: 400 | 409) => show(c, { notice: { text: words, warn: true } }, status);
+    const warn = (words: string, status: 400 | 409) =>
+      show(c, { notice: { text: words, warn: true }, typed: { bot: bot.id, name: given } }, status);
     // Only in the file the owner saw, as with a pasted one.
-    if (fields.get('rules') !== (await fingerprint(text))) {
-      return warn('Your rule file changed since you opened this page, so no name was changed. Look at it, then try again.', 409);
-    }
+    const stale = () =>
+      warn('Your rule file changed since you opened this page, so no name was changed. Look at it, then try again.', 409);
+    if (fields.get('rules') !== (await fingerprint(text))) return stale();
     const name = typedName(given);
     const renamed = renameBot(text, bot.id, name);
     if (!renamed.ok) {
@@ -471,7 +476,8 @@ export function ownerSetupRoutes(deps: OwnerSetupDeps): Hono {
       const same = name === undefined ? `${bot.id} has no name.` : `${bot.id} has that name already.`;
       return show(c, { notice: { text: same, warn: false } });
     }
-    await putRulesInUse(store, writeRules, renamed.text, renamed.rules, deps.now());
+    const file = { read: () => deps.readRulesText?.(), writeRules };
+    if ((await replaceRulesInUse(store, file, text, renamed.text, renamed.rules, deps.now())) === undefined) return stale();
     const done = name === undefined ? `${bot.id} has no name now.` : `${bot.id} is now shown with the name "${name}".`;
     return show(c, { notice: { text: `${done} Its id, its key and your rules are as they were.`, warn: false } });
   });

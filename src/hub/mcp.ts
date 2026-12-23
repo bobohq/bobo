@@ -83,7 +83,9 @@ const DUPLICATE_HELP =
 
 /** What to do about a block, for the reasons a bot can do something about. The hub's own fixed words. */
 const HELP: Readonly<Record<string, string>> = {
-  unknown_bot: 'Not sent: no bot here has that id. "peers" holds the ids you may send to.',
+  // For a reply: one of the two was taken out of the rule file. `send` has words of its own, below.
+  unknown_bot:
+    "Not sent: the owner's rules no longer name you or the bot you are answering. Tell your person.",
   rate_limited:
     'Not sent: you sent too many in a short time. Wait "retry_after_seconds", then send it again. ' +
     'If you cannot wait, tell your person what was not sent.',
@@ -94,8 +96,20 @@ const HELP: Readonly<Record<string, string>> = {
     'that answer. To say something else, use "send".',
 };
 
-const NOT_JOINED =
-  'Not sent: that bot has not joined yet. It needs a key, which the owner makes on the setup page of the hub.';
+/**
+ * What to do about `unknown_bot` after `send`. The words say nothing that
+ * `list_peers` does not, and are true whichever bot the hub does not know: the
+ * one written to, or the sender, if the owner took it out of the rule file.
+ */
+function unknownBotHelp(to: string, peers: readonly string[]): string {
+  if (peers.length === 0) {
+    return "Not sent: the owner's rules open no bot to you now. Tell your person, if they expected this to work.";
+  }
+  // A bot the rules name but that has no key yet.
+  return peers.includes(to)
+    ? 'Not sent: that bot has not joined yet. It needs a key, which the owner makes on the setup page of the hub.'
+    : 'Not sent: that is not the id of a bot you may write to. "peers" holds the ids you may send to.';
+}
 
 const receiptResult = (receipt: Receipt): CallToolResult => {
   const help =
@@ -217,10 +231,9 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       guarded(async () => {
         const receipt = await submit(deps, caller, { kind: 'message', to, topic, text });
         if (!receipt.reasons.includes('unknown_bot')) return receiptResult(receipt);
-        // The ids list_peers shows this bot, and no other. One of them can be
-        // a bot in the rule file that has no key yet.
+        // The ids list_peers shows this bot, and no other.
         const peers = (await listPeers(deps, caller)).map((peer) => peer.bot);
-        return jsonResult({ ...receipt, peers, help: peers.includes(to) ? NOT_JOINED : HELP['unknown_bot'] });
+        return jsonResult({ ...receipt, peers, help: unknownBotHelp(to, peers) });
       }),
   );
 

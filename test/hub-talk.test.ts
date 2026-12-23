@@ -639,6 +639,8 @@ describe('names as people write them', () => {
 });
 
 describe('a message to a bot the hub does not have', () => {
+  const NO_PEERS =
+    "Not sent: the owner's rules open no bot to you now. Tell your person, if they expected this to work.";
   const bots = {
     calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
     finance: { reads_untrusted: false, holds_sensitive: false, acts_outside: false, name: 'Money bot' },
@@ -656,10 +658,26 @@ describe('a message to a bot the hub does not have', () => {
       status: 'blocked',
       reasons: ['unknown_bot'],
       peers: ['finance', 'notes'],
-      help: 'Not sent: no bot here has that id. "peers" holds the ids you may send to.',
+      help: 'Not sent: that is not the id of a bot you may write to. "peers" holds the ids you may send to.',
     });
     // Another bot is not told of bots it may not write to.
-    expect(await send(whatsapp, 'fianance', 'hi')).toMatchObject({ reasons: ['unknown_bot'], peers: [] });
+    expect(await send(whatsapp, 'fianance', 'hi')).toEqual({ status: 'blocked', reasons: ['unknown_bot'], peers: [], help: NO_PEERS });
+  });
+
+  it('is not said to be the fault of the id when the sender is the one the rules no longer name', async () => {
+    const others = { calendar: bots.calendar, whatsapp: bots.whatsapp, notes: bots.notes };
+    let now: unknown = { bots, rules };
+    const { calendar, finance, send, reply } = await talk({ evaluate, loadRules: () => now });
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    now = { bots: others, rules: [] };
+    // calendar exists and has a key: "no bot has that id" would be untrue.
+    expect(await send(finance, 'calendar', 'hi')).toEqual({ status: 'blocked', reasons: ['unknown_bot'], peers: [], help: NO_PEERS });
+    // Through `reply` the words name no field that is not there.
+    expect(await reply(finance, asked['message_id'], 'yes')).toEqual({
+      status: 'blocked',
+      reasons: ['unknown_bot'],
+      help: "Not sent: the owner's rules no longer name you or the bot you are answering. Tell your person.",
+    });
   });
 
   it('is told apart from a bot the owner has not given a key yet', async () => {

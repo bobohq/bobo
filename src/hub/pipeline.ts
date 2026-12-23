@@ -111,6 +111,8 @@ export type HubReason =
   | { code: 'rate_limited'; limit: number; window_seconds: number }
   /** A reply to something the caller did not receive. Deliberately says no more than that. */
   | { code: 'no_such_message' }
+  /** An answer to a reply the caller received. Only a message can be answered. */
+  | { code: 'reply_to_reply' }
   | { code: 'already_replied' };
 
 /** What the sender is told. Reason codes only: which rule or which detector stays with the owner. */
@@ -196,14 +198,17 @@ export async function submit(
         typeof id === 'string' && id.length <= MAX_ID_LENGTH
           ? await deps.store.getMessage(id)
           : undefined;
-      // Only the bot a message was delivered to may answer it, and only a
-      // message can be answered, not a reply.
-      const answerable =
-        original?.to === caller.id && original.state === 'delivered' && original.kind === 'message';
-      if (!answerable) return await block(route, [{ code: 'no_such_message' }]);
+      // Only the bot a message was delivered to may answer it.
+      if (original?.to !== caller.id || original.state !== 'delivered') {
+        return await block(route, [{ code: 'no_such_message' }]);
+      }
       to = original.from;
       ({ topic } = original);
       route = { to, topic, in_reply_to: original.id };
+      // Only a message can be answered. A reply runs back along the rule that
+      // let the question through, free of its cap, so an answer to a reply
+      // would open a line of talk no rule of the owner's covers.
+      if (original.kind !== 'message') return await block(route, [{ code: 'reply_to_reply' }]);
     }
 
     const { text } = submission;

@@ -457,10 +457,27 @@ describe('pipeline: replies', () => {
   });
 
   it('refuses a reply to a reply', async () => {
-    const { deps } = await delivered();
+    const { store, deps } = await delivered();
     await submit(deps, caller('finance'), reply('yes'));
     const receipt = await submit(deps, caller('calendar'), reply('thanks', 'msg-2'));
-    expect(receipt.reasons).toEqual(['no_such_message']);
+    expect(receipt).toEqual({ status: 'blocked', reasons: ['reply_to_reply'] });
+    // The owner's log says where it would have gone.
+    expect((await store.readLog()).at(-1)?.event).toMatchObject({
+      outcome: 'block',
+      kind: 'reply',
+      from: 'calendar',
+      to: 'finance',
+      topic: 'budget-check',
+      in_reply_to: 'msg-2',
+      reasons: [{ code: 'reply_to_reply' }],
+    });
+    // Any bot that did not receive that reply learns nothing of it.
+    for (const other of ['finance', 'whatsapp'] as const) {
+      expect(await submit(deps, caller(other), reply('thanks', 'msg-2'))).toEqual({
+        status: 'blocked',
+        reasons: ['no_such_message'],
+      });
+    }
   });
 
   it('lets a message be answered once', async () => {

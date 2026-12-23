@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { INBOX_NOTICE, RING_HINT } from '../src/hub/index';
+import { entryInWords } from '../src/hub/owner-log';
 import { evaluate } from '../src/policy/index';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 
@@ -323,5 +324,33 @@ describe('a bot that asked can tell why no answer comes', () => {
     await reply(finance, asked['message_id'], '300');
     rules = { bots: BOTS_OPEN, rules: [] };
     expect((await wait(calendar, asked['message_id'], 1))['status']).toBe('answered');
+  });
+});
+
+describe('a bot that answers a reply', () => {
+  it('is told to use send, and the owner reads what happened in true words', async () => {
+    const { store, calendar, finance, send, reply, inbox } = await talk();
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    await reply(finance, asked['message_id'], 'yes');
+    const [answer] = (await inbox(calendar)).messages;
+    const refused = await reply(calendar, answer?.id, 'thanks');
+    expect(refused).toEqual({
+      status: 'blocked',
+      reasons: ['reply_to_reply'],
+      help: 'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
+    });
+    expect((await send(calendar, 'finance', 'thanks'))['status']).toBe('delivered');
+
+    const entry = (await store.readLog()).find(
+      (one) => one.event.type === 'decision' && one.event.reasons.some((reason) => reason.code === 'reply_to_reply'),
+    );
+    const words = entry === undefined ? '' : entryInWords(entry);
+    expect(words).toContain('A reply from calendar to finance');
+    expect(words).toContain('It answers a reply, and only a message can be answered. The bot was told to send a new message.');
+    expect(words).not.toContain('did not receive');
+  });
+
+  it('is told so by the reply tool', async () => {
+    expect(await toolText('reply')).toContain('A reply cannot be answered: to go on, use "send".');
   });
 });

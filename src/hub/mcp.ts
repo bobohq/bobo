@@ -44,6 +44,7 @@ const receiptSchema = z.object({
   status: z.enum(['delivered', 'held', 'blocked']),
   reasons: z.array(z.string()),
   message_id: z.string().optional(),
+  help: z.string().optional(),
 });
 
 const envelopeSchema = z.object({
@@ -63,7 +64,16 @@ const RECEIPT_HELP =
   '"blocked" (dropped; do not retry unchanged). A block with the reason "rate_limited" means ' +
   'you sent too many in a short time: wait a minute before you send again.';
 
-const receiptResult = (receipt: Receipt): CallToolResult => jsonResult({ ...receipt });
+/** What to do about a block, for the reasons a bot can do something about. The hub's own fixed words. */
+const HELP: Readonly<Record<string, string>> = {
+  reply_to_reply:
+    'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
+};
+
+const receiptResult = (receipt: Receipt): CallToolResult => {
+  const help = receipt.reasons.map((code) => HELP[code]).find((words) => words !== undefined);
+  return jsonResult({ ...receipt, ...(help === undefined ? {} : { help }) });
+};
 
 /** A failed tool call says nothing about why to the bot that made it. */
 async function guarded(run: () => Promise<CallToolResult>): Promise<CallToolResult> {
@@ -252,7 +262,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       title: 'Reply to a message',
       description:
         'Answers a message from your inbox. The reply goes to the sender of that message, on its topic. ' +
-        'A message can be answered once. The rule that allowed the message may limit the form of ' +
+        'A message can be answered once. A reply cannot be answered: to go on, use "send". The rule that allowed the message may limit the form of ' +
         'the reply, for example to yes or no. ' +
         RECEIPT_HELP,
       inputSchema: z.object({

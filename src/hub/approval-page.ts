@@ -198,6 +198,8 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
     }
     case 'no_such_message':
       return 'It answers a message this bot did not receive.';
+    case 'reply_to_reply':
+      return 'It answers a reply, and only a message can be answered. The bot was told to send a new message.';
     case 'already_replied':
       return 'That message already has a reply.';
     case 'error':

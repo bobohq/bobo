@@ -94,7 +94,7 @@ A bot signs in with a static key, sent as `Authorization: Bearer <key>` on every
 
 ### The owner's passkey
 
-The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the page that says the owner is signed in, and the page where the owner connects a bot that signs in with OAuth.
+The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Each page for the signed-in owner has the same bar, from `src/hub/page.ts`: Your hub, What happened, Suggestions, and Sign out. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the page that says the owner is signed in, and the page where the owner connects a bot that signs in with OAuth.
 
 | Route | What it does |
 | --- | --- |
@@ -275,13 +275,13 @@ What each ending does:
 
 `src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom, on what topic, why it waits and until when, and the text.
 
-- **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
-- **One small style sheet, in the page.** It uses the system's fonts and colours, so it follows light and dark: the dashboard will bring the design. The content policy names that sheet by its hash, and a test works the hash out again.
-
+- **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. The two look alike, so that neither is the one to press without reading. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
+- **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the way they offer is to `/owner/setup`, which asks for the passkey.
+- **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which.
 - **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
 - **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. The delivered text is unchanged.
 - **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.
-- **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer.
+- **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer. The signed-in owner's pages and the first-run page send the address only to the hub itself (`same-origin`): without it a browser hides the page's origin, and the hub could not take their forms.
 
 #### Where the owner finds what is waiting
 
@@ -292,7 +292,7 @@ Until there is a dashboard:
 
 Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text.
 
-Not done yet: a hub on Node does not tell the owner beyond its terminal, the page has a layout but no design, and nothing limits how many messages a bot can have held.
+Not done yet: a hub on Node does not tell the owner beyond its terminal, and nothing limits how many messages a bot can have held.
 
 ### Telling the owner on Telegram
 

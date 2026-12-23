@@ -198,6 +198,16 @@ What to know before relying on it:
 - Deleting the Worker deletes the Durable Object and everything in it: messages, keys and the log.
 - A bot removed from the rule file keeps its key until you delete the Worker's data; no rule lets it send or receive.
 
+## The hub's own pages
+
+The pages the hub serves (`/setup/start`, `/owner/...`, `/approvals/...` and `/authorize`) are made on the server, and all of them from one file, `src/hub/page.ts`. It has the frame, the one style sheet, the headers and the small parts: a card, a field, the main button, two equal answers, a note, a warning, a bot's words, the signals. Its first comment lists them.
+
+- The colours are those of `site/src/styles/tokens.css`. `test/hub-pages.test.ts` compares them, in light and in dark, so change a colour there and here together. The font is the system's: a page of the hub loads nothing.
+- The content policy lets the style sheet through by its hash. After changing `PAGE_STYLE`, run `npx vitest run test/hub-approvals.test.ts`: it fails with the new hash, which goes into `PAGE_STYLE_HASH`. A style on an element does not work, and must not.
+- Where the owner decides, both answers look alike. The main button is for steps that decide nothing about a bot's request.
+- Anything from a bot or an app goes through `escapeHtml()`, and text a bot wrote through `botWords()`.
+- `test/site-docs.test.js` holds getting started to the words of these pages. If you change a sentence the docs quote, change both.
+
 ## The site
 
 The landing page, the docs pages and the cookbook live in `site/`. They are static pages built with Vite and TypeScript, with no UI framework. The playground, on the landing page and on every recipe page, runs the real policy engine from `src/policy` in the browser.

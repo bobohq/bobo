@@ -40,7 +40,7 @@ curl -s -X POST http://127.0.0.1:8787/mcp \
 
 With the example rule file, `calendar` may send to `finance` on the topic `budget-check`, and `finance` may answer yes or no. Anything else is blocked, and every decision gets a log entry.
 
-When a rule says `ask`, or the path check holds a message, the hub prints two links: one to allow the message and one to deny it. Open one in a browser on this machine and press Allow or Deny: either link shows both buttons. The links work for 15 minutes, and the message waits for 24 hours. The example rule file holds nothing; change a rule's `decision` to `ask` to see it. See [Approvals](ARCHITECTURE.md#approvals).
+When a rule says `ask`, or the path check holds a message, the hub prints two links: one to allow the message and one to deny it. Open one in a browser on this machine and press Allow or Deny: either link shows both buttons. The links work for 15 minutes, and the message waits for 24 hours. The hub also prints a link that adds your passkey when it starts: with it, `http://localhost:8787/owner` lists what waits and makes a new link for each message. The example rule file holds nothing; change a rule's `decision` to `ask` to see it. See [Approvals](ARCHITECTURE.md#approvals).
 
 ## Run the hub on the Workers runtime
 
@@ -84,7 +84,7 @@ curl -s "$HUB/setup/log" -H "$AUTH"
 curl -s "$HUB/setup/held" -H "$AUTH"
 ```
 
-To answer a held message, open its `allow_url` or its `deny_url` in a browser, on a phone or a computer, and press Allow or Deny: either link shows both buttons. Opening a link only shows the message. A link works for 15 minutes: ask for the list again to get new ones.
+To answer a held message, open its `allow_url` or its `deny_url` in a browser, on a phone or a computer, and press Allow or Deny: either link shows both buttons. Opening a link only shows the message. A link works for 15 minutes: ask for the list again to get new ones. Once you have a passkey, `/owner` lists the same messages with no setup token.
 
 Then point each bot at `$HUB/mcp` with the header `Authorization: Bearer <key>`, or use the `whoami` request shown above. To change the rules, send the file again: it is in use from the next request. To replace a bot's key, ask for a key again: the old one stops working.
 
@@ -156,7 +156,7 @@ You need a Cloudflare account, this repository checked out, and `npm ci` done. U
    curl -s "$HUB/setup/log" -H "$AUTH"
    ```
 
-9. **Answer held messages.** The links come from `GET /setup/held`, so the setup token has to be set while you answer this way:
+9. **Answer held messages.** Open `/owner` at your hub's address, signed in with your passkey: it lists what waits, and **Read it** opens a message. From the terminal, the links come from `GET /setup/held`, which needs the setup token:
 
    ```sh
    curl -s "$HUB/setup/held" -H "$AUTH"
@@ -197,6 +197,18 @@ What to know before relying on it:
 - `wrangler.jsonc` turns Cloudflare's request logs off (`observability`) and sends no usage data to wrangler. Turn logs on only if you need them.
 - Deleting the Worker deletes the Durable Object and everything in it: messages, keys and the log.
 - A bot removed from the rule file keeps its key until you delete the Worker's data; no rule lets it send or receive.
+
+## The hub's own pages
+
+The pages the hub serves (`/setup/start`, `/owner/...`, `/approvals/...` and `/authorize`) are made on the server, and all of them from one file, `src/hub/page.ts`. It has the frame, the one style sheet, the headers and the small parts: a card, a field, the main button, two equal answers, a note, a warning, a bot's words, the signals. Its first comment lists them.
+
+- The colours are those of `site/src/styles/tokens.css`. `test/hub-pages.test.ts` compares them, in light and in dark, so change a colour there and here together. The font is the system's: a page of the hub loads nothing.
+- The content policy lets the style sheet through by its hash. After changing `PAGE_STYLE`, run `npx vitest run test/hub-approvals.test.ts`: it fails with the new hash, which goes into `PAGE_STYLE_HASH`. A style on an element does not work, and must not.
+- Where the owner decides, both answers look alike. The main button is for steps that decide nothing about a bot's request, and only for the step the owner is in: a page with none is fine.
+- A colour that text needs behind it is not mixed with `color-mix()` in the same declaration: a browser that does not know it drops the whole declaration, and the text is lost with it.
+- `gettingStarted()` links to a step of the docs. Do not put such a link, or any other, on a page while the owner decides about a message or an app.
+- Anything from a bot or an app goes through `escapeHtml()`, and text a bot wrote through `botWords()`.
+- `test/site-docs.test.js` holds getting started to the words of these pages. If you change a sentence the docs quote, change both.
 
 ## The site
 

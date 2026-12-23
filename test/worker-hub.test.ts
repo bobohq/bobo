@@ -347,7 +347,7 @@ describe('the hub on the Workers runtime', () => {
     const { messages } = await call(finance, 'inbox');
 
     for (const name of ['בוט הכסף', 'Money bot']) {
-      expect(await rename(name)).toContain(`<h3>finance (${name})</h3>`);
+      expect(await rename(name)).toContain(`<h3 id="bot-finance">finance (${name})</h3>`);
       expect(await call(finance, 'whoami')).toMatchObject({ id: 'finance', name, facts: FACTS.finance });
       expect(await call(calendar, 'list_peers')).toMatchObject({ peers: [{ bot: 'finance', name }] });
     }

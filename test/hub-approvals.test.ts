@@ -17,7 +17,8 @@ import {
   MIN_APPROVAL_SECRET_LENGTH,
   type LinkPair,
 } from '../src/hub/approvals';
-import { PAGE_STYLE, PAGE_STYLE_HASH, showHidden } from '../src/hub/approval-page';
+import { failedAnswerPage, refusedLinkPage } from '../src/hub/approval-page';
+import { PAGE_STYLE, PAGE_STYLE_HASH, showHidden } from '../src/hub/page';
 import type { HeldNotice, HubOptions } from '../src/hub/index';
 import type { Decision, Evaluation } from '../src/policy/index';
 import { verifyLog, type StoredMessage } from '../src/store/index';
@@ -281,7 +282,7 @@ describe('approvals: a link that is not good is refused', () => {
     for (const method of ['GET', 'POST']) {
       const response = await hub.open(path, method);
       expect(response.status, `${method} ${path}`).toBe(404);
-      expect(await response.text()).toBe('This link cannot be used.\n');
+      expect(await response.text()).toBe(refusedLinkPage());
     }
     expect(await snapshot(hub)).toBe(before);
     expect(await hub.inbox()).toEqual([]);
@@ -379,7 +380,7 @@ describe('approvals: a link that is not good is refused', () => {
       for (const method of ['GET', 'POST']) {
         const response = await hub.open(path, method);
         expect(response.status).toBe(404);
-        expect(await response.text()).toBe('This link cannot be used.\n');
+        expect(await response.text()).toBe(refusedLinkPage());
       }
     }
     expect(await snapshot(hub)).toBe(before);
@@ -410,7 +411,7 @@ describe('approvals: a link that is not good is refused', () => {
       }
     }
     for (const refusal of refusals) expect(refusal).toEqual(refusals[0]);
-    expect(refusals[0]).toMatchObject({ status: 404, body: 'This link cannot be used.\n' });
+    expect(refusals[0]).toMatchObject({ status: 404, body: refusedLinkPage() });
   });
 });
 
@@ -551,7 +552,11 @@ describe('approvals: what the owner is shown', () => {
     // The only tags on the page are the hub's own.
     const tags = [...page.matchAll(/<\/?([a-z0-9!]+)/gi)].map((match) => match[1]?.toLowerCase());
     expect(new Set(tags)).toEqual(
-      new Set(['!doctype', 'html', 'head', 'meta', 'title', 'style', 'body', 'main', 'h1', 'h2', 'dl', 'dt', 'dd', 'ul', 'li', 'p', 'pre', 'form', 'button']),
+      new Set(
+        '!doctype html head meta title style body header div span svg line circle path main h1 h2 dl dt dd time ul li p pre form button'.split(
+          ' ',
+        ),
+      ),
     );
     // Two forms and two buttons, each opened and closed once.
     expect(tags.filter((tag) => tag === 'form')).toHaveLength(4);
@@ -615,8 +620,8 @@ describe('approvals: what the owner is shown', () => {
     for (const rule of ['width:100%', 'min-height:3.5rem', 'white-space:pre-wrap', 'overflow-wrap:anywhere']) {
       expect(PAGE_STYLE).toContain(rule);
     }
-    // Nothing depends on a pointer that hovers, and no colour is named: the browser's own are used.
-    expect(PAGE_STYLE).not.toMatch(/:hover|#[0-9a-f]{3}|rgb|hsl/i);
+    // Nothing depends on a pointer that hovers. The colours are the site's: test/hub-pages.test.ts compares them.
+    expect(PAGE_STYLE).not.toMatch(/:hover/i);
     // The hash in the headers is the hash of that sheet. A browser applies no other.
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PAGE_STYLE));
     expect(btoa(String.fromCharCode(...new Uint8Array(digest)))).toBe(PAGE_STYLE_HASH);
@@ -646,7 +651,7 @@ describe('approvals: what the owner is shown', () => {
     const refused = await hub.open(held.allow_path, 'POST');
     expect(Object.fromEntries(refused.headers)).toEqual({
       ...expected,
-      'content-type': 'text/plain; charset=utf-8',
+      'content-type': 'text/html; charset=utf-8',
     });
   });
 
@@ -664,18 +669,27 @@ describe('approvals: what the owner is shown', () => {
       '<dt>From</dt><dd>whatsapp</dd>',
       '<dt>To</dt><dd>finance</dd>',
       '<dt>Topic</dt><dd>spending</dd>',
-      '<dt>Kind</dt><dd>Message</dd>',
-      '<dt>Sent</dt><dd>2026-12-01T10:00:00.000Z</dd>',
-      '<dt>Waits until</dt><dd>2026-12-02T10:00:00.000Z</dd>',
-      '<li>Rule 3 of your rule file covers it.</li>',
-      '<li>Together, these two bots read strangers, hold secrets and act outside.</li>',
-      '<li>The questions that may pass without you today are used up.</li>',
-      '<p>The sender reads content that strangers can write.</p>',
+      '<h1>Allow or deny this message?</h1>',
+      'Sent <time datetime="2026-12-01T10:00:00.000Z">1 Dec 2026, 10:00 UTC</time>.',
+      // The buttons stop long before the message does, so the page says both.
+      'This page takes your answer until <time datetime="2026-12-01T10:15:00.000Z">1 Dec 2026, 10:15 UTC</time>, 15 minutes from now.',
+      'The message itself waits until <time datetime="2026-12-02T10:00:00.000Z">2 Dec 2026, 10:00 UTC</time>.',
+      // The rule it matched says the least about why it waits, so it comes last.
+      '<li>Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.</li>\n<li>The questions that may pass without you today are used up.</li>\n<li>It matched rule 3 of your rule file.</li>',
+      '<p class="warn">The sender reads content that strangers can write, so a stranger may be behind these words.</p>',
       '<button type="submit">Allow</button>',
       '<button type="submit">Deny</button>',
     ]) {
       expect(page).toContain(line);
     }
+    // Who and to whom, then what the bot wrote, then the rest, and all of it above both answers.
+    const order = ['<dt>From</dt>', '<dt>To</dt>', '<dt>Topic</dt>', '<div class="words">', 'a stranger may be behind', 'Why it waits', 'This page takes your answer until', '<div class="answers">'];
+    const places = order.map((part) => page.indexOf(part));
+    expect(places.every((at) => at >= 0)).toBe(true);
+    expect([...places].sort((a, b) => a - b)).toEqual(places);
+    // Opened later, it says how long is left then, not how long a link lasts.
+    hub.clock.now = START + 10 * MINUTE + 1;
+    expect(await (await hub.open(held.allow_path)).text()).toContain('10:15 UTC</time>, 4 minutes from now.');
   });
 
   it('places a reason it does not know on the page only as a plain name', async () => {
@@ -717,10 +731,16 @@ describe('approvals: what the owner is shown', () => {
     const family = ['1f469', '200d', '1f469', '200d', '1f467']
       .map((code) => String.fromCodePoint(Number.parseInt(code, 16)))
       .join('');
-    const plain = `line one\nline two\ttabbed\r\n${family} lunch at 1?`;
+    // An emoji drawn in colour, a keycap and a flag, with the selectors they need.
+    const plain = `\u2764\ufe0f 1\ufe0f\u20e3 \u{1F3F3}\ufe0f\u200d\u{1F308} line one\nline two\ttabbed\r\n${family} lunch at 1?`;
     expect(showHidden(plain)).toEqual({ text: plain, found: false });
     const hebrew = [0x5e9, 0x5dc, 0x5d5, 0x5dd].map((code) => String.fromCodePoint(code)).join('');
     expect(showHidden(hebrew)).toEqual({ text: hebrew, found: false });
+    // What is blank, or drawn as nothing, is written out: fillers, and selectors with nothing before them to act on.
+    expect(showHidden('a\u3164b\u115f\u1160c\u2800d\u034fe\uffa0f\u{E0100}').text).toBe(
+      'a[U+3164]b[U+115F][U+1160]c[U+2800]d[U+034F]e[U+FFA0]f[U+E0100]',
+    );
+    expect(showHidden('\ufe00a\ufe01\ufe02\ufe03').text).toBe('[U+FE00]a\ufe01[U+FE02][U+FE03]');
     // Half of a surrogate pair is not a character anyone can read.
     expect(showHidden(`cut ${String.fromCharCode(0xd83c)} here`)).toEqual({
       text: 'cut [U+D83C] here',
@@ -738,7 +758,7 @@ describe('approvals: when something fails, nothing is delivered', () => {
 
     const answer = await hub.open(held.allow_path, 'POST');
     expect(answer.status).toBe(500);
-    expect(await answer.text()).toBe('Something went wrong. Nothing was delivered.\n');
+    expect(await answer.text()).toBe(failedAnswerPage());
     expect(await hub.inbox()).toEqual([]);
     expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
     expect(await outcomes(hub)).toEqual(['decision:ask:rule']);
@@ -759,7 +779,7 @@ describe('approvals: when something fails, nothing is delivered', () => {
     for (const method of ['GET', 'POST']) {
       const answer = await hub.open(held.allow_path, method);
       expect(answer.status).toBe(500);
-      expect(await answer.text()).toBe('Something went wrong. Nothing was delivered.\n');
+      expect(await answer.text()).toBe(failedAnswerPage());
     }
     hub.store.getMessage = read;
     expect(await hub.inbox()).toEqual([]);
@@ -806,7 +826,7 @@ describe('approvals: without a usable secret', () => {
       for (const method of ['GET', 'POST']) {
         const answer = await hub.open(held.allow_path, method);
         expect(answer.status).toBe(404);
-        expect(await answer.text()).toBe('This link cannot be used.\n');
+        expect(await answer.text()).toBe(refusedLinkPage());
       }
       expect(await hub.inbox()).toEqual([]);
       expect(await hub.store.getMessage(receipt['message_id'] as string)).toMatchObject({
@@ -869,7 +889,7 @@ describe('approvals: a held reply follows the same path', () => {
     expect(await hub.inbox('calendar')).toEqual([]);
 
     const page = await (await hub.open(reply.allow_path)).text();
-    expect(page).toContain('<dt>Kind</dt><dd>Reply</dd>');
+    expect(page).toContain('<h1>Allow or deny this reply?</h1>');
     expect(page).toContain('<dt>From</dt><dd>finance</dd>');
     expect(page).toContain('<pre>yes</pre>');
 

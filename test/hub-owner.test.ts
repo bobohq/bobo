@@ -109,7 +109,7 @@ describe('owner: adding a passkey', () => {
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain('<h1>Add your passkey</h1>');
-    expect(html).toContain('until 2026-12-01 10:15 UTC');
+    expect(html).toContain('1 Dec 2026, 10:15 UTC</time>, 15 minutes from now');
     expect(html).toContain(`<script>${OWNER_SCRIPT}</script>`);
     expect(JSON.stringify(await hub.records())).toBe(before);
 

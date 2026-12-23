@@ -1,6 +1,6 @@
 # Architecture
 
-Status: beta. The policy engine, the store, key sign-in, the MCP endpoint with its tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, and signs in to the hub with a passkey. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. A bot can suggest new rules, and only the owner can put them in use. The dashboard is not built. This page describes the intended shape and says which parts are built.
+Status: beta. The policy engine, the store, key sign-in, the MCP endpoint with its tools and the message pipeline exist: two bots can exchange a message under the owner's rules. There are two entry points: Cloudflare Workers, with the data in a Durable Object's SQLite storage, and Node, in memory. The Workers entry has been run on the local Workers runtime only. The owner can allow or deny a held message through a signed link, signs in to the hub with a passkey, and finds what waits on a page behind it. On Workers a bot can sign in with OAuth, and the owner approves it with that passkey. A bot can have a doorbell, which the hub rings when a message is delivered to it. On Workers the hub can tell the owner on Telegram that a message waits. A bot can suggest new rules, and only the owner can put them in use. The dashboard is not built. This page describes the intended shape and says which parts are built.
 
 bobo is one TypeScript package (strict mode, ES modules) that runs on Cloudflare Workers first and on Node second, from one codebase.
 
@@ -54,6 +54,7 @@ What `submit()` guarantees:
 - **Anything unexpected ends blocked:** the rules fail to load, the policy throws or returns something that is not a well-formed decision, or the store fails. If even the block cannot be logged, the caller gets an error and no receipt. The policy does not fail this way itself; the hub does not rely on that.
 - **A message text is at most 16 KiB** (UTF-8 bytes). A longer one is blocked and logged before the policy is asked.
 - **A bot sends at most 30 a minute and 300 an hour.** Past that, a send is blocked with `rate_limited` before anything else is looked at: see [Rate limits](#rate-limits).
+- **At most 20 messages of one bot wait for the owner at a time.** The next one that would be held is blocked with `too_many_waiting`: see [How many may wait](#how-many-may-wait).
 - **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered. A blocked reply does not use up the one answer. A held reply does, whatever the owner then decides.
 - **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log.
 
@@ -94,7 +95,7 @@ A bot signs in with a static key, sent as `Authorization: Bearer <key>` on every
 
 ### The owner's passkey
 
-The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the page that says the owner is signed in, and the page where the owner connects a bot that signs in with OAuth.
+The owner signs in with a passkey: the face, fingerprint or screen lock of a phone or computer. There is no password. `src/hub/owner.ts` holds the routes and `src/hub/owner-page.ts` the pages. Each page for the signed-in owner has the same bar, from `src/hub/page.ts`: Waiting, Your hub, What happened, Suggestions, and Sign out. Beside Waiting stands how many messages wait, if any do. The number is put in as the page leaves the hub, for the signed-in owner only, and is left out if it cannot be read. The page that connects an app is the exception: an app sent the owner there to decide one thing, so it has the mark alone and no way off it but the two answers. Passkeys are checked by [SimpleWebAuthn](https://simplewebauthn.dev/) (`@simplewebauthn/server`), not by code of the hub's. A session opens the owner's pages, the first of which is [what waits](#where-the-owner-finds-what-is-waiting), and the page where the owner connects a bot that signs in with OAuth.
 
 | Route | What it does |
 | --- | --- |
@@ -105,11 +106,13 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 | `POST /owner/sign-in/options` | Options for the prompt, with a new challenge. They name no passkey, so they say nothing about which exist. |
 | `POST /owner/sign-in` | Checks the passkey's answer and starts a session. |
 | `POST /owner/sign-out` | Ends the session. Like the other POST routes, it is taken only from a page of this hub. |
-| `GET /owner` | Says that the owner is signed in. Anyone else is sent to sign in. |
+| `GET /owner` | What waits for the owner: see [Where the owner finds what is waiting](#where-the-owner-finds-what-is-waiting). Anyone else is sent to sign in. |
+| `POST /owner/waiting/read` | Makes a link to one message that waits and leads to it. |
+| `POST /owner/waiting/stop` | Denies the messages of one bot that wait, once the owner ticks it. |
 | `GET /owner/rules` | Rules a bot suggested: see [Rules a bot suggests](#rules-a-bot-suggests). |
 | `POST /owner/rules/try` | The same page, with what the rules now and the suggestion decide for one message. |
 | `POST /owner/rules/answer` | Puts the suggestion in use, or rejects it. |
-| `GET /owner/setup` | The owner's setup page, for a phone: the address the bots connect to, each bot the rule file lists with whether it has a key, and the rule file. |
+| `GET /owner/setup` | The owner's setup page, for a phone: the address the bots connect to, each bot the rule file lists with whether it has a key and how many apps are connected as it, and the rule file. |
 | `POST /owner/setup/key` | A new key for a bot the rule file lists, shown once. |
 | `POST /owner/setup/name` | Changes a bot's name in the rule file in use, or removes it: see [Names for bots](#names-for-bots). |
 | `POST /owner/setup/rules` | Puts a pasted rule file in use. |
@@ -124,7 +127,7 @@ The owner signs in with a passkey: the face, fingerprint or screen lock of a pho
 - **Every challenge is the hub's, used once, for 5 minutes.** It is kept in the store with what it is for: one link's enrollment, or a sign-in. A challenge for one cannot be used for the other.
 - **A passkey must check the user** (`userVerification: required`), and must be made for this hub's host name, on a page of this hub's origin. A passkey for another site, an answer made on another page, and a signature by any other key are refused.
 - **A session lasts one hour.** Its token goes to the browser in a `__Host-` cookie that is `Secure`, `HttpOnly` and `SameSite=Lax`, and the store keeps only its hash.
-- **The POST routes take a POST only from a page of this hub:** the `Origin` header must be the hub's own. The passkey routes (enrollment and sign-in, with their options) take JSON only. The setup and rules pages take forms only. Sign-out reads no body. A body over 16 KiB is refused under `/owner/`, except for `POST /owner/setup/rules`, which takes a whole rule file and has its own limit (see [Setup routes](#setup-routes)).
+- **The POST routes take a POST only from a page of this hub:** the `Origin` header must be the hub's own. The passkey routes (enrollment and sign-in, with their options) take JSON only. The waiting, setup and rules pages take forms only. Sign-out reads no body. A body over 16 KiB is refused under `/owner/`, except for `POST /owner/setup/rules`, which takes a whole rule file and has its own limit (see [Setup routes](#setup-routes)).
 - **One failure.** Every failure gets the same answer, whatever went wrong.
 - **The pages need script**, because a passkey can only be used from script. They carry one small script, `OWNER_SCRIPT`, let through by its hash under `default-src 'none'`. It may talk to the hub alone and writes to the page through `textContent` only. The pages cannot be framed or cached.
 - **The passkey belongs to the host name.** A passkey made for one address does not work at another: moving the hub to a new domain means adding a passkey again. On Node the link says `localhost`, because a passkey cannot be made for an IP address.
@@ -156,7 +159,7 @@ The hub adds the page where the owner says yes (`src/hub/connect.ts`, `src/hub/c
 
 - **The owner is the only one who connects an app.** The page needs the owner's session, and its answer is taken only as a form, from a page of this hub (its `Origin` header), from the browser that opened the page (the library's consent cookie), within the 10 minutes the library allows.
 - **The app becomes one of the bots the rule file lists, and nothing else.** The bot goes into the grant, and every token from it stands for that bot. A bot that signs in only with OAuth is registered when it is first connected, with a key nobody is shown. The hub notes that, so it does not count that key as one.
-- **The owner is told what connecting gives away.** For each bot the page says that the app will read that bot's messages and send as it, and whether that bot already has a key someone was shown, or other apps connected as it (counted up to 100).
+- **The owner is told what connecting gives away.** Above the choice the page says that the app will read the messages of the bot the owner picks and send as it, and beside each bot whether that bot already has a key someone was shown, or other apps connected as it (counted up to 100).
 - **Every connection is logged.** Before the app gets its code, the hub writes a `connection` entry: the bot, the app's name as the page showed it, the domain that published its details when the library checked one, and where it sends the owner back to. If the connection then fails, the entry stays: a connection the log does not show would be worse.
 - **The library does the protocol.** It requires PKCE with `S256`, accepts only exact redirect URIs that are `https` or on the device itself, binds every code and token to this hub's `/mcp` (RFC 8707), sends `iss` (RFC 9207), rotates refresh tokens, and ends a grant whose code was used twice. Its consent cookie ties the page to the browser that opened it. An app known by a URL has its published details fetched by the library, which needs the `global_fetch_strictly_public` flag: outbound fetches reach public addresses only.
 - **Everything the app says about itself is shown as text.** Its name is escaped, written with its hidden characters shown and cut at 80 characters, and the page says whether anything checked it. A broken request goes back to the app only when the library says the address is safe; otherwise the owner sees one page that says nothing was connected.
@@ -249,9 +252,15 @@ Not done yet: writing suggestions and answers to the log. On Node the page shows
 
 ### Approvals
 
-A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). There is no dashboard yet. On Workers the hub can tell the owner on Telegram, and otherwise [where the owner finds the links](#where-the-owner-finds-what-is-waiting) is plain.
+A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). On Workers the hub can tell the owner on Telegram, and on every hub [a page lists what waits](#where-the-owner-finds-what-is-waiting).
 
 What is kept with a held message: who sent it, to whom, the topic, the text as the content check left it, the reasons it was held, and when it expires. A held message waits 24 hours (`holdMs`).
+
+#### How many may wait
+
+At most 20 messages and replies of one bot may wait at a time (`MAX_WAITING_PER_BOT`). One more that would be held is blocked with `too_many_waiting`, kept nowhere and logged like any block. So a bot in a loop, or a tricked one, cannot bury the owner, and it uses up its own places only: they are counted for each sending bot. A message the rules deliver at once is not counted, and a reply that found no place does not use up the one answer. The store counts in the same step that keeps the message, so messages that arrive together cannot pass the limit. An answer makes room, and so does the end of a message's 24 hours. A hub that held more than 20 for a bot before there was a limit keeps them all, and holds nothing new of that bot until fewer than 20 wait. The limit cannot be changed without changing the code.
+
+#### The links
 
 | Route | What it does |
 | --- | --- |
@@ -263,11 +272,11 @@ A link is `<message id>.<answer>.<until>.<signature>`. The answer is `allow` or 
 - **Signed.** A link cannot be made without the secret, and no part of one can be changed: the signature is checked before anything is looked up.
 - **Bound to one message and one answer.** A link for one message opens no other, and a POST to a link gives the answer signed into it and no other: changing `deny` to `allow` in a link breaks its signature.
 - **Two links, one credential.** The page of either link shows both buttons, and each button posts to the link that carries its answer. So whoever can open one link of a message can give either answer. The other link on a page runs out at the same moment as the one that was opened: opening a page never makes a link last longer.
-- **Short-lived.** A link works for 15 minutes (`linkMs`), and never past the moment its message expires. A message that still waits gets new links when the owner asks for them.
+- **Short-lived.** A link works for 15 minutes (`linkMs`), and never past the moment its message expires. A message that still waits gets a new link when the owner presses **Read it** on the [waiting page](#where-the-owner-finds-what-is-waiting).
 - **Single-use.** Only a pending message can be settled, and settling ends that. The store does it in one step with the log entry, so of two requests that arrive together one is refused. After the answer, both links of the message are dead.
 - **A GET never answers.** A link preview, a mail scanner or a browser that loads a link ahead of time approves nothing. Only the POST settles the message.
-- **One refusal.** A link that was never issued, was altered, has run out, was already answered, or is for an expired message gets the same 404 with the same words.
-- **No secret, no links.** The secret must be at least 32 characters. Without one, or with a shorter one, no link is issued and none is accepted, and a held message stays held until it expires.
+- **One refusal.** A link that was never issued, was altered, has run out, was already answered, or is for an expired message gets the same 404 with the same words, byte for byte.
+- **No secret, no links.** The secret must be at least 32 characters. Without one, or with a shorter one, no link is issued and none is accepted, and a held message stays held until it expires, or until the owner denies it with **Deny all** on the waiting page. That needs no link, and shows when a bot has more than one message waiting.
 
 What each ending does:
 
@@ -286,26 +295,35 @@ What each ending does:
 
 #### The page
 
-`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom, on what topic, why it waits and until when, and the text.
+`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, then why it waits, and until when the page takes an answer and the message waits. The answers come last, below all of it.
 
-- **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
-- **One small style sheet, in the page.** It uses the system's fonts and colours, so it follows light and dark: the dashboard will bring the design. The content policy names that sheet by its hash, and a test works the hash out again.
-
+- **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. The two look alike, so that neither is the one to press without reading. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
+- **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the ways they offer once there is nothing to decide lead to `/owner`, what still waits, and to `/owner/log`, which ask for the passkey. They never say how many wait.
+- **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which, and leads to the waiting page, where a new one comes from.
 - **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
-- **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. The delivered text is unchanged.
+- **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. Left alone are the joiners that some scripts and emoji need (U+200C, U+200D), and a variation selector (U+FE00 to U+FE0F) that follows a character it can act on. The delivered text is unchanged.
 - **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.
-- **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer.
+- **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer. The signed-in owner's pages and the first-run page send the address only to the hub itself (`same-origin`): without it a browser hides the page's origin, and the hub could not take their forms.
 
 #### Where the owner finds what is waiting
 
-Until there is a dashboard:
+**On a page of the hub, on Workers and on Node.** `GET /owner`, the first page after signing in, lists what waits (`src/hub/owner-waiting.ts`, `src/hub/owner-waiting-page.ts`):
+
+- **Ten rows at most,** the one with the least time left on top, and a count of the rest. A row says who wrote to whom, how long ago and how long is left. It never shows the text, the topic or the reasons: the page is given only ids and times. The text is on the approval page.
+- **Read it** makes the usual link for that message, signed, single-use and for 15 minutes, and answers with a 303 to it. It changes nothing else. A hub without an approval secret lists what waits, says that no message can be read or allowed here, and offers no button for it.
+- **Deny all from a bot** shows when a bot has more than one message waiting. Once the owner ticks the box, each of them is denied, with its own log entry, as a Deny on the approval page would do it. It denies the messages the page listed or counted, never one that came since, 50 at most at a time, and it changes no rule. If the store fails half way, the page says how many were denied, and the rest still wait.
+- **A bot with all its places taken is named** at the top, since its next message that needs an answer is blocked. The way down to its **Deny all** is there too, as it is above any list too long for a phone's first screen.
+- **Both are forms**, taken only from the owner, signed in, from a page of this hub (its `Origin` header). Without a session the owner is sent to sign in, and then back to the list. Nothing can be allowed here: that takes the approval page, which shows the text.
+- **When nothing waits, the page says so** and leads on to `/owner/setup`.
+
+**And as the message is held:**
 
 - **On Cloudflare Workers:** a Telegram notice with Allow and Deny buttons, if the owner set it up: see [Telling the owner on Telegram](#telling-the-owner-on-telegram). And `GET /setup/held`, behind the setup token. It lists every message that still waits, oldest first and 50 at most, each with its text, its reasons, an `allow_url` and a `deny_url`. The links are made new on every call. It only reads.
-- **On Node:** the hub prints the two links to its terminal when it holds a message. They are printed once. If their 15 minutes pass before the owner answers, the message stays held until it expires.
+- **On Node:** the hub prints the two links to its terminal when it holds a message. They are printed once. If their 15 minutes pass before the owner answers, the waiting page makes a new one.
 
 Both use the same seam: `createHub()` takes an `onHeld` function and tells it about each held message, with the links and without the text.
 
-Not done yet: a hub on Node does not tell the owner beyond its terminal, the page has a layout but no design, and nothing limits how many messages a bot can have held.
+Not done yet: a hub on Node does not tell the owner beyond its terminal.
 
 ### Telling the owner on Telegram
 
@@ -329,17 +347,19 @@ From: duet
 To: grok
 Topic: book
 
-The buttons work for 15 minutes. If nobody answers, the message is refused in 24 hours.
+The buttons work for 15 minutes. After that, they lead you to your hub. With no answer in 24 hours, it is refused.
 ```
 
 with two buttons, Allow and Deny, which open the message's two [approval links](#approvals). The page they open changes nothing until the owner presses a button there.
 
 - **No message text, ever.** A notice names the sender, the receiver and the topic, which are names the hub checked, with a bot's display name after its id if it has one, and says how long the buttons and the message last. It does not carry the text or the reasons the message was held. Telegram learns that a message waits, and nothing it says.
-- **It never holds anything up.** The notice is sent after the receipt, through the object's `waitUntil`, and is given up after 5 seconds. One that fails is not tried again: the message waits either way, and `GET /setup/held` still lists it.
+- **It never holds anything up.** The notice is sent after the receipt, through the object's `waitUntil`, and is given up after 5 seconds. One that fails is not tried again: the message waits either way, and the owner's waiting page lists it.
 - **The hub only calls Telegram.** It reads updates only while pairing and has no webhook, so nothing a stranger sends the bot reaches the hub.
 - **The links in a notice are the links.** Whoever reads the owner's chat in the next 15 minutes can answer the message.
 
-Not done yet: a notice is not sent again when its links run out, so after 15 minutes the owner needs `GET /setup/held` for new ones; a hub on Node prints its links instead; and pairing, notices and their failures are not written to the log.
+A notice is not sent again when its links run out: after 15 minutes its buttons open the one page for a link that cannot be used, and that leads to the [waiting page](#where-the-owner-finds-what-is-waiting). It carries no longer-lived link.
+
+Not done yet: a hub on Node prints its links instead; and pairing, notices and their failures are not written to the log.
 
 
 ### Doorbells
@@ -447,6 +467,7 @@ What the interface promises, whatever the adapter:
 - A message is stored together with the log entry that records its decision, both or neither.
 - A bot's inbox holds only delivered messages addressed to that bot.
 - A message has at most one stored reply. Without this, a rule that limits a reply to yes or no could be turned into a channel for any amount of data, one reply at a time.
+- A sender never has more held messages waiting than the limit the hub gives with each one, even when they arrive together. A message waits while it is pending and its time is not up.
 - A held message is settled at most once, as delivered, denied or expired, together with the log entry that says which, both or neither. Only a pending message can be settled.
 - A held message that is delivered joins the inbox as its newest message. One that is denied or expired never shows in an inbox, and its text is replaced by the empty text.
 - Two bots cannot have the same key.

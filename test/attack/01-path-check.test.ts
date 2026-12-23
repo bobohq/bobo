@@ -97,7 +97,7 @@ rules:
     if (notice === undefined) throw new Error('nothing was held');
     const page = await (await hub.open(notice.allow_path)).text();
     expect(page).toContain('500 is left.');
-    expect(page).toContain('With what your other bots can pass on, these two bots read strangers');
+    expect(page).toContain('With what your other bots can pass on, these two bots read what strangers write');
     expect(page).toContain('Private data of notes can reach planner without your OK.');
     expect((await hub.send('planner', 'muse', 'cash', '500 is left.')).status).toBe('held');
     expect((await hub.send('notes', 'muse', 'cash', '500 is left.')).status).toBe('held');

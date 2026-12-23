@@ -80,7 +80,7 @@ describe('site page: honest claims', () => {
   it('says up front what needs a computer and what the phone does, as the getting-started page does', () => {
     const start = html.slice(html.indexOf('id="start"'), html.indexOf('id="limits"'));
     expect(start).toContain('You need a computer once, to set it up');
-    expect(start).toContain('with Telegram, the messages that wait for you');
+    expect(start).toContain('the log and the messages that wait for you');
     const gettingStarted = readFileSync(path.join(site, 'docs', 'getting-started', 'index.html'), 'utf8');
     expect(gettingStarted).toContain('You need a computer once, to set it up.');
     expect(gettingStarted).toContain('Your phone can do the rest');

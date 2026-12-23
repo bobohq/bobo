@@ -25,8 +25,8 @@ import { bodyLimit } from 'hono/body-limit';
 
 import type { Store } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { escapeHtml, PAGE_HEADERS, PAGE_STYLE } from './approval-page';
 import { hasPasskey, newEnrollLink, OWNER_PATH } from './owner';
+import { escapeHtml, FORM_PAGE_HEADERS, gettingStarted, page } from './page';
 import { DEFAULT_RATE_LIMITS, takeOpen, type RateLimits } from './rate';
 
 export const FIRST_RUN_PATH = '/setup/start';
@@ -41,47 +41,25 @@ export interface FirstRunDeps {
   clientAddress?: (request: Request) => string | undefined;
 }
 
-/**
- * The approval pages' headers, except that a form sent from this page names
- * its origin, so the hub can tell its own page from any other.
- */
-const HEADERS: Record<string, string> = {
-  ...PAGE_HEADERS,
-  'referrer-policy': 'same-origin',
-  'content-type': 'text/html; charset=utf-8',
-};
-
 /** Larger than any form this page sends: a token of 1,024 characters, escaped. */
 const MAX_FORM_BYTES = 4 * 1024;
 
-const page = (title: string, body: string): string => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<meta name="robots" content="noindex">
-<title>${escapeHtml(title)}</title>
-<style>${PAGE_STYLE}</style>
-</head>
-<body>
-<main>
-${body}
-</main>
-</body>
-</html>
-`;
+const NOT_ACCEPTED = 'That did not work. Check the setup token and try again.';
+const FROM_ELSEWHERE = 'Open this page on the hub itself and try again.';
+const TOO_MANY = 'Too many tries. Wait a few minutes and try again.';
 
 /** The page with the one field. `problem` is a sentence of the hub's, never what was typed. */
 export function firstRunPage(problem?: string): string {
+  const failed = problem !== undefined;
   return page(
-    `Set up ${PRODUCT_NAME}`,
+    `${failed ? 'Not accepted: ' : ''}Set up ${PRODUCT_NAME}`,
     `<h1>Set up ${PRODUCT_NAME}</h1>
-<p>Paste the setup token you gave this hub when you deployed it. Next you add a passkey on this phone, and from then on you sign in with it.</p>
-${problem === undefined ? '' : `<p class="warn">${escapeHtml(problem)}</p>\n`}<form method="post" action="${FIRST_RUN_PATH}">
-<label for="token">Setup token (32 or more characters)</label>
-<input type="password" id="token" name="token" required minlength="32" maxlength="1024" autocomplete="current-password" autocapitalize="off" spellcheck="false">
-<button type="submit" class="allow">Continue</button>
+${failed ? `<p class="warn" id="problem">${escapeHtml(problem)}</p>\n` : ''}<p>First, show that this hub is yours: paste its setup token. Next you add a passkey on this phone, and from then on you sign in with that.</p>
+<form method="post" action="${FIRST_RUN_PATH}">
+<label for="token">Setup token</label>
+<p class="hint" id="token-hint">32 or more characters. You gave it to the hub from your computer when you deployed it: ${gettingStarted('cloudflare-secrets', 'step 2 of Getting started')}.</p>
+<input type="password" id="token" name="token" required minlength="32" maxlength="1024" autocomplete="current-password" autocapitalize="off" spellcheck="false"${problem === NOT_ACCEPTED ? ' aria-invalid="true"' : ''} aria-describedby="${failed ? 'problem ' : ''}token-hint">
+<button type="submit" class="main">Continue</button>
 </form>
 `,
   );
@@ -93,14 +71,10 @@ export function ownedPage(): string {
     `${PRODUCT_NAME} is set up`,
     `<h1>This hub already has its owner</h1>
 <p>A passkey was added to this hub, so this page adds no other. Sign in with your passkey.</p>
-<p><a href="${OWNER_PATH}/sign-in">Sign in</a></p>
+<p><a class="button main" href="${OWNER_PATH}/sign-in">Sign in</a></p>
 `,
   );
 }
-
-const NOT_ACCEPTED = 'That did not work. Check the setup token and try again.';
-const FROM_ELSEWHERE = 'Open this page on the hub itself and try again.';
-const TOO_MANY = 'Too many tries. Wait a few minutes and try again.';
 
 export function firstRunRoutes(deps: FirstRunDeps): Hono {
   const { store } = deps;
@@ -110,7 +84,7 @@ export function firstRunRoutes(deps: FirstRunDeps): Hono {
     body: string,
     status: 200 | 400 | 403 | 409 | 413 | 429 = 200,
     more: Record<string, string> = {},
-  ) => c.body(body, status, { ...HEADERS, ...more });
+  ) => c.body(body, status, { ...FORM_PAGE_HEADERS, ...more });
 
   app.get(FIRST_RUN_PATH, (c) => html(c, firstRunPage()));
 

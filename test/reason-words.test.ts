@@ -59,7 +59,7 @@ describe('reasons in words', () => {
   });
 
   it('does not tell the owner that two bots have what only others can pass on to them', () => {
-    const together = 'Together, these two bots read strangers, hold secrets and act outside.';
+    const together = 'Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.';
     expect(reasonsInWords([{ code: 'path_check' }])).toEqual([together]);
     const chain = reasonsInWords([
       { code: 'rule', rule: 0 },
@@ -67,8 +67,8 @@ describe('reasons in words', () => {
       { code: 'passed_on', what: 'private_data', source: 'money', from: 'clerk', to: 'assistant' },
     ]);
     expect(chain).toEqual([
-      'Rule 1 of your rule file covers it.',
-      'With what your other bots can pass on, these two bots read strangers, hold secrets and act outside.',
+      'It matched rule 1 of your rule file.',
+      'With what your other bots can pass on, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.',
       'Private data of money can reach assistant through clerk without your OK.',
     ]);
   });

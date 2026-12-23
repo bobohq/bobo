@@ -224,19 +224,17 @@ describe('where the owner sees names', () => {
       ],
       100,
     );
-    expect(html).toContain(
-      `value="finance" required> <strong>finance (A &lt;b&gt;)</strong>: this app will read finance's messages`,
-    );
-    expect(html).toContain('<strong>calendar</strong>: this app');
+    expect(html).toContain('value="finance" required> <strong>finance (A &lt;b&gt;)</strong></label>');
+    expect(html).toContain('value="calendar" required> <strong>calendar</strong></label>');
   });
 
   it('on the setup page, with each bot’s own field to change it', async () => {
     const { page } = await world({ text: NAMED });
     const html = await page('/owner/setup');
-    expect(html).toContain(`<h3>${HEBREW}</h3>`);
-    expect(html).toContain(`<h3>${PLANNER}</h3>`);
-    expect(html).toContain('<input type="text" name="name" value="Day &lt;planner&gt;"');
-    expect(html.match(/<button type="submit">Change name<\/button>/g)).toHaveLength(2);
+    expect(html).toContain(`<h3 id="bot-finance">${HEBREW}</h3>`);
+    expect(html).toContain(`<h3 id="bot-calendar">${PLANNER}</h3>`);
+    expect(html).toContain('<input type="text" id="name-calendar" name="name" value="Day &lt;planner&gt;"');
+    expect(html.match(/<button type="submit" aria-label="Change name of (finance|calendar)">Change name<\/button>/g)).toHaveLength(2);
   });
 });
 
@@ -413,7 +411,7 @@ describe('the Change name form', () => {
     expect(await call(await hub.bot('finance'), 'whoami')).toMatchObject({ id: 'finance', name: 'בוט הכסף' });
 
     const english = await hub.rename('finance', 'Money bot');
-    expect(english.html).toContain('<h3>finance (Money bot)</h3>');
+    expect(english.html).toContain('<h3 id="bot-finance">finance (Money bot)</h3>');
     expect(await call(await hub.bot('calendar'), 'list_peers')).toMatchObject({ peers: [{ bot: 'finance', name: 'Money bot' }] });
     await call(await hub.bot('calendar'), 'send', { to: 'finance', topic: 'budget-check', text: 'second' });
     const inbox = (await call(await hub.bot('finance'), 'inbox'))['messages'] as { text: string }[];
@@ -454,7 +452,7 @@ describe('the Change name form', () => {
       expect(refused.status).toBe(status);
       expect(refused.html).toContain('name="name" value="Money &quot;bot&quot;"');
       // The bot is still called what the file calls it, and the other form is as it was.
-      expect(refused.html).toContain(`<h3>${HEBREW}</h3>`);
+      expect(refused.html).toContain(`<h3 id="bot-finance">${HEBREW}</h3>`);
       expect(refused.html).toContain('name="name" value="Day &lt;planner&gt;"');
     }
   });
@@ -488,7 +486,7 @@ describe('the Change name form', () => {
   it('is not offered, and is refused, where the hub cannot write its rule file', async () => {
     const hub = await world({ text: NAMED, canWrite: false });
     const html = await hub.page('/owner/setup');
-    expect(html).toContain(`<h3>${HEBREW}</h3>`);
+    expect(html).toContain(`<h3 id="bot-finance">${HEBREW}</h3>`);
     expect(html).not.toContain('Change name');
     expect((await hub.post('/owner/setup/name', { bot: 'finance', name: 'Money', rules: '' })).status).toBe(400);
     expect(hub.state.text).toBe(NAMED);

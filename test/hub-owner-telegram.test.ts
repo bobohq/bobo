@@ -111,7 +111,7 @@ function world(options: { withTelegram?: boolean } = {}) {
 }
 
 const linkOf = (html: string): string => {
-  const link = /<a href="(https:\/\/t\.me\/[^"]+)">Open Telegram<\/a>/.exec(html)?.[1];
+  const link = /<a class="button main" href="(https:\/\/t\.me\/[^"]+)">Open Telegram<\/a>/.exec(html)?.[1];
   if (link === undefined) throw new Error('no pairing link on the page');
   return link;
 };

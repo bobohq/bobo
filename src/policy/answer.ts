@@ -7,6 +7,18 @@ import type { AnswerShape } from './schema';
 /** The most digits a `number` reply may have, so a number cannot carry a long secret. */
 const NUMBER_MAX_DIGITS = 15;
 
+/**
+ * The words that say yes or no, and the plain form each is delivered in. Every
+ * word becomes `yes` or `no`, so the reply still says one of two things and
+ * nothing about the language it was written in.
+ */
+const YES_NO: ReadonlyMap<string, 'yes' | 'no'> = new Map([
+  ['yes', 'yes'],
+  ['no', 'no'],
+  ['כן', 'yes'],
+  ['לא', 'no'],
+]);
+
 const NUMBER = /^-?(\d+)(?:\.(\d+))?$/;
 const TIME_WINDOW = /^(?:(\d{4})-(\d{2})-(\d{2}) )?(\d{2}):(\d{2})-(\d{2}):(\d{2})$/;
 
@@ -47,16 +59,14 @@ const fitTimeWindow = (text: string): string | undefined => {
 
 /**
  * Fits a reply to an answer shape. Space around the reply and letter case are
- * ignored. Returns the reply in its plain form (trimmed, lower case for
+ * ignored. Returns the reply in its plain form (trimmed, and `yes` or `no` for
  * yes-no), which is what gets delivered, or `undefined` if it does not fit.
  */
 export const fitAnswer = (shape: AnswerShape, reply: string): string | undefined => {
   const text = reply.trim();
   switch (shape) {
-    case 'yes-no': {
-      const word = text.toLowerCase();
-      return word === 'yes' || word === 'no' ? word : undefined;
-    }
+    case 'yes-no':
+      return YES_NO.get(text.toLowerCase());
     case 'number':
       return fitNumber(text);
     case 'time-window':

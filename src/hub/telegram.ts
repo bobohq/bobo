@@ -226,7 +226,7 @@ export function noticeText(notice: HeldNotice, now: number): string {
     `Topic: ${notice.topic}`,
     '',
     `The buttons work for ${span(Date.parse(notice.links_expire_at) - now)}. ` +
-      `If nobody answers, the message is refused in ${span(Date.parse(notice.expires_at) - now)}.`,
+      `After that, they lead you to your hub. With no answer in ${span(Date.parse(notice.expires_at) - now)}, it is refused.`,
   ].join('\n');
 }
 

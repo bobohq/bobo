@@ -276,7 +276,7 @@ A link is `<message id>.<answer>.<until>.<signature>`. The answer is `allow` or 
 - **Single-use.** Only a pending message can be settled, and settling ends that. The store does it in one step with the log entry, so of two requests that arrive together one is refused. After the answer, both links of the message are dead.
 - **A GET never answers.** A link preview, a mail scanner or a browser that loads a link ahead of time approves nothing. Only the POST settles the message.
 - **One refusal.** A link that was never issued, was altered, has run out, was already answered, or is for an expired message gets the same 404 with the same words, byte for byte.
-- **No secret, no links.** The secret must be at least 32 characters. Without one, or with a shorter one, no link is issued and none is accepted, and a held message stays held until it expires, or until the owner denies it on the waiting page, which needs no link.
+- **No secret, no links.** The secret must be at least 32 characters. Without one, or with a shorter one, no link is issued and none is accepted, and a held message stays held until it expires, or until the owner denies it with **Stop all** on the waiting page. That needs no link, and shows when a bot has more than one message waiting.
 
 What each ending does:
 
@@ -309,9 +309,10 @@ What each ending does:
 
 **On a page of the hub, on Workers and on Node.** `GET /owner`, the first page after signing in, lists what waits (`src/hub/owner-waiting.ts`, `src/hub/owner-waiting-page.ts`):
 
-- **Ten rows at most,** the first to run out on top, and a count of the rest. A row says who wrote to whom, how long ago and how long is left. It never shows the text, the topic or the reasons: the page is given only ids and times. The text is on the approval page.
-- **Read it** makes the usual link for that message, signed, single-use and for 15 minutes, and answers with a 303 to it. It changes nothing else. A hub without an approval secret lists what waits, says that it cannot be read here, and offers no button.
+- **Ten rows at most,** the one with the least time left on top, and a count of the rest. A row says who wrote to whom, how long ago and how long is left. It never shows the text, the topic or the reasons: the page is given only ids and times. The text is on the approval page.
+- **Read it** makes the usual link for that message, signed, single-use and for 15 minutes, and answers with a 303 to it. It changes nothing else. A hub without an approval secret lists what waits, says that no message can be read or allowed here, and offers no button for it.
 - **Stop all from a bot** shows when a bot has more than one message waiting. Once the owner ticks the box, each of them is denied, with its own log entry, as a Deny on the approval page would do it. It denies the messages the page listed or counted, never one that came since, 50 at most at a time, and it changes no rule. If the store fails half way, the page says how many were denied, and the rest still wait.
+- **A bot with all its places taken is named** at the top, since its next message that needs an answer is blocked. The way down to its **Stop all** is there too, as it is above any list too long for a phone's first screen.
 - **Both are forms**, taken only from the owner, signed in, from a page of this hub (its `Origin` header). Without a session the owner is sent to sign in, and then back to the list. Nothing can be allowed here: that takes the approval page, which shows the text.
 - **When nothing waits, the page says so** and leads on to `/owner/setup`.
 
@@ -346,7 +347,7 @@ From: duet
 To: grok
 Topic: book
 
-The buttons work for 15 minutes. After that, answer on your hub within 24 hours, or it is refused.
+The buttons work for 15 minutes. After that, they lead you to your hub. With no answer in 24 hours, it is refused.
 ```
 
 with two buttons, Allow and Deny, which open the message's two [approval links](#approvals). The page they open changes nothing until the owner presses a button there.
@@ -356,7 +357,7 @@ with two buttons, Allow and Deny, which open the message's two [approval links](
 - **The hub only calls Telegram.** It reads updates only while pairing and has no webhook, so nothing a stranger sends the bot reaches the hub.
 - **The links in a notice are the links.** Whoever reads the owner's chat in the next 15 minutes can answer the message.
 
-A notice is not sent again when its links run out: after 15 minutes the owner answers on the [waiting page](#where-the-owner-finds-what-is-waiting), as the notice says. It carries no longer-lived link.
+A notice is not sent again when its links run out: after 15 minutes its buttons open the one page for a link that cannot be used, and that leads to the [waiting page](#where-the-owner-finds-what-is-waiting). It carries no longer-lived link.
 
 Not done yet: a hub on Node prints its links instead; and pairing, notices and their failures are not written to the log.
 

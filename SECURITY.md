@@ -64,7 +64,7 @@ The owner's passkey (`test/hub-owner.test.ts`, `test/worker-hub.test.ts`):
 - A passkey is added only through a one-time link that works for 15 minutes. Of two answers that arrive together, one adds a passkey. Opening the link changes nothing.
 - A passkey must verify the user and must have been made for this hub. A passkey for another site, an answer made on another page, a signature by another key, a challenge used twice or after 5 minutes, and a challenge issued for something else are all refused, with the same answer.
 - A session lasts one hour, in a `__Host-` cookie that script cannot read. The store keeps only hashes of links, sessions and their tokens; nothing it keeps can sign anyone in.
-- The pages run one script, let through by its hash, that writes to the page as text only. The POST routes take a POST only from the hub's own pages: the passkey routes take JSON only, and the setup and rules pages take forms only.
+- The pages run one script, let through by its hash, that writes to the page as text only. The POST routes take a POST only from the hub's own pages: the passkey routes take JSON only, and the waiting, setup and rules pages take forms only.
 
 What the passkey does not do yet: a passkey cannot be removed without deleting the hub's data, and signing in is not logged.
 

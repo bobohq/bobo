@@ -423,7 +423,7 @@ describe('docs pages: the drawn parts', () => {
     expect(new Set(ways).size).toBe(ways.length);
     // How to answer without Telegram and without a terminal is never folded away.
     const open = page.replace(/<details\b[\s\S]*?<\/details>/g, '');
-    expect(text(open)).toContain('On your phone, open /owner at your hub\'s address: Waiting for you lists what waits, the first to run out on top. Tap Read it, read the message, and press Allow or Deny.');
+    expect(text(open)).toContain('On your phone, open /owner at your hub\'s address: Waiting for you lists what waits, the one with the least time left on top. Tap Read it, read the message, and press Allow or Deny.');
     expect(text(open)).toContain('If it runs out, tap Read it again.');
     expect(page).toContain('curl -s "$HUB/setup/held"');
     expect(page).toContain('A link works for 15 minutes: ask for the list again to get new ones.');
@@ -1373,7 +1373,7 @@ describe('docs pages: answering a held message', () => {
     expect(await inbox()).toEqual([]);
     expect(await hub.store.getMessage(held.id)).toMatchObject({ state: 'pending' });
     expect(words).toContain(
-      'a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires.',
+      'a hub on your own machine does not tell you when a message waits for you, and it prints the links once.',
     );
     // "Once": the hub tells its terminal when it holds a message and at no other time.
     expect(serve.match(/Open to allow/g)).toHaveLength(1);
@@ -1382,7 +1382,12 @@ describe('docs pages: answering a held message', () => {
 
   it('the page of what waits: ten rows, a new link for a message, and 20 for one bot, as the hub does it', () => {
     expect([OWNER_PATH, WAITING_SHOWN, MAX_WAITING_PER_BOT]).toEqual(['/owner', 10, 20]);
-    expect(words).toContain('It shows ten messages, the first to run out on top, and counts the rest.');
+    // What an owner with a phone needs comes before what a terminal prints.
+    expect(section.indexOf('<code>/owner</code>, lists what waits')).toBeGreaterThan(0);
+    expect(section.indexOf('<code>/owner</code>, lists what waits')).toBeLessThan(section.indexOf('data-held-notice'));
+    expect(words).toContain('In both cases the message still waits on /owner, where you get a new link.');
+    expect(text(written['teams'])).toContain('If a link ran out, open your hub: Waiting for you has the message, with a new link.');
+    expect(words).toContain('It shows ten messages, the one with the least time left on top, and counts the rest.');
     expect(words).toContain('At most 20 messages of one bot can wait for you. The next one is blocked, with the reason too_many_waiting, until you answer some or their 24 hours end.');
     const waitingPage = read('src/hub/owner-waiting-page.ts');
     expect(waitingPage).toContain('>Read it</button>');
@@ -1399,7 +1404,7 @@ describe('docs pages: answering a held message', () => {
       expect(read(file), file).not.toMatch(/nothing limits how many messages/i);
     }
     // ARCHITECTURE.md shows the notice as it is sent.
-    expect(read('ARCHITECTURE.md').replaceAll('\r\n', '\n')).toContain('\n\nThe buttons work for 15 minutes. After that, answer on your hub within 24 hours, or it is refused.\n');
+    expect(read('ARCHITECTURE.md').replaceAll('\r\n', '\n')).toContain('\n\nThe buttons work for 15 minutes. After that, they lead you to your hub. With no answer in 24 hours, it is refused.\n');
   });
 
   it('an answer decides one message: the next one on the same route is held again', async () => {
@@ -1798,7 +1803,7 @@ describe('docs pages: run your bots as a team', () => {
     expect(answering).toContain(claims[2]);
     expect(claims[3]).toBe('A hub on your own machine prints the links in its terminal. A hub on Cloudflare can also tell you on Telegram, with Allow and Deny buttons.');
     expect(read('node/serve.ts')).toContain('Open to allow: ');
-    expect(text(decisions)).toContain('with an Allow and a Deny button that open the same page');
+    expect(text(decisions)).toContain('with an Allow and a Deny button that open the message\'s page');
     // How a bot learns of a message.
     expect(MAX_WAIT_SECONDS).toBe(25);
     const words = text(page).replace(/\s+/g, ' ');

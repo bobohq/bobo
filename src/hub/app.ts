@@ -74,7 +74,8 @@ export interface HubOptions {
   /**
    * The secret that signs approval links, 32 characters or more. Without
    * one, or with a shorter one, no link is issued and none is accepted: a
-   * held message stays held until it expires.
+   * held message stays held until it expires, or until the owner stops all
+   * that waits from its bot.
    */
   approvalSecret?: string | undefined;
   /** How long a held message waits for the owner, in milliseconds. A day if absent. */

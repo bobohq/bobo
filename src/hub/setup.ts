@@ -314,9 +314,9 @@ export function createSetup(options: SetupOptions): Hono {
     });
   });
 
-  // Where the owner finds what is waiting, until there is a dashboard and a
-  // doorbell. It only reads: a message is answered by opening one of its
-  // links and pressing a button there. The links are made new on every
+  // What is waiting, from a terminal. In a browser the owner finds it at
+  // `/owner`: see owner-waiting.ts. It only reads: a message is answered by
+  // opening one of its links and pressing a button there. The links are made new on every
   // call, because each lasts only a short time.
   const links = approvalLinks(options.approvalSecret);
   const linkMs = options.linkMs ?? DEFAULT_LINK_MS;

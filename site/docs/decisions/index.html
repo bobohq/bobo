@@ -55,7 +55,9 @@
     <p>The sender learns the status and a short reason code, such as <code>no_rule</code>. Which rule matched and which detector fired go to the log, which is for you. You read it on your hub's page <strong>What happened</strong>.</p>
 
     <h3 id="answering">Answering a held message</h3>
-    <p>When the hub holds a message, it prints two links in its terminal:</p>
+    <p>Your hub's first page, <code>/owner</code>, lists what waits, once you sign in with your passkey: who wrote to whom, how long ago and how long is left, never what a message says. It shows ten messages, the one with the least time left on top, and counts the rest. <strong>Read it</strong> makes a new link for that message and opens it, so a link that ran out costs you nothing. If a bot has more than one message waiting, <strong>Stop all</strong> denies them together, after you tick a box. It changes no rule.</p>
+    <p>A hub on Cloudflare can also tell you on Telegram: a message to your chat names the two bots and the topic, never what the message says, with an Allow and a Deny button that open the message's page. After 15 minutes the buttons lead you to <code>/owner</code>.</p>
+    <p>A hub on your own machine also prints two links in its terminal when it holds a message:</p>
     <pre tabindex="0" data-code="output" data-name="What the hub prints"><code data-held-notice>Held for you: a message from calendar to finance, on budget-check.
   Open to allow: http://127.0.0.1:8787/approvals/...
   Open to deny:  http://127.0.0.1:8787/approvals/...
@@ -70,15 +72,13 @@
       <li>A held reply is answered the same way. It uses up the one reply to its message, whatever you decide.</li>
       <li>The log gets an entry for each ending: allowed by you, denied by you, or expired.</li>
     </ul>
-    <p>A hub on Cloudflare can also tell you on Telegram: a message to your chat names the two bots and the topic, never what the message says, with an Allow and a Deny button that open the same page.</p>
-    <p>Your hub's first page, <code>/owner</code>, lists what waits, once you sign in with your passkey: who wrote to whom, how long ago and how long is left, never what a message says. It shows ten messages, the first to run out on top, and counts the rest. <strong>Read it</strong> makes a new link for that message and opens it, so a link that ran out costs you nothing. If a bot has more than one message waiting, <strong>Stop all</strong> denies them together, after you tick a box. It changes no rule.</p>
     <p>At most 20 messages of one bot can wait for you. The next one is blocked, with the reason <code>too_many_waiting</code>, until you answer some or their 24 hours end. One bot never uses up another's 20.</p>
     <div class="callout" data-kind="warning">
       <strong>Whoever has a link can give either answer, so do not paste one where others can read it.</strong>
     </div>
     <div class="callout" data-kind="note">
       <strong>What is missing</strong>
-      <p>Today a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires. A Telegram message is not sent again when its buttons run out. In both cases the message is still on <code>/owner</code>, where you get a new link.</p>
+      <p>Today a hub on your own machine does not tell you when a message waits for you, and it prints the links once. A Telegram message is not sent again when its buttons run out. In both cases the message still waits on <code>/owner</code>, where you get a new link.</p>
     </div>
 
     <h3 id="path-check">The path check</h3>

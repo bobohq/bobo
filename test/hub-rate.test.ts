@@ -96,6 +96,19 @@ for (const [name, make] of adapters) {
       for (let n = 0; n < 3; n += 1) expect((await take(store, START, [{ limit: THREE, subject: 'b' }])).ok).toBe(true);
     });
 
+    it('names the full limit that ends last, so that waiting it out makes room', async () => {
+      const store = make();
+      const both = [
+        { limit: THREE, subject: 'a' },
+        { limit: { ...ONE_HOUR_FIVE, max: 3 }, subject: 'a' },
+      ];
+      for (let n = 0; n < 3; n += 1) await take(store, START, both);
+      const refused = await take(store, START, both);
+      expect(refused).toMatchObject({ ok: false, limit: { name: 'test-hour' }, retryAt: START + HOUR, first: true });
+      expect(await take(store, START, both)).toMatchObject({ limit: { name: 'test-hour' }, first: false });
+      expect(await take(store, START + HOUR, both)).toEqual({ ok: true });
+    });
+
     it('keeps one record per limit and subject, however many windows pass', async () => {
       const store = make();
       for (let minute = 0; minute < 50; minute += 1) {
@@ -344,6 +357,20 @@ describe("a bot's rate limit", () => {
     expect(last?.reasons).toEqual([{ code: 'rate_limited', limit: 5, window_seconds: 3600 }]);
     clock.now = START + HOUR;
     expect((await send('instinct')).status).toBe('delivered');
+  });
+
+  it('tells a bot that filled the minute and the hour to wait for the hour, and logs each window once', async () => {
+    const { store, send, clock } = await pipeline({ ...SMALL, botPerHour: { ...SMALL.botPerHour, max: 6 } });
+    for (let n = 0; n < 10; n += 1) await send('instinct');
+    clock.now += MINUTE;
+    for (let n = 0; n < 3; n += 1) expect((await send('instinct')).status).toBe('delivered');
+    // Both are full now. After a minute there would still be no room.
+    expect((await send('instinct')).retry_after_seconds).toBe(59 * 60);
+    for (let n = 0; n < 10; n += 1) await send('instinct');
+    const limited = pipelineOnly(await store.readLog()).flatMap(({ event }) =>
+      event.type === 'decision' ? event.reasons.filter((reason) => reason.code === 'rate_limited') : [],
+    );
+    expect(limited.map((reason) => reason['window_seconds'])).toEqual([60, 3600]);
   });
 
   it('blocks, and logs it, when the count cannot be read', async () => {

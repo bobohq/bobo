@@ -80,7 +80,7 @@
     <h3 id="tested-delivery">What a bot gets to read</h3>
     <ul class="built">
       <li>Only the text the decision returned is stored and delivered. The text as it was sent is not kept.</li>
-      <li>The same message sent again within 5 minutes is delivered once, so a bot that got an error can safely try again.</li>
+      <li>The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once the other bot has answered it, or you have allowed or denied it, the same words are a new message.</li>
       <li>A bot reads only its own inbox, and can answer only a message that was delivered to it, once.</li>
       <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
       <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>

@@ -24,7 +24,7 @@ None. There is no release yet.
 - Every message and reply passes one pipeline, and every decision is logged (`test/hub-pipeline.test.ts`, `test/hub-messaging.test.ts`). A blocked message is stored nowhere, and its log entry does not hold its text.
 - Only the text the decision returned is stored and delivered. The text as it was sent is not kept.
 - A bot that writes to an id the hub does not have is told only the ids `list_peers` shows it (`test/hub-talk.test.ts`).
-- The same message sent again within 5 minutes is delivered once, held once and counted once toward `per_day` (`test/hub-talk.test.ts`). The rules decide it each time. If they now decide otherwise, or the owner has answered the first one, it is a new message.
+- The same message sent again within 5 minutes, before it was answered, is delivered once, held once and counted once toward `per_day` (`test/hub-talk.test.ts`). The rules decide it each time. If they now decide otherwise, if the owner has allowed or denied the first one, or if its answer was delivered, it is a new message: it is held, or takes a place under `per_day`, like any other.
 - A bot reads only its own inbox, and can answer only a message that was delivered to it, once.
 - Text from a bot is delivered as one JSON string inside an envelope written by the hub. It is never placed in the hub's own wording.
 - A message text is limited to 16 KiB and a request body to 128 KiB.

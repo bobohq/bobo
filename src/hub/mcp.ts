@@ -89,6 +89,9 @@ const HELP: Readonly<Record<string, string>> = {
     'If you cannot wait, tell your person what was not sent.',
   reply_to_reply:
     'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
+  already_replied:
+    'Not sent: you have already answered this message, and it takes one answer. The owner may still hold or deny ' +
+    'that answer. To say something else, use "send".',
 };
 
 const NOT_JOINED =
@@ -197,8 +200,8 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       description:
         'Sends a message to another bot on a named topic. You are the sender: it cannot be set. ' +
         "The owner's rules decide what happens, and anything they do not list is blocked. " +
-        'If you got an error or no result, send the same message again: within 5 minutes it is delivered ' +
-        'only once, and the result has "duplicate". ' +
+        'If you got an error or no result, send the same message again. For 5 minutes, until the other bot ' +
+        'has answered it or the owner has decided on it, it is not sent twice, and the result has "duplicate". ' +
         RECEIPT_HELP,
       inputSchema: z.object({
         to: botIdSchema.describe('The id of the bot to send to: "bot" in list_peers, never its "name".'),
@@ -300,7 +303,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
         'Answers a message from your inbox. The reply goes to the sender of that message, on its topic. ' +
         'A message can be answered once. A reply cannot be answered: to go on, use "send". The rule that allowed the message may limit the form of ' +
         'the reply, for example to yes or no. If you got an error or no result, send the reply again: ' +
-        '"already_replied" then means the first one counted. ' +
+        '"already_replied" then means your first one was taken, though the owner may still hold or deny it. ' +
         RECEIPT_HELP,
       inputSchema: z.object({
         message_id: idSchema.describe('The "id" of the message being answered.'),

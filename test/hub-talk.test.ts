@@ -411,9 +411,11 @@ describe('a message sent again because its receipt was lost', () => {
     // The owner reads that it came again, and that nothing was delivered.
     const entry = (await store.readLog()).at(-1);
     expect(entry?.event).toMatchObject({ outcome: 'block', reasons: [{ code: 'duplicate' }], message_id: first['message_id'] });
-    expect(entry === undefined ? '' : entryInWords(entry)).toContain(
-      'The bot sent the same message again within 5 minutes. It was not delivered twice.',
-    );
+    const words = entry === undefined ? '' : entryInWords(entry);
+    expect(words).toContain('A message from calendar to finance on &quot;budget-check&quot;: it was not sent again.');
+    expect(words).toContain('The bot sent the same message again within 5 minutes. It was not delivered twice.');
+    // The first one went through, so it must not read as a message that was stopped.
+    expect(words).not.toContain('blocked');
   });
 
   it('is one message too when both arrive at once', async () => {
@@ -457,6 +459,44 @@ describe('a message sent again because its receipt was lost', () => {
     expect((await inbox(finance)).messages).toHaveLength(1);
   });
 
+  it('is a new question once the first one was answered, so nobody gets an old answer for a new one', async () => {
+    const { calendar, finance, send, reply, inbox, clock } = await retry();
+    const first = await send(calendar, 'finance', 'Is the build done?');
+    await reply(finance, first['message_id'], 'no');
+    clock.now += 4 * MINUTE;
+    const second = await send(calendar, 'finance', 'Is the build done?');
+    expect(second['status']).toBe('delivered');
+    expect(second['duplicate']).toBeUndefined();
+    expect(second['message_id']).not.toBe(first['message_id']);
+    expect((await wait(calendar, second['message_id'], 1))['status']).toBe('waiting');
+    expect((await inbox(finance)).messages.map((m) => m.answered)).toEqual([true, undefined]);
+    // The new one is not answered yet, so sent again it is one message.
+    expect(await send(calendar, 'finance', 'Is the build done?')).toMatchObject({ ...second, duplicate: true });
+  });
+
+  it('is a new message when the same short words answer another question', async () => {
+    const { calendar, finance, send, reply, inbox } = await retry();
+    const yes = await send(calendar, 'finance', 'yes');
+    await reply(finance, yes['message_id'], 'And for next month too?');
+    expect((await send(calendar, 'finance', 'yes'))['duplicate']).toBeUndefined();
+    expect((await inbox(finance)).messages.map((m) => m.text)).toEqual(['yes', 'yes']);
+  });
+
+  it('is still the same message while its answer waits for the owner, or was denied', async () => {
+    const { calendar, finance, send, reply, asked, press } = await retry({
+      evaluate: (_rules, input) => ({
+        outcome: input.kind === 'reply' ? 'ask' : 'allow',
+        reasons: [{ code: 'rule', rule: 0 }],
+        text: input.text,
+      }),
+    });
+    const first = await send(calendar, 'finance', 'Is the build done?');
+    expect((await reply(finance, first['message_id'], 'no'))['status']).toBe('held');
+    expect(await send(calendar, 'finance', 'Is the build done?')).toMatchObject({ ...first, duplicate: true });
+    await press(asked[0]?.deny_path);
+    expect(await send(calendar, 'finance', 'Is the build done?')).toMatchObject({ ...first, duplicate: true });
+  });
+
   it('is decided by the rules as they are now', async () => {
     const { calendar, whatsapp, send, use, asked } = await retry();
     const sent = await send(calendar, 'finance', 'one');
@@ -479,7 +519,7 @@ describe('a message sent again because its receipt was lost', () => {
 
   it('takes no second place under a daily cap, and gets the first receipt when the cap is used up', async () => {
     // The two bots hold all three risks between them, and one yes-or-no question a day passes alone.
-    const { calendar, send, store, asked } = await retry({
+    const { calendar, finance, send, reply, store, asked, clock } = await retry({
       loadRules: () => ({
         bots: {
           calendar: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
@@ -507,6 +547,13 @@ describe('a message sent again because its receipt was lost', () => {
     expect(await send(calendar, 'finance', 'Is there any left?')).toMatchObject({ ...next, duplicate: true });
     expect(await store.listPending()).toHaveLength(1);
     expect(asked).toHaveLength(1);
+
+    // Asked again after its answer, the first question is a new one and gets no free place.
+    clock.now += MINUTE;
+    expect((await reply(finance, first['message_id'], 'yes'))['status']).toBe('delivered');
+    const anew = await send(calendar, 'finance', 'Is there budget left?');
+    expect(anew).toMatchObject({ status: 'held', reasons: expect.arrayContaining(['daily_cap']) as unknown });
+    expect(anew['duplicate']).toBeUndefined();
   });
 
   it('still counts for the rate limit, every time', async () => {
@@ -517,11 +564,33 @@ describe('a message sent again because its receipt was lost', () => {
     expect(statuses.at(-1)).toBe('blocked');
   });
 
-  it('is said to be safe by the send tool, and what a reply sent again means by the reply tool', async () => {
-    const words = await toolText('send');
-    expect(words).toContain('If you got an error or no result, send the same message again: within 5 minutes it is delivered only once');
-    expect(words).toContain('"duplicate"');
-    expect(await toolText('reply')).toContain('"already_replied" then means the first one counted');
+  it('is said to be safe by the send tool, with when it ends, and what a reply sent again means by the reply tool', async () => {
+    expect(await toolText('send')).toContain(
+      'If you got an error or no result, send the same message again. For 5 minutes, until the other bot has answered it ' +
+        'or the owner has decided on it, it is not sent twice, and the result has "duplicate".',
+    );
+    expect(await toolText('reply')).toContain(
+      '"already_replied" then means your first one was taken, though the owner may still hold or deny it.',
+    );
+  });
+
+  it('is not said to have counted when it was a reply the owner denied', async () => {
+    const { calendar, finance, send, reply, asked, press, inbox } = await retry({
+      evaluate: (_rules, input) => ({
+        outcome: input.kind === 'reply' ? 'ask' : 'allow',
+        reasons: [{ code: 'rule', rule: 0 }],
+        text: input.text,
+      }),
+    });
+    const question = await send(calendar, 'finance', 'Is the build done?');
+    await reply(finance, question['message_id'], 'no');
+    await press(asked[0]?.deny_path);
+    expect(await reply(finance, question['message_id'], 'no')).toEqual({
+      status: 'blocked',
+      reasons: ['already_replied'],
+      help: 'Not sent: you have already answered this message, and it takes one answer. The owner may still hold or deny that answer. To say something else, use "send".',
+    });
+    expect((await inbox(calendar)).messages).toEqual([]);
   });
 });
 

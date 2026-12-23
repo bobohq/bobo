@@ -1022,7 +1022,7 @@ describe('docs pages: honest about what exists', () => {
 
   it('the limits page says for how long the same message is one message, as the code has it', () => {
     expect(read('src/hub/pipeline.ts')).toContain('export const DUPLICATE_MS = 5 * 60 * 1000;');
-    expect(text(written['limits'])).toContain('The same message sent again within 5 minutes is delivered once');
+    expect(text(written['limits'])).toContain('The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once the other bot has answered it, or you have allowed or denied it, the same words are a new message.');
   });
 
   it('the limits page keeps the three limits of the landing page', () => {
@@ -1491,7 +1491,7 @@ describe('docs pages: without_approval', () => {
     expect(effects).toHaveLength(6);
     // The last one is about the hub, not the engine: the count takes pipeline decisions only.
     expect(effects[5]).toBe(
-      'A question that was held and that you then allowed yourself does not count toward per_day. Neither does the same question sent again within 5 minutes: the hub takes the two for one.',
+      'A question that was held and that you then allowed yourself does not count toward per_day. Neither does the same question sent again within 5 minutes, before it was answered: the hub takes the two for one.',
     );
     expect(read('src/hub/pipeline.ts')).toContain('export const DUPLICATE_MS = 5 * 60 * 1000;');
     expect(read('src/hub/cap.ts')).toContain("if (event.type !== 'decision') continue;");

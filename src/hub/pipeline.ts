@@ -32,8 +32,9 @@ import { DEFAULT_RATE_LIMITS, take, type RateLimits } from './rate';
 export const DEFAULT_MAX_TEXT_BYTES = 16 * 1024;
 
 /**
- * The same message sent again within this time is the same message: a bot that
- * got no receipt can send it again and it is delivered once.
+ * The same message sent again within this time, while the first one has no
+ * answer yet, is the same message: a bot that got no receipt can send it
+ * again and it is delivered once.
  */
 export const DUPLICATE_MS = 5 * 60 * 1000;
 
@@ -340,14 +341,17 @@ export async function submit(
 
       // The same message again, if the rules of now decide it as they did the
       // first time. One the owner has allowed is not looked at: an approval is
-      // for one message, so the next one like it is held again. One that took
-      // a place under the cap does not count against itself.
+      // for one message, so the next one like it is held again. One whose
+      // answer was delivered is over: the same words now ask anew, or answer
+      // something else. One that took a place under the cap does not count
+      // against itself.
       if (decision.text !== undefined) {
         const since = new Date(Date.parse(at) - DUPLICATE_MS).toISOString();
         for (const first of await deps.store.findSent({ from: caller.id, to, topic, text: decision.text }, since)) {
           const held = isWaiting(first, Date.parse(at));
           const passedAlone = first.state === 'delivered' && first.held === undefined;
           if (!held && !passedAlone) continue;
+          if ((await deps.store.findReply(first.id))?.state === 'delivered') continue;
           const again = await decideAfter(held ? passed : Math.max(0, passed - 1));
           if (again.outcome !== (held ? 'ask' : 'allow') || again.text !== first.text) continue;
           await deps.store.appendLog({ ...event(route, 'block', [{ code: 'duplicate' }]), message_id: first.id });

@@ -88,7 +88,10 @@ export function entryInWords(entry: LogEntry, names?: BotNames): string {
       const reasons = event.reasons
         .map((reason) => `<li>${escapeHtml(reasonInWords(reason, event.outcome, now))}</li>`)
         .join('');
-      return `${head}<br>${what} from ${bot(event.from)} to ${to}${topic}: ${OUTCOME[event.outcome] ?? 'it was blocked'}.</p>${
+      // The first one went through or waits, so "blocked" would sound like a fault.
+      const again = event.reasons.some((reason) => reason.code === 'duplicate');
+      const became = again ? 'it was not sent again' : (OUTCOME[event.outcome] ?? 'it was blocked');
+      return `${head}<br>${what} from ${bot(event.from)} to ${to}${topic}: ${became}.</p>${
         reasons === '' ? '' : `\n<ul>${reasons}</ul>`
       }`;
     }

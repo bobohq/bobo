@@ -139,7 +139,11 @@ describe('two bots exchange a message', () => {
       },
     ]);
     const again = await call(finance, 'reply', { message_id: sent['message_id'], text: 'no' });
-    expect(again).toEqual({ status: 'blocked', reasons: ['already_replied'] });
+    expect(again).toEqual({
+      status: 'blocked',
+      reasons: ['already_replied'],
+      help: expect.stringContaining('it takes one answer') as unknown,
+    });
     expect((await inbox(calendar)).messages).toHaveLength(1);
   });
 

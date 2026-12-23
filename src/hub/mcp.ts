@@ -9,7 +9,7 @@ import { describeRuleFile, peersOf, type Peer } from '../policy';
 import { PRODUCT_NAME } from './brand';
 import { DEFAULT_INBOX_LIMIT, FROM_OLDEST, MAX_INBOX_LIMIT, readInbox } from './envelope';
 import type { Caller } from './keys';
-import { NAME_PATTERN, namesInUse } from './names';
+import { NAME_FORM, NAME_PATTERN, nameHint, namesInUse, TOPIC_EXAMPLE } from './names';
 import { submit, type PipelineDeps, type Receipt } from './pipeline';
 import { MAX_NOTE_BYTES, maySuggest, propose, readProposal, type ProposalNotice } from './proposals';
 import { MAX_RULE_FILE_BYTES } from './rules';
@@ -36,8 +36,18 @@ const WRITES = {
   openWorldHint: false,
 } as const;
 
-const NAME_HINT = '1 to 32 lowercase letters, digits and "-", starting with a letter';
-const nameSchema = z.string().regex(NAME_PATTERN, NAME_HINT);
+const botIdSchema = z
+  .string()
+  .regex(NAME_PATTERN, `A bot is named by its id: "bot" in list_peers, never its "name". An id is ${NAME_FORM}.`);
+const topicSchema = z.string().regex(NAME_PATTERN, {
+  error: ({ input }) => {
+    const right = nameHint(input);
+    return (
+      `A topic is ${NAME_FORM}, like "${TOPIC_EXAMPLE}".` +
+      (right === undefined ? '' : ` Write this one as "${right}".`)
+    );
+  },
+});
 const idSchema = z.string().min(1).max(64);
 
 const receiptSchema = z.object({
@@ -45,6 +55,7 @@ const receiptSchema = z.object({
   reasons: z.array(z.string()),
   message_id: z.string().optional(),
   duplicate: z.boolean().optional(),
+  peers: z.array(z.string()).optional(),
   help: z.string().optional(),
 });
 
@@ -71,9 +82,13 @@ const DUPLICATE_HELP =
 
 /** What to do about a block, for the reasons a bot can do something about. The hub's own fixed words. */
 const HELP: Readonly<Record<string, string>> = {
+  unknown_bot: 'Not sent: no bot here has that id. "peers" holds the ids you may send to.',
   reply_to_reply:
     'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
 };
+
+const NOT_JOINED =
+  'Not sent: that bot has not joined yet. It needs a key, which the owner makes on the setup page of the hub.';
 
 const receiptResult = (receipt: Receipt): CallToolResult => {
   const help =
@@ -182,17 +197,24 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
         'only once, and the result has "duplicate". ' +
         RECEIPT_HELP,
       inputSchema: z.object({
-        to: nameSchema.describe('The id of the bot to send to: "bot" in list_peers, never its "name".'),
-        topic: nameSchema.describe('What the message is about, as list_peers names it.'),
+        to: botIdSchema.describe('The id of the bot to send to: "bot" in list_peers, never its "name".'),
+        topic: topicSchema.describe(
+          `What the message is about, as list_peers names it: lowercase, words joined by "-", like "${TOPIC_EXAMPLE}".`,
+        ),
         text: z.string().describe('The message.'),
       }),
       outputSchema: receiptSchema,
       annotations: WRITES,
     },
     ({ to, topic, text }) =>
-      guarded(async () =>
-        receiptResult(await submit(deps, caller, { kind: 'message', to, topic, text })),
-      ),
+      guarded(async () => {
+        const receipt = await submit(deps, caller, { kind: 'message', to, topic, text });
+        if (!receipt.reasons.includes('unknown_bot')) return receiptResult(receipt);
+        // The ids list_peers shows this bot, and no other. One of them can be
+        // a bot in the rule file that has no key yet.
+        const peers = (await listPeers(deps, caller)).map((peer) => peer.bot);
+        return jsonResult({ ...receipt, peers, help: peers.includes(to) ? NOT_JOINED : HELP['unknown_bot'] });
+      }),
   );
 
   server.registerTool(

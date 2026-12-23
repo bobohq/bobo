@@ -514,3 +514,92 @@ describe('a message sent again because its receipt was lost', () => {
     expect(await toolText('reply')).toContain('"already_replied" then means the first one counted');
   });
 });
+
+describe('names as people write them', () => {
+  /** What the bot reads when its call is refused before it becomes a message. */
+  async function refusal(args: Record<string, unknown>): Promise<string> {
+    const { calendar, store } = await talk();
+    const result = await calendar.callTool({ name: 'send', arguments: { text: 'hi', ...args } });
+    expect(result.isError).toBe(true);
+    expect(await store.listInbox('finance', { limit: 10 })).toEqual([]);
+    return (result.content as { text: string }[])[0]?.text ?? '';
+  }
+  const FORM = 'A topic is 1 to 32 lowercase letters, digits and "-", starting with a letter, like "dinner-budget".';
+
+  it.each([
+    ['Dinner budget', 'dinner-budget'],
+    ['family_meal', 'family-meal'],
+    ['Budget-Check', 'budget-check'],
+  ])('refuses the topic %j, and says how to write it', async (topic, right) => {
+    const words = await refusal({ to: 'finance', topic });
+    expect(words).toContain(`${FORM} Write this one as "${right}".`);
+  });
+
+  it.each(['\u05d0\u05e8\u05d5\u05d7\u05d4', 'dinner  budget', 'dinner_-budget', '2 meals', 'a/b', 'long '.repeat(9).trim(), ''])(
+    'refuses the topic %j with the form and an example, and guesses nothing',
+    async (topic) => {
+      const words = await refusal({ to: 'finance', topic });
+      expect(words).toContain(FORM);
+      expect(words).not.toContain('Write this one');
+    },
+  );
+
+  it('says that a receiver is written as its id', async () => {
+    expect(await refusal({ to: 'Money bot', topic: 'budget-check' })).toContain(
+      'A bot is named by its id: "bot" in list_peers, never its "name".',
+    );
+  });
+
+  it('are described with their form and an example in the send tool', async () => {
+    const { calendar } = await talk();
+    const tool = (await calendar.listTools()).tools.find((one) => one.name === 'send');
+    const topic = JSON.stringify(tool?.inputSchema.properties?.['topic']);
+    expect(topic).toContain('lowercase');
+    expect(topic).toContain('dinner-budget');
+  });
+});
+
+describe('a message to a bot the hub does not have', () => {
+  const bots = {
+    calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+    finance: { reads_untrusted: false, holds_sensitive: false, acts_outside: false, name: 'Money bot' },
+    whatsapp: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+    notes: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+  };
+  const rules = [
+    { from: 'calendar', to: ['finance', 'notes'], topics: ['budget-check'], decision: 'allow' },
+    { from: 'calendar', to: 'whatsapp', topics: ['budget-check'], decision: 'block' },
+  ];
+
+  it('is refused with the ids list_peers shows this bot, and nothing more', async () => {
+    const { calendar, whatsapp, send } = await talk({ evaluate, loadRules: () => ({ bots, rules }) });
+    expect(await send(calendar, 'fianance', 'hi')).toEqual({
+      status: 'blocked',
+      reasons: ['unknown_bot'],
+      peers: ['finance', 'notes'],
+      help: 'Not sent: no bot here has that id. "peers" holds the ids you may send to.',
+    });
+    // Another bot is not told of bots it may not write to.
+    expect(await send(whatsapp, 'fianance', 'hi')).toMatchObject({ reasons: ['unknown_bot'], peers: [] });
+  });
+
+  it('is told apart from a bot the owner has not given a key yet', async () => {
+    const { calendar, send } = await talk({ evaluate, loadRules: () => ({ bots, rules }) });
+    expect(await send(calendar, 'notes', 'hi')).toEqual({
+      status: 'blocked',
+      reasons: ['unknown_bot'],
+      peers: ['finance', 'notes'],
+      help: 'Not sent: that bot has not joined yet. It needs a key, which the owner makes on the setup page of the hub.',
+    });
+  });
+
+  it('names no bot when the rules cannot be read', async () => {
+    const { calendar, send } = await talk({
+      evaluate,
+      loadRules: () => {
+        throw new Error('no rules');
+      },
+    });
+    expect(await send(calendar, 'fianance', 'hi')).toMatchObject({ reasons: ['unknown_bot'], peers: [] });
+  });
+});

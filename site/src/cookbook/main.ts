@@ -14,6 +14,7 @@ import '../styles/docs.css';
 import '../styles/cookbook.css';
 import '../styles/motion.css';
 
+import { startOnThisPage } from '../docs/on-this-page';
 import { button, one } from '../dom';
 import { startPlayground } from '../playground/map';
 import { startPreviewButtons } from '../sections';
@@ -22,6 +23,7 @@ import { scenarioFor } from './load';
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 startPreviewButtons();
+startOnThisPage();
 
 const panel = document.querySelector('#demo');
 if (panel instanceof HTMLElement) {

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
-import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
+import { DOCS_HOME, DOCS_PAGES, docsPath } from '../site/src/docs/pages';
 import { withLaunch } from '../site/src/launch';
 import { PRODUCT_NAME } from '../src/hub/brand';
 
@@ -94,10 +94,11 @@ describe('site page: honest claims', () => {
     expect(links.length).toBeGreaterThan(0);
     const docs = DOCS_PAGES.map((page) => docsPath(page.slug));
     const cookbook = [COOKBOOK_PATH, ...RECIPES.map((recipe) => recipePath(recipe.slug))];
+    const homes = [DOCS_HOME.path, ...cookbook];
     for (const href of links) {
       const [pathname, anchor] = href.split('#');
       if (docs.includes(pathname)) expect(anchor ?? 'none', href).toMatch(/^[a-z0-9-]+$/);
-      else if (!cookbook.includes(href)) expect(href).toMatch(/^#[a-z0-9-]+$/);
+      else if (!homes.includes(href)) expect(href).toMatch(/^#[a-z0-9-]+$/);
     }
   });
 });

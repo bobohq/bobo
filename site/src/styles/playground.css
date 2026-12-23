@@ -123,4 +123,9 @@
   .node{width:112px;padding:9px 10px 7px}
   .node strong{font-size:14.5px}
 }
+/* The three signals and their stamps fit the narrowest phone. */
+@media (max-width:340px){
+  .key li{gap:4px}
+  .key svg{width:18px}
+}
 @keyframes sheet{from{transform:translateY(calc(-100% + 28px));opacity:0}}

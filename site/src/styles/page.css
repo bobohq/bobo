@@ -68,7 +68,7 @@
   .brand{min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
   .nav a,.nav button{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2);padding-inline:7px;margin-inline:-7px}
   .nav > :last-child{padding-right:0;margin-right:0}
-  .more .textlink,.case-more .textlink,.panel-tools .textlink{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
+  .more .textlink,.case-more .textlink,.panel-tools .textlink,.panel-more > .textlink{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
   .btn{min-height:var(--hit)}
 }
 

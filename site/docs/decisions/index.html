@@ -12,9 +12,6 @@
 
 <!-- docs:header -->
 
-<div class="docs wrap">
-  <!-- docs:nav -->
-
   <main class="doc">
     <h1>How a message is decided</h1>
     <p class="lede">Every message and every reply goes through the same six steps, in the same order. Nothing reaches a bot's inbox any other way.</p>
@@ -57,7 +54,7 @@
 
     <h3 id="answering">Answering a held message</h3>
     <p>When the hub holds a message, it prints two links in its terminal:</p>
-    <pre tabindex="0"><code data-held-notice>Held for you: a message from calendar to finance, on budget-check.
+    <pre tabindex="0" data-code="text" data-name="What the hub prints"><code data-held-notice>Held for you: a message from calendar to finance, on budget-check.
   Open to allow: http://127.0.0.1:8787/approvals/...
   Open to deny:  http://127.0.0.1:8787/approvals/...
   The links work until ...</code></pre>
@@ -131,10 +128,7 @@
     <p>A held message is redacted the same way. The text as it was sent is not kept.</p>
     <p>If the kind is on the sending bot's <a href="/docs/rule-file/#never-leaves"><code>never_leaves</code></a> list, the whole message is blocked instead.</p>
     <p>Detectors miss things in free text. Rules that list little, and answer shapes, carry the weight. Detectors are the last check, not the first: see <a href="/docs/limits/">Limits</a>.</p>
-
-    <p class="next"><a href="/docs/limits/">Next: limits</a></p>
   </main>
-</div>
 
 <!-- docs:footer -->
 

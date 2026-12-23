@@ -236,14 +236,18 @@ The site is public before bobo is. `test/site-launch.test.js` builds it and fail
 
 The docs pages are written for an owner who runs a few bots, not for a contributor. Each is one HTML file, `site/docs/<name>/index.html`, served at `/docs/<name>/`.
 
-- `site/src/docs/pages.ts` lists the pages, in the order they are shown. The build takes its entries from that list.
-- The top bar, the list of pages and the footer are written once, in `site/src/docs/chrome.ts`. The build puts them in where a page has the markers `<!-- docs:header -->`, `<!-- docs:nav -->` and `<!-- docs:footer -->`.
+- `site/src/docs/pages.ts` lists the pages, in reading order, each in a group of the menu. The build's entries, the menu, the docs home at `/docs/` and the previous and next cards all come from that list. The recipes in the menu come from the cookbook's own list.
+- The shell is written once, in `site/src/docs/chrome.ts`: the top bar, the menu, the green masthead, "On this page", the previous and next cards and the footer. The build puts it around each page. The cookbook pages take the same shell.
+- A page is its text: a `<main class="doc">` that starts with an `h1` and a `<p class="lede">`, which the build moves into the masthead. Give every `h2` and `h3` an `id`: "On this page" is written from them.
+- A code block says what it is: `<pre tabindex="0" data-code="sh"><code>`. The languages are in `site/src/docs/highlight.ts`. `data-name` gives the bar another name, such as a file's path, and `data-code="text"` needs one. The build colours the code and changes no character of it.
+- Where a command differs between shells, put an `sh` block and a `powershell` block in one `<div class="shells">`. Without script a reader sees both, each with its name. With script they are tabs, and one choice sets every group on the page.
+- `--accent` marks links, the page and the section being read, and focus. It never means that something is allowed. The colours of code say what a word is in its language, never what bobo decides.
 - `site/src/styles/docs.css` lays the pages out. It takes every colour and typeface from `tokens.css`, like the rest of the site.
 
 To add a page:
 
-1. Copy an existing page to `site/docs/<name>/index.html`. Keep the three markers and the one script tag. Give it a title that ends in `| bobo docs`, a description, and one `h1`.
-2. Add it to `site/src/docs/pages.ts`, with a title that is the same as its `h1`.
+1. Copy an existing page to `site/docs/<name>/index.html`. Keep the two markers, `<!-- docs:header -->` and `<!-- docs:footer -->`, and the one script tag. Give it a title that ends in `| bobo docs`, a description, and one `h1`.
+2. Add it to `site/src/docs/pages.ts`, with a title that is the same as its `h1`, its group and a line for the docs home.
 3. Run `npm test`. `test/site-docs.test.js` checks every page in the list: it builds, it carries the content security policy, it has a title and one `h1`, and every link in it leads to a page, an anchor or a file that exists.
 
 What a docs page says must be true of the code on the same branch:

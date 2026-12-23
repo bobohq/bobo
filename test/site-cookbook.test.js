@@ -1012,7 +1012,8 @@ describe('cookbook: the page that lists the recipes', () => {
   });
 
   it('lists every recipe once, with its summary, its bots and a link to its page', () => {
-    const html = page();
+    // The menu beside the page names the recipes too. The cards are in their own list.
+    const html = page().slice(page().indexOf('<ul class="recipes">'));
     const cards = all(html, /<li>\s*(<a href="\/cookbook\/[a-z-]+\/">[\s\S]*?<\/a>)\s*<\/li>/g);
     expect(cards.map((card) => /href="([^"]+)"/.exec(card)?.[1])).toEqual(SLUGS.map(recipePath));
     cards.forEach((card, index) => {

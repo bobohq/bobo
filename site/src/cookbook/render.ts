@@ -12,7 +12,8 @@
 // vite.config.ts imports this file, so its imports are written with their
 // extensions: Node loads the config and what it imports as they are.
 
-import { siteFooter, siteHeader } from '../docs/chrome.ts';
+import { docsHeader, docsShell, fill, siteFooter } from '../docs/chrome.ts';
+import { escapeHtml } from '../docs/markup.ts';
 import {
   COOKBOOK_PATH,
   FACT_QUESTIONS,
@@ -24,14 +25,6 @@ import {
 } from './recipes.ts';
 
 const FACTS: readonly Fact[] = ['reads_untrusted', 'holds_sensitive', 'acts_outside'];
-
-/** Text as markup. Everything on these pages is written by us, and is escaped all the same. */
-export const escapeHtml = (text: string): string =>
-  text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
 
 const items = (list: readonly string[], indent: string): string =>
   list.map((text) => `${indent}<li>${escapeHtml(text)}</li>`).join('\n');
@@ -119,15 +112,14 @@ ${FACTS.map(
     .join('\n');
 
 /** The page of one recipe, between the top bar and the footer. `ruleFile` is the text of its YAML file. */
-export const renderRecipe = (recipe: Recipe, ruleFile: string): string => {
-  const at = RECIPES.indexOf(recipe);
-  const next = RECIPES[(at + 1) % RECIPES.length] ?? recipe;
-  return `<main class="recipe wrap">
-  <div class="doc">
-    <p class="crumb"><a href="${COOKBOOK_PATH}">Cookbook</a></p>
-    <h1>${escapeHtml(recipe.title)}</h1>
-    <p class="lede">${escapeHtml(recipe.summary)}</p>
-
+export const renderRecipe = (recipe: Recipe, ruleFile: string): string =>
+  docsShell({
+    path: recipePath(recipe.slug),
+    title: escapeHtml(recipe.title),
+    lede: escapeHtml(recipe.summary),
+    // The map is as wide as the page allows.
+    wide: true,
+    body: `  <div class="doc">
     <h2 id="for-whom">Who it is for</h2>
     <p>${escapeHtml(recipe.forWhom)}</p>
 
@@ -169,24 +161,23 @@ ${bots(recipe)}
     <h2 id="rule-file">The rule file</h2>
     <p>This is the complete file, and the one the map above runs. To use it, save it and start the hub with it: <a href="/docs/getting-started/#run">Getting started</a> says how. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
     <p class="copy-row"><button type="button" class="btn primary" id="copy">Copy the rule file</button> <span id="copied" role="status" aria-live="polite"></span></p>
-    <pre tabindex="0"><code data-rule-file="${recipe.slug}" id="ruleFile">${escapeHtml(ruleFile)}</code></pre>
+    <pre tabindex="0" data-code="yaml" data-name="${recipe.slug}.yaml"><code data-rule-file="${recipe.slug}" id="ruleFile">${escapeHtml(ruleFile)}</code></pre>
 
     <h2 id="change-first">What to change first</h2>
     <ul data-claims="changeFirst">
 ${claims(recipe.changeFirst, '      ')}
     </ul>
-
-    <p class="next"><a href="${recipePath(next.slug)}">Next recipe: ${escapeHtml(next.title)}</a> <a href="${COOKBOOK_PATH}">All recipes</a></p>
-  </div>
-</main>`;
-};
+  </div>`,
+  });
 
 /** The list of recipes, between the top bar and the footer. */
-export const renderIndex = (): string => `<main class="recipe wrap">
-  <div class="doc">
-    <h1>Cookbook</h1>
-    <p class="lede">Bundles of bots that go well together, each with a complete rule file to copy. Every recipe says who it is for and what speaks for and against it, and has a live map to try it on.</p>
-
+export const renderIndex = (): string =>
+  docsShell({
+    path: COOKBOOK_PATH,
+    title: 'Cookbook',
+    lede: 'Bundles of bots that go well together, each with a complete rule file to copy. Every recipe says who it is for and what speaks for and against it, and has a live map to try it on.',
+    wide: true,
+    body: `  <div class="doc">
     <div class="callout">
       <strong>A held message waits for your answer.</strong>
       <p>Where a recipe says ask, or the path check holds a message, the hub holds it and gives you a link to allow it and a link to deny it. A hub on Cloudflare can tell you on Telegram that a message waits; on your own machine, you have to look. On the maps of these pages you can answer a held message yourself, to see both ways it can end.</p>
@@ -205,8 +196,8 @@ ${RECIPES.map(
       </a>
     </li>`,
 ).join('\n')}
-  </ul>
-</main>`;
+  </ul>`,
+  });
 
 const MARKERS = {
   head: '<!-- cookbook:head -->',
@@ -242,17 +233,13 @@ export const withCookbook = (
   const { title, description } = headOf(recipe);
   const parts = {
     head: `<title>${escapeHtml(title)}</title>\n<meta name="description" content="${escapeHtml(description)}">`,
-    header: siteHeader(),
+    header: docsHeader(),
     page: recipe === undefined ? renderIndex() : renderRecipe(recipe, ruleFileOf(recipe.slug)),
     footer: siteFooter(),
   };
   let page = html;
   for (const part of ['head', 'header', 'page', 'footer'] as const) {
-    const marker = MARKERS[part];
-    if (page.split(marker).length !== 2) {
-      throw new Error(`cookbook page "${slug ?? 'index'}" must have the marker ${marker} exactly once`);
-    }
-    page = page.replace(marker, () => parts[part]);
+    page = fill(page, MARKERS[part], parts[part], `cookbook page "${slug ?? 'index'}"`);
   }
   return page;
 };

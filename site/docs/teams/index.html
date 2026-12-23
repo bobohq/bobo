@@ -12,9 +12,6 @@
 
 <!-- docs:header -->
 
-<div class="docs wrap">
-  <!-- docs:nav -->
-
   <main class="doc">
     <h1>Run your bots as a team</h1>
     <p class="lede">You may already run more than one bot: one you talk to, one that reads your mail, one that writes code. They work best when they can ask each other things. This page shows how to let them, without letting any of them reach what it should not.</p>
@@ -58,7 +55,7 @@
 
     <h3 id="team-talk-and-trust">The bot you talk to and the bot you trust</h3>
     <p>You talk to one bot all day. Another holds your money and only answers.</p>
-    <pre tabindex="0"><code data-team="talk-and-trust">bots:
+    <pre tabindex="0" data-code="yaml"><code data-team="talk-and-trust">bots:
   everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
 
@@ -84,7 +81,7 @@ defaults:
 
     <h3 id="team-inbox-reader">The inbox reader</h3>
     <p>One bot reads mail that anyone can send. Next to it are an assistant that acts for you and a bot that holds your money.</p>
-    <pre tabindex="0"><code data-team="inbox-reader">bots:
+    <pre tabindex="0" data-code="yaml"><code data-team="inbox-reader">bots:
   inbox:     { reads_untrusted: true,  holds_sensitive: true,  acts_outside: false }
   assistant: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
   money:     { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
@@ -119,7 +116,7 @@ defaults:
 
     <h3 id="team-code-and-deploy">Code and deploy</h3>
     <p>A coding agent reads issues and pages that strangers write. A deploy bot holds your keys and can ship.</p>
-    <pre tabindex="0"><code data-team="code-and-deploy">bots:
+    <pre tabindex="0" data-code="yaml"><code data-team="code-and-deploy">bots:
   coder:  { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   deploy: { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
 
@@ -148,10 +145,7 @@ defaults:
 
     <h2 id="start">Start your own</h2>
     <p>Pick the team closest to yours, rename its bots to the ones you run, and answer the three questions for each. <a href="/docs/getting-started/">Getting started</a> puts the rule file on your hub and gives each bot its key.</p>
-
-    <p class="next"><a href="/docs/rule-file/">Next: the rule file</a></p>
   </main>
-</div>
 
 <!-- docs:footer -->
 

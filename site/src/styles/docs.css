@@ -1,53 +1,215 @@
-/* The docs pages: the list of pages beside the text, and the text itself. */
+/* The docs pages and the cookbook: the shell around every page, the text itself, and the code in it. */
 
-.docs{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px 64px;align-items:start;padding-top:36px}
+/* One accent marks links, the page and the section being read, and focus. On deep green it has a lighter twin. */
+:focus-visible{outline-color:var(--accent)}
+:is(.masthead,.code,.shells.tabbed,.cards li:first-child) :focus-visible{outline-color:var(--accent-on-panel)}
+::selection{background:color-mix(in srgb,var(--accent) 30%,var(--paper));color:var(--ink)}
+:is(.masthead,.code)::selection,:is(.masthead,.code) ::selection{background:var(--accent-on-panel);color:var(--card-ink)}
 
-/* The list of docs pages. Beside the text on a wide screen, above it on a narrow one. */
-.docs-nav{position:sticky;top:24px}
-.docs-nav p{font:600 15px/1.2 var(--font-body);color:var(--muted)}
-.docs-nav ul{display:grid;margin-top:12px;border-left:1px solid var(--rule)}
-.docs-nav a{display:block;margin-left:-2px;padding:8px 0 6px 14px;border-left:3px solid transparent;color:var(--muted);text-decoration:none;line-height:1.3}
-.docs-nav a:hover{color:var(--ink)}
-.docs-nav a[aria-current="page"]{border-left-color:var(--ink);color:var(--ink);font-weight:600}
+/* The top bar: the brand, the mark that says these are the docs, and a rule under it. It spans the
+   window, and its ends line up with the menu and the text below. */
+.docs-top{position:relative;padding:12px max(24px,calc((100% - var(--docs-wrap)) / 2 + 24px));border-bottom:1px solid var(--rule);background:var(--paper)}
+.marks{display:flex;align-items:center;gap:12px}
+.docs-mark{padding:5px 9px 3px;border-radius:6px;background:var(--panel);color:var(--panel-ink);font:700 14px/1.2 var(--font-display);text-decoration:none}
+.docs-mark:hover{background:var(--plate)}
+.docs-top .nav a{text-decoration:none}
+.docs-top .nav a:hover{color:var(--accent);text-decoration:underline}
+/* Reached with the first Tab, and shown only then: past the menu, to the text. */
+.skip{position:absolute;z-index:1;left:50%;top:8px;transform:translate(-50%,-200%);padding:11px 18px 9px;border-radius:999px;background:var(--ink);color:var(--paper);font-weight:600}
+.skip:focus{transform:translate(-50%,0)}
+.docs-main:focus{outline:none}
+/* Getting started is in the menu right below this bar on a phone, which leaves room for GitHub. */
+@media (min-width:360px){
+  .docs-top .nav .hide-xs{display:inline-flex}
+}
+
+/* The three columns. The page's green masthead runs from the menu to the edge of the window. */
+.docs{padding-left:max(0px,calc((100% - var(--docs-wrap)) / 2))}
+.docs-main{min-width:0}
+.docs-body{display:grid;grid-template-columns:minmax(0,var(--docs-text));gap:40px;padding:36px 24px 0}
+.docs-text{min-width:0}
+.docs-wide .docs-body{grid-template-columns:minmax(0,1fr)}
+.docs-nav,.docs-toc{display:none}
+
+/* The masthead: the panel of the front page, with the tracks from behind its headline, still. */
+.masthead{position:relative;isolation:isolate;overflow:hidden;padding:18px 24px 22px;background-color:var(--panel);background-image:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.6px);background-size:22px 22px;color:var(--panel-ink)}
+.masthead-scene{position:absolute;z-index:-1;top:-58px;right:-150px;width:620px;height:auto;fill:none;stroke:var(--masthead-rail);stroke-width:1.6;stroke-linecap:round;overflow:visible;-webkit-mask-image:linear-gradient(to right,transparent,black 40%);mask-image:linear-gradient(to right,transparent,black 40%)}
+.masthead-scene .far{stroke:var(--masthead-far);stroke-width:1.2}
+.masthead-scene .near{stroke-width:2.2}
+.masthead h1{font-size:clamp(1.9rem,4.4vw,3rem);line-height:1.06}
+.masthead .lede{max-width:var(--measure);margin-top:10px;color:color-mix(in srgb,var(--panel-ink) 60%,var(--panel-muted));font-size:17px;line-height:1.42}
+.masthead .lede code{font:.88em/1.4 var(--font-code)}
+.crumbs{display:flex;gap:9px;margin-bottom:8px;font-size:15px;line-height:1.3;color:var(--panel-muted)}
+.crumbs a{color:var(--accent-on-panel);font-weight:600;text-underline-offset:4px}
+.crumbs span::before{content:"/";margin-right:9px;opacity:.6}
+
+/* A list of places on one line of track, with a station at the one you are at: the menu, and "On this page". */
+.menu-title{font:700 14.5px/1.2 var(--font-display);color:var(--ink)}
+:is(.docs-nav,.docs-pick,.docs-toc,.docs-fold) a{position:relative;display:block;padding:7px 10px 5px 24px;border-radius:7px;color:var(--muted);font-size:15.5px;line-height:1.3;text-decoration:none}
+:is(.docs-nav,.docs-pick,.docs-toc,.docs-fold) a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:4px}
+:is(.docs-nav > ul,.docs-pick ul,.docs-toc > ul,.docs-fold nav > ul){position:relative;margin-top:8px}
+:is(.docs-nav > ul,.docs-pick ul,.docs-toc > ul,.docs-fold nav > ul)::before{content:"";position:absolute;left:9px;top:8px;bottom:8px;width:1px;background:var(--rule)}
+:is(.docs-nav,.docs-pick,.docs-toc) a[aria-current]{color:var(--accent);font-weight:600}
+:is(.docs-nav,.docs-pick) a[aria-current]{background:var(--accent-wash)}
+:is(.docs-nav,.docs-pick,.docs-toc) a[aria-current]::before{content:"";position:absolute;left:4px;top:calc(7px + .65em);width:11px;height:11px;margin-top:-6.5px;border:2.5px solid var(--accent);border-radius:50%;background:var(--paper)}
+:is(.docs-toc,.docs-fold) ul ul a{padding-left:38px;font-size:14.5px}
+.docs-toc a{padding-block:5px 3px;font-size:15px}
+.docs-toc a[aria-current]::before{top:calc(5px + .65em)}
+
+/* The same two lists on a narrow screen: one line each, closed until it is asked for. */
+.fold{border-bottom:1px solid var(--rule)}
+.fold summary{display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 24px 4px;font-size:15.5px;line-height:1.25;cursor:pointer;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold-name{font-weight:700}
+.fold-now{min-width:0;overflow:hidden;color:var(--accent);font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.chevron{width:16px;height:16px;flex:none;margin-left:auto;color:var(--muted);transition:transform .2s cubic-bezier(.16,1,.3,1)}
+.fold[open] .chevron{transform:rotate(180deg)}
+.fold nav{padding:4px 24px 18px}
+.docs-pick .menu-title{margin-top:14px}
+
+@media (min-width:960px){
+  .docs-top{position:sticky;top:0;z-index:7;min-height:var(--docs-bar);padding-block:8px}
+  .docs:not(.docs-wide){display:grid;grid-template-columns:var(--docs-menu) minmax(0,1fr)}
+  .docs:not(.docs-wide) .docs-nav{display:block}
+  .docs:not(.docs-wide) .docs-pick{display:none}
+  /* The menu and the list stay beside the text, below the bar, and scroll by themselves if they are long. */
+  .docs-nav{position:sticky;top:var(--docs-bar);align-self:start;height:calc(100vh - var(--docs-bar));overflow-y:auto;padding:28px 16px 28px 15px;border-right:1px solid var(--rule);scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .docs-nav .menu-title{padding-left:9px}
+  .docs-nav ul + .menu-title{margin-top:26px}
+  .masthead{padding:32px 40px 34px}
+  .masthead-scene{top:-54px;right:0;width:680px}
+  .masthead .lede{margin-top:14px;font-size:19px;line-height:1.45}
+  .crumbs{margin-bottom:12px}
+  .fold summary,.fold nav{padding-inline:40px}
+  .docs-body{padding:44px 40px 0}
+}
+/* A map needs the room more than the menu does, so on those pages the menu joins later. */
+@media (min-width:1200px){
+  .docs.docs-wide{display:grid;grid-template-columns:var(--docs-menu) minmax(0,1fr)}
+  .docs-wide .docs-nav{display:block}
+  .docs-wide .docs-pick{display:none}
+  .docs-body{max-width:calc(var(--docs-wrap) - var(--docs-menu))}
+  .docs:not(.docs-wide,.docs-home) .docs-body{grid-template-columns:minmax(0,var(--docs-text)) var(--docs-toc);justify-content:space-between;gap:48px;padding-inline:40px 24px}
+  .docs:not(.docs-wide) .docs-fold{display:none}
+  .docs-toc{display:block;grid-column:2;grid-row:1;position:sticky;top:var(--docs-bar);align-self:start;max-height:calc(100vh - var(--docs-bar));overflow-y:auto;margin-top:-20px;padding:20px 0 28px;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .docs-text{grid-column:1;grid-row:1}
+  .docs-toc .menu-title{padding-left:3px}
+}
+
+/* A place a link leads to stops clear of the bar. */
+.docs-text [id]{scroll-margin-top:20px}
+@media (min-width:960px){
+  .docs-text [id]{scroll-margin-top:calc(var(--docs-bar) + 24px)}
+}
+
+/* The page before and the page after. */
+.ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:64px}
+.ways a{display:flex;align-items:center;gap:14px;padding:16px 18px 13px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);font-weight:700;line-height:1.3;text-decoration:none;text-wrap:balance}
+.ways a:hover{border-color:var(--accent);color:var(--accent)}
+.ways a[rel="next"]{justify-content:flex-end;text-align:right}
+.ways small{display:block;color:var(--muted);font-size:14.5px;font-weight:400}
+.arrow{width:18px;height:18px;flex:none;color:var(--accent)}
+
+/* The docs home: a card for each page, the first one the way in, and one for all the recipes. */
+.docs-home .docs-body{grid-template-columns:minmax(0,1080px)}
+.docs-home section + section{margin-top:44px}
+.docs-home h2{font-size:clamp(1.45rem,2.4vw,1.75rem)}
+.docs-home h3{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em}
+.cards{display:grid;gap:14px;margin-top:16px}
+.cards li{display:grid}
+.cards a,.recipe-card{padding:20px 22px 17px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);text-decoration:none}
+.cards h3{color:var(--accent)}
+.cards a:hover{border-color:var(--accent)}
+.cards p,.recipe-card p{margin-top:8px;max-width:44ch;color:var(--muted);line-height:1.45}
+.cards a:hover h3{text-decoration:underline;text-underline-offset:4px}
+.docs-home section:first-child .cards li:first-child a{border-color:transparent;background:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.6px) 0 0/22px 22px var(--panel);color:var(--panel-ink)}
+.docs-home section:first-child .cards li:first-child a:hover{background-color:var(--plate)}
+.docs-home section:first-child .cards li:first-child h3{color:inherit;font-size:1.55rem}
+.docs-home section:first-child .cards li:first-child p{color:var(--panel-muted);font-size:18px}
+.recipe-card{display:grid;gap:14px 40px;margin-top:16px}
+.recipe-card a{color:var(--accent);text-underline-offset:4px}
+.recipe-card li{border-top:1px solid var(--rule)}
+.recipe-card li a{display:block;padding:10px 0 8px;font-weight:600;line-height:1.3;text-decoration:none}
+.recipe-card li a:hover{text-decoration:underline}
+@media (min-width:760px){
+  .docs-home section:first-child .cards{grid-template-columns:3fr 2fr}
+  .docs-home section .cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .recipe-card{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+}
 
 /* The text */
-.doc{min-width:0;max-width:720px}
+.doc{min-width:0;max-width:var(--docs-text)}
 .doc > * + *{margin-top:14px}
-.doc h1{font-size:clamp(2.1rem,4.4vw,3rem)}
+.docs-text > .doc:first-child > :first-child{margin-top:0}
 .doc .lede{max-width:var(--measure);margin-top:18px}
-/* Running text stops near 70 characters a line, and so do the boxes and ruled lists that hold
+/* Running text stops near 75 characters a line, and so do the boxes and ruled lists that hold
    it, so their edges line up with it. Code, tables and pictures keep the full width. */
-.doc p,.doc li,.doc dd,.doc .callout,.doc .outcomes,.doc .steps,.doc .limits,.doc .facts,.doc .next{max-width:var(--measure)}
+.doc p,.doc li,.doc dd,.doc .callout,.doc .outcomes,.doc .steps,.doc .limits,.doc .facts{max-width:var(--measure)}
 .doc h2{font-size:clamp(1.45rem,2.4vw,1.75rem);margin-top:56px}
 .doc h3{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em;margin-top:34px}
 .doc h2 + *,.doc h3 + *{margin-top:12px}
-.doc a{font-weight:600;text-underline-offset:4px}
+.doc a{color:var(--accent);font-weight:600;text-underline-offset:4px}
 .doc ul:not([class]),.doc ol:not([class]){padding-left:1.25em}
 .doc ul:not([class]){list-style:disc}
 .doc ol:not([class]){list-style:decimal}
 .doc ul:not([class]) li + li,.doc ol:not([class]) li + li{margin-top:6px}
 
-/* Code: a name or a value in a sentence, and a block to copy. */
-.doc code{font:.88em/1.4 var(--font-code);padding:2px 5px 1px;border-radius:5px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.doc pre{padding:14px 16px;border-radius:10px;background:var(--surface);border:1px solid var(--rule);font:14px/1.55 var(--font-code);overflow-x:auto}
-.doc pre code{font:inherit;padding:0;background:none;box-shadow:none;overflow-wrap:normal}
-/* Copy, at the top right of a block (docs/code-blocks.ts). It floats, so the first line runs beside it
-   and nothing moves down. On a touch screen its hit area grows to --hit without growing the button. */
-.doc pre .copy{float:right;position:relative;margin:-5px -7px 6px 14px;padding:5px 11px 3px;border:1px solid var(--rule);border-radius:999px;background:var(--paper);color:var(--ink);font:600 13px/1.25 var(--font-body);cursor:pointer}
-.doc pre .copy:hover{border-color:var(--ink)}
+/* A name or a value in a sentence. */
+.doc code{font:.88em/1.4 var(--font-code);padding:2px 5px 1px;border-radius:5px;background:var(--accent-wash);overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+
+/* A block of code: deep green in both schemes, with a bar that says what it is (docs/code.ts) and
+   copies it (docs/code-blocks.ts). */
+.code{border:1px solid var(--code-rule);border-radius:12px;background:var(--code);color:var(--code-ink);overflow:hidden}
+.doc :is(.code,.shells){max-width:none;margin-top:18px}
+.doc :is(.code,.shells) + *{margin-top:22px}
+.doc .shells .code{margin-top:0}
+.shells{display:grid;gap:10px}
+.code-bar{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;min-height:42px;padding:0 6px 0 16px;border-bottom:1px solid var(--code-rule);background:var(--code-bar)}
+.doc p.code-bar{max-width:none}
+.code-name{min-width:0;padding-top:2px;color:var(--code-ink);font-size:14.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.copy{position:relative;display:flex;align-items:center;gap:7px;flex:none;margin-left:auto;padding:6px 10px 4px;border:0;border-radius:7px;background:none;color:var(--code-mark);font:600 14px/1.25 var(--font-body);cursor:pointer}
+.copy:hover{background:var(--code);color:var(--code-ink)}
+.copy svg{width:15px;height:15px;margin-top:-2px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.doc pre{padding:14px 16px;font:14px/1.6 var(--font-code);white-space:pre-wrap}
+.doc pre:focus-visible{outline-offset:-3px;border-radius:12px}
+.doc pre code{font:inherit;padding:0;background:none}
+.t-c{color:var(--code-comment)}
+.t-k{color:var(--code-key)}
+.t-s{color:var(--code-string)}
+.t-v{color:var(--code-value)}
+.t-f{color:var(--code-command);font-weight:600}
+.t-p{color:var(--code-mark)}
+/* Each line is a block of its own (docs/highlight.ts). A line too long for the block wraps instead of
+   running off the side, and what it wraps onto hangs two characters past the line's own indent, so it
+   still reads as one line and never as the next level of a rule file. */
+.line{display:block;padding-left:calc((var(--lead,0) + 2) * 1ch);text-indent:calc((var(--lead,0) + 2) * -1ch)}
+.line[data-lead="2"]{--lead:2}
+.line[data-lead="4"]{--lead:4}
+.line[data-lead="6"]{--lead:6}
+.line[data-lead="8"]{--lead:8}
+.line[data-lead="10"]{--lead:10}
+.line[data-lead="12"]{--lead:12}
+
+/* The same command for two shells, as tabs (docs/shells.ts): one block, one bar. Without script, two blocks. */
+.shells.tabbed{gap:0;border:1px solid var(--code-rule);border-radius:12px;overflow:hidden;background:var(--code)}
+.tabbed > .code-bar{padding-left:6px}
+.tabbed .code{border:0;border-radius:0}
+.tabs{display:flex;align-self:stretch;min-width:0}
+.tabs button{position:relative;padding:3px 10px 0;border:0;background:none;color:var(--code-mark);font:600 14.5px/1.25 var(--font-body);cursor:pointer}
+.tabs button:hover{color:var(--code-ink)}
+.tabs button[aria-selected="true"]{color:var(--code-ink)}
+.tabs button[aria-selected="true"]::after{content:"";position:absolute;inset:auto 10px -1px;height:3px;border-radius:2px 2px 0 0;background:var(--accent-on-panel)}
+.tabs button:focus-visible{outline-offset:-4px}
+/* A finger needs --hit. The copy button grows only where a finger can land. */
 @media (pointer:coarse){
-  .doc pre .copy::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) -6px}
-}
-/* Each line of a block is its own span (docs/code-blocks.ts); an empty one keeps its height. */
-.doc pre .line{display:block}
-.doc pre .line:empty::before{content:"\200b"}
-/* On a phone a long line wraps instead of running off the side, and what it wraps onto hangs
-   two characters past the line's own indent (--lead, in spaces), so it still reads as one line
-   and never as the next level of a rule file. What is copied is the same. */
-@media (max-width:640px){
-  .doc pre{white-space:pre-wrap}
-  .doc pre code{overflow-wrap:anywhere}
-  .doc pre .line{padding-left:calc((var(--lead,0) + 2) * 1ch);text-indent:calc((var(--lead,0) + 2) * -1ch)}
+  .code-bar{min-height:var(--hit)}
+  .copy::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) 0}
+  .tabs button{min-height:var(--hit)}
+  .fold a,.docs-nav a,.recipe-card :is(h3,li) a{display:flex;align-items:center;min-height:var(--hit)}
+  .crumbs a,.docs-mark{position:relative}
+  .recipe-card h3{margin-block:-12px -14px}
+  .crumbs a::after,.docs-mark::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) -6px}
+  .docs-pick a[aria-current]::before{top:50%}
 }
 
 /* Tables */
@@ -82,7 +244,7 @@
 .outcomes svg{width:38px;height:14px;margin-top:6px;overflow:visible}
 .outcomes strong{font-weight:600}
 .outcomes p{margin-top:2px;font-size:16px;color:var(--panel-muted)}
-.outcomes code{background:rgba(0,0,0,.24);box-shadow:none;color:var(--panel-ink)}
+.doc .outcomes code{background:rgba(0,0,0,.24);color:var(--panel-ink)}
 
 /* Limits: one under the other here, three across on the front page. */
 .doc .limits{grid-template-columns:minmax(0,1fr);margin-top:18px}
@@ -90,31 +252,18 @@
 .doc .limits li + li{border-top:1px solid var(--rule)}
 .doc .limits li span{margin-top:4px;font-weight:400}
 
-/* The way on to the next page */
-.doc .next{margin-top:56px;padding-top:18px;border-top:1px solid var(--rule)}
-
 /* Footer: the note only. */
-.docs-foot{padding-top:56px}
+.docs-foot{max-width:var(--docs-wrap);padding-top:56px;padding-bottom:36px}
 
-@media (max-width:880px){
-  .docs{grid-template-columns:minmax(0,1fr);padding-top:20px}
-  .docs-nav{position:static}
-  .docs-nav p{display:none}
-  .docs-nav ul{display:flex;flex-wrap:wrap;gap:8px;margin-top:0;border-left:0}
-  .docs-nav a{margin-left:0;padding:8px 14px 6px;border:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--rule);font-size:15px}
-  .docs-nav a[aria-current="page"]{background:var(--ink);color:var(--paper);box-shadow:none}
-}
-/* On a touch screen each page in the list is a --hit tall pill. */
-@media (max-width:880px) and (pointer:coarse){
-  .docs-nav a{display:flex;align-items:center;min-height:var(--hit)}
-}
-/* The way on, and the way back, take a finger's height without moving the text. */
-@media (pointer:coarse){
-  .doc .next a{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
-}
 @media (max-width:640px){
   .doc h2{margin-top:44px}
+  .docs-top{padding-inline:16px}
+  .docs-body{padding:26px 16px 0}
+  .masthead{padding-inline:16px}
+  .fold summary,.fold nav{padding-inline:16px}
+  .ways{grid-template-columns:minmax(0,1fr);margin-top:48px}
   .doc pre{font-size:13px;padding:12px}
+  .code-bar{padding-left:12px}
   .doc table{font-size:15px}
   .doc th,.doc td{padding-right:12px}
   .steps li{grid-template-columns:34px minmax(0,1fr)}
@@ -122,4 +271,5 @@
 }
 
 /* The page for an address that has no page. */
-.lost{padding-top:56px;padding-bottom:24px}
+.lost{max-width:var(--docs-wrap);padding-top:56px;padding-bottom:24px}
+.lost h1{font-size:clamp(2.1rem,4.4vw,3rem)}

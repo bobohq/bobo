@@ -1,7 +1,5 @@
-/* The cookbook: the list of recipes and a recipe's page. The prose is laid out by docs.css, the map by playground.css. */
+/* The cookbook: the list of recipes and a recipe's page. The shell and the prose are laid out by docs.css, the map by playground.css. */
 
-.recipe{padding-top:36px}
-.crumb{font-size:15px;color:var(--muted)}
 .recipe-play .panel{margin-top:22px}
 
 /* For and against, side by side. */
@@ -17,21 +15,16 @@
 
 .copy-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .copy-row span{font-size:15px;color:var(--muted)}
-.doc .next{display:flex;flex-wrap:wrap;gap:8px 28px}
 
 /* The list of recipes. */
 .recipes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}
 .recipes li{display:grid}
 .recipes a{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px 20px 16px;text-decoration:none}
-.recipes a:hover{border-color:var(--ink)}
-.recipes h2{font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
+.recipes a:hover{border-color:var(--accent)}
+.recipes h2{color:var(--accent);font:800 22px/1.15 var(--font-display);letter-spacing:-.01em}
 .recipes p{color:var(--muted)}
 .recipes .recipe-bots{margin-top:auto;padding-top:6px;font-weight:600;font-size:14.5px;color:var(--ink)}
 
-/* The way back to the cookbook takes a finger's height without moving the text. */
-@media (pointer:coarse){
-  .crumb a{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
-}
 @media (max-width:880px){
   .recipes{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

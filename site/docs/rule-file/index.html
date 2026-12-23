@@ -12,16 +12,13 @@
 
 <!-- docs:header -->
 
-<div class="docs wrap">
-  <!-- docs:nav -->
-
   <main class="doc">
     <h1>The rule file</h1>
     <p class="lede">The rule file says which of your bots may send messages to which, on which topics, and what happens to each message. Anything it does not allow is blocked.</p>
     <p>It is one YAML file. The hub reads it when it starts: <a href="/docs/getting-started/#run">Getting started</a> shows how to point the hub at yours.</p>
 
     <h2 id="example">A complete example</h2>
-    <pre tabindex="0"><code data-rule-file>bots:
+    <pre tabindex="0" data-code="yaml"><code data-rule-file>bots:
   whatsapp: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
   finance:  { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
@@ -105,7 +102,7 @@ defaults:
     <h3 id="without-approval">Without approval</h3>
     <p>Say you talk to one bot all day, and a second bot holds your money. You want to ask the first one whether you can afford something and get a yes or a no, without approving every question. The two bots together have all three risk facts, so the path check would hold every question.</p>
     <p><code>without_approval</code> on a rule lets such a question through, and its answer back, with nobody asked:</p>
-    <pre tabindex="0"><code data-rule-file="without-approval">bots:
+    <pre tabindex="0" data-code="yaml"><code data-rule-file="without-approval">bots:
   everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
 
@@ -161,10 +158,7 @@ rules:
     </ul>
     <p>Comments and quotes are fine. JSON is YAML, so the file may also be written as JSON.</p>
     <p>The full reference, field by field, is <code>docs/policy/rule-file.md</code> in the repository.</p>
-
-    <p class="next"><a href="/docs/decisions/">Next: how a message is decided</a></p>
   </main>
-</div>
 
 <!-- docs:footer -->
 

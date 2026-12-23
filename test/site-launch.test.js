@@ -12,7 +12,7 @@ import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes';
-import { DOCS_PAGES, docsPath } from '../site/src/docs/pages';
+import { DOCS_HOME, DOCS_PAGES, docsPath } from '../site/src/docs/pages';
 import { withoutLaunchLinks } from './site-launch-links';
 import { DEPLOY_PATH, LAUNCH_LINKS, LAUNCH_STATE, OPENS, SITE_ORIGIN, withLaunch } from '../site/src/launch';
 
@@ -21,7 +21,7 @@ const site = path.join(root, 'site');
 const read = (file) => readFileSync(path.join(site, file), 'utf8').replaceAll('\r\n', '\n');
 
 /** Every page a visitor can be sent to. The 404 page is not one of them. */
-const PAGES = ['/', ...DOCS_PAGES.map((page) => docsPath(page.slug)), COOKBOOK_PATH, ...RECIPES.map((recipe) => recipePath(recipe.slug))];
+const PAGES = ['/', DOCS_HOME.path, ...DOCS_PAGES.map((page) => docsPath(page.slug)), COOKBOOK_PATH, ...RECIPES.map((recipe) => recipePath(recipe.slug))];
 const NOT_FOUND = '404.html';
 
 /** The repository, which is private until the launch. */
@@ -272,7 +272,7 @@ describe('site launch: the page for an address that has no page', () => {
     expect(all(html, /<h1>([^<]*)<\/h1>/g)).toEqual(['There is no page here.']);
     expect(html).toContain('<title>Page not found | bobo</title>');
     const links = all(html, /<a\b[^>]*\shref="([^"]*)"/g);
-    for (const href of ['/', '/docs/getting-started/', COOKBOOK_PATH, '/docs/limits/']) expect(links).toContain(href);
+    for (const href of ['/', '/docs/', '/docs/getting-started/', COOKBOOK_PATH, '/docs/limits/']) expect(links).toContain(href);
     // Served for any address, at any depth: every address in it starts at the root.
     for (const address of [...links, ...all(html, /\s(?:src|href)="([^"]*)"/g)]) expect(address, address).toMatch(/^\//);
   });

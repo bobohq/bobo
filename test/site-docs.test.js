@@ -15,6 +15,8 @@ import { COOKBOOK_PATH, RECIPES, recipePath } from '../site/src/cookbook/recipes
 import { withCode } from '../site/src/docs/code';
 import { highlight, LANGUAGES } from '../site/src/docs/highlight';
 import { DOCS_GROUPS, DOCS_HOME, DOCS_PAGES, docsFile, docsPath, MENU } from '../site/src/docs/pages';
+import { withParts } from '../site/src/docs/parts';
+import { teamMap } from '../site/src/docs/team-map';
 import { withoutLaunchLinks } from './site-launch-links';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 import { approvalLinks, linkPair } from '../src/hub/approvals';
@@ -345,6 +347,163 @@ describe('docs pages: code blocks', () => {
 
   it('copies the text of the block itself', () => {
     expect(read('site/src/docs/code-blocks.ts')).toContain('clipboard.writeText(code.textContent)');
+  });
+});
+
+// The drawn parts: what they show is held to the policy engine and to the code, like the words beside them.
+describe('docs pages: the drawn parts', () => {
+  const stampsIn = (markup) => all(markup, /<span class="stamp s-[a-z]+">([^<]+)<\/span>/g);
+  const STAMP = { allow: 'Passed', ask: 'Held', block: 'Refused' };
+  const load = (source) => {
+    const result = parseRuleFile(source);
+    if (!result.ok) throw new Error(result.problem.message);
+    return result.rules;
+  };
+
+  it('getting started sets its nine steps on one track, numbered in order', () => {
+    const page = written['getting-started'];
+    const track = page.slice(page.indexOf('<ol class="stations">'), page.indexOf('<h2 id="first-two">'));
+    expect(all(track, /<h3 id="cloudflare-[a-z]+"><span class="stop">(\d)<span>\.<\/span><\/span> /g)).toEqual([...'123456789']);
+    expect(track.match(/<h3\b/g)).toHaveLength(9);
+  });
+
+  it('getting started says before the first step what it takes, as the landing page does', () => {
+    const page = text(written['getting-started']);
+    const ticket = page.slice(page.indexOf('You need'), page.indexOf('Get the code and install it once'));
+    expect(ticket).toContain('About 15 minutes, once. In our own walk the commands ran in under two minutes, and the reading and pasting we estimated.');
+    expect(read('site/index.html')).toContain('the commands ran in under two minutes, and the reading and pasting we estimated.');
+    expect(ticket).toContain('Node 22.13 or newer');
+    expect(JSON.parse(read('package.json')).engines.node).toContain('22.13');
+  });
+
+  it('folds the terminal way, each product and each trouble, with every anchor in a summary', () => {
+    const page = written['getting-started'];
+    const ways = all(page, /<details class="other-way">\s*<summary>([^<]+)<\/summary>/g);
+    expect(ways.length).toBeGreaterThanOrEqual(5);
+    for (const way of ways) expect(way).toMatch(/^Do .* from the terminal instead$/);
+    const topics = all(page, /<details class="topic">\s*<summary><h3 id="([a-z-]+)">/g);
+    const after = (id) => all(page.slice(page.indexOf(id)), /<h3 id="(trouble-[a-z-]+)">/g);
+    expect(topics.filter((id) => id.startsWith('trouble-'))).toEqual(after('<h2 id="troubleshooting">'));
+    expect(topics.filter((id) => id.startsWith('trouble-'))).toHaveLength(7);
+    expect(topics).toContain('connect-cursor');
+    expect(page.match(/<details\b/g)).toHaveLength(ways.length + topics.length);
+    // No other anchor is inside a closed part, where a reader without script would not find it.
+    for (const part of all(page, /<details\b[^>]*>([\s\S]*?)<\/details>/g)) {
+      expect([...idsIn(part.slice(part.indexOf('</summary>')))]).toEqual([]);
+    }
+    expect(read('site/src/docs/main.ts')).toContain('startFolds();');
+  });
+
+  it('gives every callout its kind and its icon, and stops the build on one without', () => {
+    for (const { slug } of DOCS_PAGES) {
+      const opens = builtPage(slug).match(/<div class="callout"[\s\S]{0,60}/g) ?? [];
+      for (const open of opens) expect(open, slug).toMatch(/^<div class="callout" data-kind="(?:note|warning)"><svg class="callout-icon"/);
+      expect(builtPage(slug), slug).not.toMatch(/<!-- (?:signal|team-map):/);
+    }
+    expect(() => withParts('<div class="callout">')).toThrow('must say what it is');
+    expect(() => withParts('<div class="callout" data-kind="danger">')).toThrow('must say what it is');
+    expect(() => withParts('<!-- signal:maybe -->')).toThrow('there is no signal');
+  });
+
+  it('takes no colour of a signal for a callout, a step or a choice', () => {
+    const tokens = read('site/src/styles/tokens.css');
+    const signals = new Set(all(tokens, /--(?:go|ask|stop)(?:-ink)?:(#[0-9A-F]{6})/gi));
+    for (const colour of all(tokens, /--(?:accent|accent-on-panel|warn):(#[0-9A-F]{6})/gi)) expect(signals).not.toContain(colour);
+    for (const rule of all(read('site/src/styles/docs.css'), /^((?:\.callout|\.choice|\.ticket|\.stations|\.steps|\.stop|\.built)[^\n]*)$/gm)) {
+      expect(rule).not.toMatch(/var\(--(?:go|ask|stop)(?:-ink)?\)/);
+    }
+  });
+
+  it('the decisions page shows each decision with its own signal, stamp and receipt', () => {
+    const page = builtPage('decisions');
+    const list = page.slice(page.indexOf('<ul class="panel outcomes">'), page.indexOf('</ul>', page.indexOf('<ul class="panel outcomes">')));
+    expect(all(list, /<span class="signal" data-state="([a-z]+)">/g)).toEqual(['allow', 'ask', 'block']);
+    expect(stampsIn(list)).toEqual(['Passed', 'Held', 'Refused']);
+  });
+
+  it('the six steps lead where the engine says they can', () => {
+    const page = written['decisions'];
+    const steps = page.slice(page.indexOf('<ol class="steps">'), page.indexOf('</ol>')).split('<li>').slice(1);
+    expect(steps.map(stampsIn)).toEqual([[], ['Refused', 'Held'], ['Held'], ['Refused'], ['Passed'], []]);
+    const bots = {
+      a: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+      b: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
+      c: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+    };
+    const send = (file, input) => evaluate({ bots, rules: [], ...file }, { kind: 'message', from: 'c', to: 'a', topic: 't', text: 'hi', ...input });
+    // Find the rule: none, and none with unlisted_pair set to ask.
+    expect(send({}, {}).outcome).toBe('block');
+    expect(send({ defaults: { unlisted_pair: 'ask' } }, {}).outcome).toBe('ask');
+    // Path check: held, though the rule says allow.
+    expect(send({ rules: [{ from: 'a', to: 'b', decision: 'allow' }] }, { from: 'a', to: 'b' }).outcome).toBe('ask');
+    // Content check: an answer of the wrong shape, and data that must never leave.
+    const line = { from: 'c', to: 'a', answer: 'yes-no', decision: 'allow' };
+    expect(send({ rules: [line] }, { kind: 'reply', from: 'a', to: 'c', text: 'maybe' }).outcome).toBe('block');
+    expect(send({ rules: [line], never_leaves: { c: ['card_number'] } }, { text: '4111 1111 1111 1111' }).outcome).toBe('block');
+    expect(send({ rules: [line] }, {}).outcome).toBe('allow');
+  });
+
+  it('the rule-file example is numbered at the lines its list explains, with the stamps the engine gives', () => {
+    const page = builtPage('rule-file');
+    const code = /<code data-rule-file>([\s\S]*?)<\/code>/.exec(page)?.[1] ?? '';
+    const numbered = [...code.matchAll(/data-note="(\d)"[^>]*>([\s\S]*?)(?=<span class="line"|$)/g)].map((match) => [match[1], text(match[2]).trim()]);
+    expect(numbered).toEqual([
+      ['1', '- from: whatsapp'],
+      ['2', '- from: calendar'],
+      ['3', '- from: whatsapp'],
+      ['4', '- from: finance'],
+      ['5', 'finance: [card_number, bank_account]'],
+      ['6', 'unlisted_pair: block'],
+    ]);
+    const notes = page.slice(page.indexOf('<ol class="notes">'), page.indexOf('</ol>', page.indexOf('<ol class="notes">')));
+    const rules = load(text(code));
+    const send = (from, to, topic, words = 'hi') => STAMP[evaluate(rules, { kind: 'message', from, to, topic, text: words }).outcome];
+    expect(stampsIn(notes)).toEqual([
+      send('whatsapp', 'calendar', 'scheduling'),
+      send('calendar', 'finance', 'budget-check'),
+      send('whatsapp', 'finance', 'anything'),
+      send('finance', 'whatsapp', 'anything'),
+      STAMP[evaluate(rules, { kind: 'reply', from: 'finance', to: 'whatsapp', topic: 'anything', text: 'card 4111 1111 1111 1111' }).outcome],
+      send('calendar', 'whatsapp', 'scheduling'),
+    ]);
+    expect(() => withCode('<pre tabindex="0" data-code="yaml" data-notes="9"><code>a: 1</code></pre>')).toThrow('does not have');
+  });
+
+  it('each team has a map drawn from its own rule file, stamped by the engine', () => {
+    const page = builtPage('teams');
+    const maps = page.split('<div class="panel team-map" data-team-map="').slice(1).map((part) => part.slice(0, part.indexOf('</ul>')));
+    expect(maps.map((map) => map.slice(0, map.indexOf('"')))).toEqual(['talk-and-trust', 'inbox-reader', 'code-and-deploy']);
+    for (const map of maps) {
+      const slug = map.slice(0, map.indexOf('"'));
+      const rules = load(read(`site/src/cookbook/recipes/${slug}.yaml`));
+      expect(all(map, /<line class="trk" data-state="([a-z]+)"/g), slug).toEqual(rules.rules.map((rule) => rule.decision));
+      expect(all(map, /<text class="topic"[^>]*>([^<]+)</g), slug).toEqual(rules.rules.map((rule) => rule.topics.join(', ')));
+      expect(all(map, /<text class="id"[^>]*>([^<]+)</g), slug).toEqual(Object.keys(rules.bots));
+      expect(stampsIn(map), slug).toEqual(
+        rules.rules.map((rule) => STAMP[evaluate(rules, { kind: 'message', from: rule.from, to: rule.to, topic: rule.topics[0], text: 'Does it fit?', passed_without_approval: 0 }).outcome]),
+      );
+    }
+    // A changed rule changes the drawing: nothing about it is written down.
+    const changed = read('site/src/cookbook/recipes/talk-and-trust.yaml').replace('decision: allow', 'decision: block').replace(/\n {4}without_approval:[^\n]*(?:\n {6}[^\n]*)*/, '');
+    expect(stampsIn(teamMap('talk-and-trust', changed))).toEqual(['Refused']);
+    expect(teamMap('talk-and-trust', changed)).toContain('class="bar" data-state="block"');
+    expect(() => teamMap('talk-and-trust', 'bots: 1')).toThrow('is not valid');
+  });
+
+  it('the limits page says what a hub does in each of its two places, as the code has it', () => {
+    const page = written['limits'];
+    const table = page.slice(page.indexOf('<table class="compare">'), page.indexOf('</table>'));
+    const rows = [...table.matchAll(/<tr><td>([^<]+)<\/td><td(?: class="no")?>(Yes|No)<\/td><td(?: class="no")?>(Yes|No)<\/td><\/tr>/g)].map((row) => row.slice(1));
+    const worker = read('worker/index.ts');
+    const node = read('node/serve.ts');
+    const both = (pattern) => [pattern.test(worker) ? 'Yes' : 'No', pattern.test(node) ? 'Yes' : 'No'];
+    expect(rows).toEqual([
+      ['Signs bots in with a key', 'Yes', 'Yes'],
+      ['Signs bots in with OAuth', ...both(/from '\.\/oauth'/)],
+      ['Keeps its data through a restart', ...both(/durableObjectStore\(/)],
+      ['Gives you a link to answer a held message', ...both(/approval_?secret/i)],
+      ['Tells you on Telegram that a message waits', ...both(/telegram/i)],
+    ]);
   });
 });
 

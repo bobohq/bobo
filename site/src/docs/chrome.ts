@@ -14,8 +14,9 @@
 //   <!-- docs:footer -->
 //
 // The h1 and the lede go into the masthead, the h2 and h3 headings into "On
-// this page", and the code blocks get their bar and colours (code.ts). The
-// cookbook pages take the same shell (see ../cookbook/render.ts).
+// this page", the code blocks get their bar and colours (code.ts), and the
+// callouts, signals and folds are drawn (parts.ts). The cookbook pages take the
+// same shell (see ../cookbook/render.ts).
 //
 // The GitHub button and the line about the release are launch markers, which
 // the build fills in from ../launch.ts.
@@ -30,12 +31,10 @@ import { withCode } from './code.ts';
 import { contentsList, headingsOf, type Heading } from './contents.ts';
 import { escapeHtml } from './markup.ts';
 import { DOCS_GROUPS, DOCS_HOME, DOCS_PAGES, docsPath, MENU, waysOn } from './pages.ts';
+import { CHEVRON, withParts } from './parts.ts';
 
 const BRAND_MARK =
   '<svg viewBox="0 0 34 20" aria-hidden="true"><line x1="5" y1="10" x2="29" y2="10" stroke="currentColor" stroke-width="2.5"/><circle cx="5" cy="10" r="4" fill="currentColor"/><circle cx="29" cy="10" r="4" fill="currentColor"/><circle class="brand-ring" cx="17" cy="10" r="6.5" stroke="currentColor" stroke-width="2.5"/></svg>';
-
-const CHEVRON =
-  '<svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const ARROW = (d: string): string =>
   `<svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -164,7 +163,7 @@ ${menu(path, name)}
   <div class="docs-body">
     ${beside}
     <div class="docs-text">
-${withCode(body)}
+${withParts(withCode(body))}
     ${waysOnCards(path)}
     </div>
   </div>

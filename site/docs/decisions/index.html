@@ -17,34 +17,36 @@
     <p class="lede">Every message and every reply goes through the same six steps, in the same order. Nothing reaches a bot's inbox any other way.</p>
 
     <h2 id="steps">The six steps</h2>
+    <div class="panel pipeline">
     <ol class="steps">
       <li><div><strong>Identify</strong><p>The hub works out which bot is calling from its key, and from nothing else. A name written inside a message changes nothing.</p></div></li>
-      <li><div><strong>Find the rule</strong><p>It looks for the rules that cover this sender, this receiver and this topic. If there is none, the message is blocked, or held if you set <code>defaults.unlisted_pair</code> to <code>ask</code>.</p></div></li>
-      <li><div><strong>Path check</strong><p>It looks at the three risk facts of both bots. If together they have all three, the message is not delivered without you. There is <a href="#without-approval">one exception</a>, and it is one you write yourself.</p></div></li>
-      <li><div><strong>Content check</strong><p>A reply must fit the answer shape of its rule. The detectors then read the text. What they find is redacted, or blocks the message if the sender must never let that kind of data out.</p></div></li>
-      <li><div><strong>Deliver in an envelope</strong><p>An allowed message goes to the receiver's inbox inside an envelope that the hub writes: who sent it, on what topic, and whether the sender reads untrusted content. The sender's text is carried as data, apart from the hub's own words.</p></div></li>
+      <li><div><strong>Find the rule</strong><p>It looks for the rules that cover this sender, this receiver and this topic. If there is none, the message is blocked, or held if you set <code>defaults.unlisted_pair</code> to <code>ask</code>.</p><p class="leads">Can lead to <span class="stamp s-refused">Refused</span> <span class="stamp s-held">Held</span></p></div></li>
+      <li><div><strong>Path check</strong><p>It looks at the three risk facts of both bots. If together they have all three, the message is not delivered without you. There is <a href="#without-approval">one exception</a>, and it is one you write yourself.</p><p class="leads">Can lead to <span class="stamp s-held">Held</span></p></div></li>
+      <li><div><strong>Content check</strong><p>A reply must fit the answer shape of its rule. The detectors then read the text. What they find is redacted, or blocks the message if the sender must never let that kind of data out.</p><p class="leads">Can lead to <span class="stamp s-refused">Refused</span></p></div></li>
+      <li><div><strong>Deliver in an envelope</strong><p>An allowed message goes to the receiver's inbox inside an envelope that the hub writes: who sent it, on what topic, and whether the sender reads untrusted content. The sender's text is carried as data, apart from the hub's own words.</p><p class="leads">Leads to <span class="stamp s-passed">Passed</span></p></div></li>
       <li><div><strong>Log</strong><p>The decision is added to the log, whatever it was. A log entry holds the reasons and never the message text.</p></div></li>
     </ol>
-    <p>An error at any step blocks the message.</p>
+    <p class="pipeline-foot">An error at any step blocks the message.</p>
+    </div>
 
     <h2 id="outcomes">Allow, ask, block</h2>
     <p>Each message ends in one of three ways. The sending bot gets a receipt that says which.</p>
     <ul class="panel outcomes">
       <li>
-        <svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="allow" x1="2" y1="7" x2="36" y2="7"/></svg>
-        <div><strong>Allow</strong><p>The message is delivered: the receiver finds it in its inbox. The receipt says <code>delivered</code>.</p></div>
+        <!-- signal:allow -->
+        <div><strong>Allow</strong> <span class="stamp s-passed">Passed</span><p>The message is delivered: the receiver finds it in its inbox. The receipt says <code>delivered</code>.</p></div>
       </li>
       <li>
-        <svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="ask" x1="2" y1="7" x2="36" y2="7"/></svg>
-        <div><strong>Ask</strong><p>The message is held for you and shows in no inbox. The receipt says <code>held</code>.</p></div>
+        <!-- signal:ask -->
+        <div><strong>Ask you</strong> <span class="stamp s-held">Held</span><p>The message is held for you and shows in no inbox. The receipt says <code>held</code>.</p></div>
       </li>
       <li>
-        <svg viewBox="0 0 38 14" aria-hidden="true"><line class="trk" data-state="block" x1="2" y1="7" x2="36" y2="7"/><line class="bar" data-state="block" x1="19" y1="1" x2="19" y2="13"/></svg>
-        <div><strong>Block</strong><p>The message is dropped, and its text is stored nowhere. The receipt says <code>blocked</code>.</p></div>
+        <!-- signal:block -->
+        <div><strong>Block</strong> <span class="stamp s-refused">Refused</span><p>The message is dropped, and its text is stored nowhere. The receipt says <code>blocked</code>.</p></div>
       </li>
     </ul>
 
-    <div class="callout">
+    <div class="callout" data-kind="note">
       <strong>You answer a held message through a link.</strong>
       <p>The hub gives you a link to allow the message and a link to deny it. On your own machine it does not tell you that a message waits: you have to look. A hub on Cloudflare can tell you on Telegram. <a href="#answering">Answering a held message</a> has the rest.</p>
     </div>
@@ -69,7 +71,13 @@
       <li>The log gets an entry for each ending: allowed by you, denied by you, or expired.</li>
     </ul>
     <p>A hub on Cloudflare can also tell you on Telegram: a message to your chat names the two bots and the topic, never what the message says, with an Allow and a Deny button that open the same page.</p>
-    <p>What is missing: a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires. A Telegram message is not sent again when its buttons run out. Whoever has a link can give either answer, so do not paste one where others can read it. The page is plain: there is no dashboard yet.</p>
+    <div class="callout" data-kind="warning">
+      <strong>Whoever has a link can give either answer, so do not paste one where others can read it.</strong>
+    </div>
+    <div class="callout" data-kind="note">
+      <strong>What is missing</strong>
+      <p>Today a hub on your own machine does not tell you when a message waits for you, and it prints the links once. If their 15 minutes pass before you answer, the message stays held until it expires. A Telegram message is not sent again when its buttons run out. The page is plain: there is no dashboard yet.</p>
+    </div>
 
     <h3 id="path-check">The path check</h3>
     <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>
@@ -79,11 +87,13 @@
     <h3 id="without-approval">The one exception: without_approval</h3>
     <p>A rule may carry <code>without_approval</code> with a number, <code>per_day</code>. A question under that rule then passes the path check without you, while fewer than <code>per_day</code> questions from that bot to that bot have passed in the last 24 hours. Its yes or no comes back without you too. The next question is held for you, with the reason <code>daily_cap</code>.</p>
     <p>It is accepted only on a rule with <code>decision: allow</code>, <code>answer: yes-no</code> and named <code>topics</code>, where every bot in <code>to</code> has <code>acts_outside: false</code>, and with a <code>per_day</code> that is a whole number from 1 to 20. A rule that asks for more makes the whole file invalid, and an invalid file blocks everything. An answer that is not yes or no is blocked, as always.</p>
-    <p data-cost="without-approval">What it costs you: each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
+    <div class="callout" data-kind="warning">
+      <p data-cost="without-approval"><strong>What it costs you:</strong> each answer tells the asking bot one yes or no about what the other bot knows. A bot that has been tricked can ask questions of its choosing, and with enough of them it can piece a secret together: a card number is about 54 yes-or-no questions. <code>per_day</code> is what makes that slow, and the log is where you would see it. Keep <code>per_day</code> as low as your day needs, and do not use <code>without_approval</code> for a bot whose answers you would not want guessed at.</p>
+    </div>
     <p>The example and the full list are under <a href="/docs/rule-file/#without-approval">Without approval</a> on the rule file page.</p>
 
     <h3 id="always-blocked">What is always blocked</h3>
-    <ul>
+    <ul class="barred">
       <li>a sender or a receiver that is not listed in <code>bots</code></li>
       <li>a topic that is not written like a topic</li>
       <li>a message that no rule covers, unless <code>defaults.unlisted_pair</code> is <code>ask</code></li>

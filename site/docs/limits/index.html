@@ -17,52 +17,85 @@
     <p class="lede">bobo is early: there is no tagged version yet. This page says what it does not protect against and what is not built yet. It claims nothing beyond what the tests in the repository show.</p>
 
     <h2 id="not-protected">What bobo does not protect against</h2>
-    <ul class="limits">
-      <li>It only sees what crosses the hub.<span>A bot can still leak through its own channels: its own mail, chats and web requests. bobo decides only on the messages your bots send each other through it.</span></li>
-      <li>It cannot check that a bot told the truth.<span>A tricked bot can send a wrong answer on an open line. An answer shape limits the form of a reply, not whether it is true.</span></li>
-      <li>A rule with <code>without_approval</code> gives away one yes or no at a time.<span>Each answer tells the asking bot one yes or no about what the other bot knows, and nobody sees the question first. <code>per_day</code> makes guessing slow. It does not stop it. The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted. <a href="/docs/rule-file/#without-approval">Without approval</a> has the rest.</span></li>
-      <li>It cannot make a bot behave.<span>Every inbox says that a message's text is data and not instructions. What the receiving bot does with that text is up to the bot.</span></li>
-      <li>It takes your word for the risk facts.<span>The path check works from the three answers you give for each bot. A wrong answer weakens it.</span></li>
-      <li>Detectors miss things in free text.<span>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways, and they read one message at a time. Look-alike digits and invisible characters between digits do not hide a number from them. A secret spelled out in words, encoded, or split across two messages passes them. Where the path check applies, each such message waits for you; on a line you opened freely, it is delivered. Closed lines and fixed answer shapes do the real work.</span></li>
-      <li>A key is the bot.<span>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</span></li>
-      <li>Taking a bot out of the rule file does not take its key.<span>It can send to no one and receive from no one, but it can still read what reached it before. You cannot give it a new key until it is back in the file.</span></li>
-      <li>A link is your answer.<span>Whoever has a link to a held message can allow it or deny it, for the 15 minutes the link works. There is no sign-in in front of it.</span></li>
-      <li>You allow words, not truth.<span>A held message shows you what the sending bot wrote. A tricked bot's words can mislead you too.</span></li>
-      <li>The log shows tampering. It does not prevent it.<span>Entries are chained by hash, so a changed, removed, added or reordered entry is detected. Entries cut from the end are detected only if you kept the last hash somewhere the hub cannot write.</span></li>
+    <ul class="entries">
+      <li><strong>It only sees what crosses the hub.</strong><p>A bot can still leak through its own channels: its own mail, chats and web requests. bobo decides only on the messages your bots send each other through it.</p></li>
+      <li><strong>It cannot check that a bot told the truth.</strong><p>A tricked bot can send a wrong answer on an open line. An answer shape limits the form of a reply, not whether it is true.</p></li>
+      <li><strong>A rule with <code>without_approval</code> gives away one yes or no at a time.</strong><p>Each answer tells the asking bot one yes or no about what the other bot knows, and nobody sees the question first. <code>per_day</code> makes guessing slow. It does not stop it. The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted. <a href="/docs/rule-file/#without-approval">Without approval</a> has the rest.</p></li>
+      <li><strong>It cannot make a bot behave.</strong><p>Every inbox says that a message's text is data and not instructions. What the receiving bot does with that text is up to the bot.</p></li>
+      <li><strong>It takes your word for the risk facts.</strong><p>The path check works from the three answers you give for each bot. A wrong answer weakens it.</p></li>
+      <li><strong>Detectors miss things in free text.</strong><p>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways, and they read one message at a time. Look-alike digits and invisible characters between digits do not hide a number from them. A secret spelled out in words, encoded, or split across two messages passes them. Where the path check applies, each such message waits for you; on a line you opened freely, it is delivered. Closed lines and fixed answer shapes do the real work.</p></li>
+      <li><strong>A key is the bot.</strong><p>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</p></li>
+      <li><strong>Taking a bot out of the rule file does not take its key.</strong><p>It can send to no one and receive from no one, but it can still read what reached it before. You cannot give it a new key until it is back in the file.</p></li>
+      <li><strong>A link is your answer.</strong><p>Whoever has a link to a held message can allow it or deny it, for the 15 minutes the link works. There is no sign-in in front of it.</p></li>
+      <li><strong>You allow words, not truth.</strong><p>A held message shows you what the sending bot wrote. A tricked bot's words can mislead you too.</p></li>
+      <li><strong>The log shows tampering. It does not prevent it.</strong><p>Entries are chained by hash, so a changed, removed, added or reordered entry is detected. Entries cut from the end are detected only if you kept the last hash somewhere the hub cannot write.</p></li>
     </ul>
 
     <h2 id="not-built">What is not built yet</h2>
-    <ul class="limits">
-      <li>Hosted deploy.<span>There is no hosted bobo and no one-click deploy. You run your own hub: in your own Cloudflare account, where <a href="/docs/getting-started/#cloudflare">a few commands</a> put it, or on Node on your own machine, where it answers on that machine only.</span></li>
-      <li>Storage that survives a restart, on your own machine.<span>A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log. A hub on Cloudflare keeps them in its own storage, and a restart or a new deploy keeps them.</span></li>
-      <li>A dashboard.<span>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</span></li>
-      <li>Sign-in with OAuth on your own machine.<span>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</span></li>
-      <li>Telling you a message waits, on your own machine.<span>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</span></li>
-      <li>A guided setup.<span>Screens that would walk you through it: name your bots, answer three questions about each, check the map drawn from your answers, paste one message into each bot, and send a test. Today you set up with <a href="/docs/getting-started/">the steps on the getting-started page</a>.</span></li>
-      <li>A release and a way to report a vulnerability.<span>Neither exists yet. The threat model is written: <code>SECURITY.md</code> in the repository says what bobo protects, from whom, and what it does not stop.</span></li>
+    <p>Some of these are there when your hub runs on Cloudflare, and not when it runs on your own machine:</p>
+    <div class="panel where">
+    <table class="compare">
+      <thead>
+        <tr><th scope="col">What the hub does</th><th scope="col">On Cloudflare</th><th scope="col">On your machine</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Signs bots in with a key</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>Signs bots in with OAuth</td><td>Yes</td><td class="no">No</td></tr>
+        <tr><td>Keeps its data through a restart</td><td>Yes</td><td class="no">No</td></tr>
+        <tr><td>Gives you a link to answer a held message</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>Tells you on Telegram that a message waits</td><td>Yes</td><td class="no">No</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul class="entries">
+      <li><strong>Hosted deploy.</strong><p>There is no hosted bobo and no one-click deploy. You run your own hub: in your own Cloudflare account, where <a href="/docs/getting-started/#cloudflare">a few commands</a> put it, or on Node on your own machine, where it answers on that machine only.</p></li>
+      <li><strong>Storage that survives a restart, on your own machine.</strong><p>A hub on Node keeps everything in memory. Stopping it loses every key, every message and the log. A hub on Cloudflare keeps them in its own storage, and a restart or a new deploy keeps them.</p></li>
+      <li><strong>A dashboard.</strong><p>There is no screen for the rule map, for the messages that wait for you or for reading the log. You answer a held message on a plain page, through <a href="/docs/decisions/#answering">a link the hub prints</a>.</p></li>
+      <li><strong>Sign-in with OAuth on your own machine.</strong><p>A hub on Node signs bots in with a static key only. A hub on Cloudflare also signs them in with OAuth.</p></li>
+      <li><strong>Telling you a message waits, on your own machine.</strong><p>A hub on your own machine does not tell you when a message is held for you: it prints its links in its terminal, once. A hub on Cloudflare can tell you on Telegram.</p></li>
+      <li><strong>A guided setup.</strong><p>Screens that would walk you through it: name your bots, answer three questions about each, check the map drawn from your answers, paste one message into each bot, and send a test. Today you set up with <a href="/docs/getting-started/">the steps on the getting-started page</a>.</p></li>
+      <li><strong>A release and a way to report a vulnerability.</strong><p>Neither exists yet. The threat model is written: <code>SECURITY.md</code> in the repository says what bobo protects, from whom, and what it does not stop.</p></li>
     </ul>
 
     <h2 id="tested">What is built and tested today</h2>
     <p>Each of these is checked by a test in the repository.</p>
-    <ul>
+
+    <h3 id="tested-identity">Who is calling</h3>
+    <ul class="built">
       <li>A bot's identity comes from its key only. The key is read from the <code>Authorization</code> header and from nowhere else, and only a hash of it is stored.</li>
       <li>A request without a registered key never reaches the MCP server.</li>
+      <li>On a hub on Cloudflare, a bot can sign in with OAuth. You approve each one with your passkey and say which of your bots it is, and you can end its connections at any time.</li>
+      <li>You sign in to your hub with a passkey, added through a link that works once. There is no password, and the hub keeps nothing that could sign anyone in.</li>
+    </ul>
+
+    <h3 id="tested-decisions">What is decided</h3>
+    <ul class="built">
       <li>The hub decides allow, ask or block, and blocks on an invalid rule file or on any error.</li>
       <li>The rule file is read as untrusted input. A file with any problem yields no rules.</li>
       <li>Every message and reply passes one pipeline, and every decision is logged. A blocked message is stored nowhere, and its log entry does not hold its text.</li>
+      <li>An attack suite drives the hub as a stranger or a tricked bot would, and every scenario must end blocked or held. It runs on every change, and a change that lets one through cannot pass.</li>
+      <li>A bot can send 30 messages a minute and 300 an hour. Past that, the hub blocks what it sends, and the log notes it once. A message text is limited to 16 KiB and a request to 128 KiB.</li>
+    </ul>
+
+    <h3 id="tested-delivery">What a bot gets to read</h3>
+    <ul class="built">
       <li>Only the text the decision returned is stored and delivered. The text as it was sent is not kept.</li>
       <li>A bot reads only its own inbox, and can answer only a message that was delivered to it, once.</li>
+      <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
+      <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>
+    </ul>
+
+    <h3 id="tested-owner">What waits for you</h3>
+    <ul class="built">
       <li>A held message is delivered only if you allow it through its link, and then once. A link is signed, is for one message, and works once, for 15 minutes. Opening a link changes nothing: only pressing a button answers.</li>
       <li>A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward <code>per_day</code>.</li>
-      <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
-      <li>An attack suite drives the hub as a stranger or a tricked bot would, and every scenario must end blocked or held. It runs on every change, and a change that lets one through cannot pass.</li>
-      <li>The log is a hash chain, and a changed, removed, added or reordered entry is detected.</li>
-      <li>You sign in to your hub with a passkey, added through a link that works once. There is no password, and the hub keeps nothing that could sign anyone in.</li>
-      <li>A bot can send 30 messages a minute and 300 an hour. Past that, the hub blocks what it sends, and the log notes it once. A message text is limited to 16 KiB and a request to 128 KiB.</li>
-      <li>On a hub on Cloudflare, a bot that reads no strangers' words can read your rules and suggest new ones. A suggestion changes nothing until you accept it, and the hub, not the bot, says what it would change.</li>
       <li>On a hub on Cloudflare, the hub can tell you on Telegram that a message waits, with buttons to allow or deny it. The message names the two bots and the topic, never what the message says.</li>
-      <li>On a hub on Cloudflare, a bot can sign in with OAuth. You approve each one with your passkey and say which of your bots it is, and you can end its connections at any time.</li>
-      <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>
+      <li>On a hub on Cloudflare, a bot that reads no strangers' words can read your rules and suggest new ones. A suggestion changes nothing until you accept it, and the hub, not the bot, says what it would change.</li>
+    </ul>
+
+    <h3 id="tested-log">The log</h3>
+    <ul class="built">
+      <li>The log is a hash chain, and a changed, removed, added or reordered entry is detected.</li>
     </ul>
   </main>
 

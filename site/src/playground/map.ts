@@ -37,6 +37,7 @@ import {
   type Shown,
   type Stamp,
 } from './model';
+import { SIGNAL_ICONS, type SignalIcon } from './signal-icons';
 
 type Point = readonly [number, number];
 
@@ -93,16 +94,9 @@ const LAYOUTS: Record<'wide' | 'narrow', Record<number, readonly Point[]>> = {
   },
 };
 
-/** The three faces of a signal: a check, a question mark and a cross. */
-const ICONS: readonly { name: string; paths: readonly string[]; dot?: true }[] = [
-  { name: 'i-allow', paths: ['M3 8.5l3.2 3.2L13 4.8'] },
-  { name: 'i-ask', paths: ['M5.2 5.6a2.8 2.8 0 115 1.7c-.7.9-2.2 1.2-2.2 2.9'], dot: true },
-  { name: 'i-block', paths: ['M4 4l8 8M12 4l-8 8'] },
-];
-
-const icon = ({ name, paths, dot }: (typeof ICONS)[number]): SVGSVGElement => {
+const icon = ({ state, paths, dot }: SignalIcon): SVGSVGElement => {
   const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', name);
+  svg.setAttribute('class', `i-${state}`);
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('aria-hidden', 'true');
   for (const d of paths) {
@@ -732,7 +726,7 @@ export const startPlayground = (
       signal.className = 'signal';
       signal.setAttribute('data-line', line.id);
       const face = document.createElement('i');
-      face.append(...ICONS.map(icon));
+      face.append(...SIGNAL_ICONS.map(icon));
       signal.append(face);
       signal.addEventListener('click', () => {
         cycle(line);

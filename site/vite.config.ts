@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { defineConfig } from 'vite';
+import { defineConfig, runnerImport } from 'vite';
 
 // Written with their extensions: Node loads this file and what it imports as they are.
 import { COOKBOOK_FILE, COOKBOOK_PATH, RECIPES, recipeFile, recipePath } from './src/cookbook/recipes.ts';
@@ -42,6 +42,14 @@ const cookbookPage = (filename: string): { slug: string | undefined } | undefine
 /** The text of a recipe's rule file: the same file the playground loads. */
 const recipeRuleFile = (slug: string): string =>
   readFileSync(new URL(`./src/cookbook/recipes/${slug}.yaml`, import.meta.url), 'utf8');
+
+// The maps of the teams page run the policy engine, whose imports name no file
+// extension. Vite loads such a module; Node, which loads this file, would not.
+const { module: teams } = await runnerImport<typeof import('./src/docs/team-map')>('./src/docs/team-map.ts', {
+  root: import.meta.dirname,
+  configFile: false,
+  logLevel: 'error',
+});
 
 /** The page shown for an address that has no page. It is in no list and no sitemap. */
 const NOT_FOUND_FILE = '404.html';
@@ -103,6 +111,15 @@ export default defineConfig({
           const page = docsPage(context.filename);
           return page === undefined ? html : withDocsChrome(html, page.slug);
         },
+      },
+    },
+    {
+      // A team on a docs page gets a map, drawn from the rule file of its recipe.
+      name: 'team-maps',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) =>
+          html.replace(/<!-- team-map:([a-z-]+) -->/g, (_marker, slug: string) => teams.teamMap(slug, recipeRuleFile(slug))),
       },
     },
     {

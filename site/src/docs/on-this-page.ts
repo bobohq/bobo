@@ -7,7 +7,7 @@
 // for the section the address names. A jump to it leaves it where the page
 // stops for a link, and it is marked even if the next heading is close behind.
 // And at the foot of the page the last sections can no longer climb to the
-// line: there it is the named one, if it is one of those, or else the last.
+// line: there it is the named one, if it is on the screen, or else the last.
 //
 // The folded list on a narrow screen closes when a section is picked from it.
 
@@ -40,11 +40,16 @@ export const startOnThisPage = (): void => {
   const justReached = (heading: HTMLElement): boolean =>
     Math.abs(heading.getBoundingClientRect().top - Number.parseFloat(window.getComputedStyle(heading).scrollMarginTop)) < 3;
 
+  const inView = (heading: HTMLElement): boolean => {
+    const { top } = heading.getBoundingClientRect();
+    return top > 0 && top < window.innerHeight;
+  };
+
   const mark = (): void => {
     const named = sections.find(({ heading }) => heading.id === window.location.hash.slice(1));
     let current = sections.findLast(({ heading }) => passed.has(heading)) ?? sections[0];
     if (named !== undefined && justReached(named.heading)) current = named;
-    else if (atEnd) current = named !== undefined && !passed.has(named.heading) ? named : sections.at(-1);
+    else if (atEnd) current = named !== undefined && inView(named.heading) ? named : sections.at(-1);
     for (const { link } of sections) {
       if (link === current?.link) link.setAttribute('aria-current', 'true');
       else link.removeAttribute('aria-current');

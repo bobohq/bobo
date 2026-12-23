@@ -144,7 +144,7 @@
 .doc .lede{max-width:var(--measure);margin-top:18px}
 /* Running text stops near 75 characters a line, and so do the boxes and ruled lists that hold
    it, so their edges line up with it. Code, tables and pictures keep the full width. */
-.doc p,.doc li,.doc dd,.doc .callout,.doc .outcomes,.doc .steps,.doc .limits,.doc .facts{max-width:var(--measure)}
+.doc p,.doc li,.doc dd,.doc .callout,.doc .facts{max-width:var(--measure)}
 .doc h2{font-size:clamp(1.45rem,2.4vw,1.75rem);margin-top:56px}
 .doc h3{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em;margin-top:34px}
 .doc h2 + *,.doc h3 + *{margin-top:12px}
@@ -190,6 +190,11 @@
 .line[data-lead="10"]{--lead:10}
 .line[data-lead="12"]{--lead:12}
 
+/* A number at the end of a line, for the list below that explains it. Drawn here, so it is never copied. */
+.line[data-note]{position:relative;padding-right:32px}
+.line[data-note]::after{content:attr(data-note);position:absolute;right:0;top:0}
+.line[data-note]::after,.notes li::before{display:grid;place-items:center;width:24px;height:24px;margin-top:-1px;padding-top:2px;border-radius:50%;background:var(--accent-on-panel);color:var(--card-ink);font:800 14px/1 var(--font-display);text-indent:0}
+
 /* The same command for two shells, as tabs (docs/shells.ts): one block, one bar. Without script, two blocks. */
 .shells.tabbed{gap:0;border:1px solid var(--code-rule);border-radius:12px;overflow:hidden;background:var(--code)}
 .tabbed > .code-bar{padding-left:6px}
@@ -207,6 +212,7 @@
   .tabs button{min-height:var(--hit)}
   .fold a,.docs-nav a,.recipe-card :is(h3,li) a{display:flex;align-items:center;min-height:var(--hit)}
   .crumbs a,.docs-mark{position:relative}
+  .doc .more a{display:inline-flex;align-items:center;min-height:var(--hit);margin-block:calc((1lh - var(--hit)) / 2)}
   .recipe-card h3{margin-block:-12px -14px}
   .crumbs a::after,.docs-mark::after{content:"";position:absolute;inset:calc((var(--hit) - 100%) / -2) -6px}
   .docs-pick a[aria-current]::before{top:50%}
@@ -215,42 +221,185 @@
 /* Tables */
 .doc table{width:100%;border-collapse:collapse;font-size:16px;line-height:1.4}
 .doc th,.doc td{padding:10px 18px 8px 0;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
-.doc th{font-weight:600;font-size:14.5px;color:var(--muted)}
+.doc th{border-bottom:2px solid var(--accent);font-weight:700;font-size:15px;color:var(--ink)}
 .doc th:last-child,.doc td:last-child{padding-right:0}
 .doc td:first-child{white-space:nowrap}
 
-/* A plain statement of what is missing. Marked by its heading in bold, not by a line style:
-   dashed, solid and barred lines belong to the map and mean ask, allow and block. */
-.callout{padding:16px 18px;border-radius:10px;border:1px solid var(--rule);background:var(--surface)}
-.callout strong{display:block}
-.callout p{margin-top:4px;color:var(--muted)}
+/* A note, or a warning: a tint, an icon (docs/parts.ts) and its first words in bold. Neither takes a
+   colour or a line style of a signal: those mean allow, ask and block. */
+.callout{--tone:var(--accent);--tint:var(--accent-wash);display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 14px;padding:15px 20px 13px 16px;border-radius:12px;background:var(--tint)}
+.callout[data-kind="warning"]{--tone:var(--warn);--tint:var(--warn-wash)}
+.doc .callout{margin-block:22px}
+.callout-icon{width:24px;height:24px;grid-row:1 / span 9;fill:none;stroke:var(--tone);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.callout > :not(.callout-icon){grid-column:2}
+.callout > strong{color:var(--tone);line-height:1.4}
+.callout p strong{color:var(--tone)}
+.callout > * + p{margin-top:4px}
+.callout > .callout-icon + p{margin-top:0}
+.doc .callout a{color:inherit}
+.doc .callout code{background:color-mix(in srgb,var(--tone) 12%,transparent)}
+
 /* A recording on a docs page: the full width of the text, never wider. */
 .demo{margin:24px 0}
-.demo img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--rule);background:var(--surface)}
-.demo figcaption{margin-top:8px;font-size:14.5px;color:var(--muted)}
-.doc .callout{margin-top:22px}
+.demo img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--rule);background:var(--surface)}
+.demo figcaption{max-width:var(--measure);margin-top:10px;font-size:14.5px;color:var(--muted)}
 
-/* The six steps of the pipeline */
-.steps{counter-reset:step;margin-top:18px;border-top:1px solid var(--rule)}
-.steps li{counter-increment:step;display:grid;grid-template-columns:44px minmax(0,1fr);padding:14px 0 12px;border-bottom:1px solid var(--rule)}
-.steps li::before{content:counter(step);font:800 24px/1.15 var(--font-display);font-variant-numeric:tabular-nums}
-.steps strong{display:block}
-.steps p{margin-top:2px;color:var(--muted)}
+/* A choice between two ways on: the first is the one most readers want. */
+.choices{display:grid;gap:14px;margin-top:20px}
+.doc .choice{display:flex;flex-direction:column;padding:20px 22px 18px;border:1px solid var(--rule);border-radius:14px;background:var(--surface);color:var(--ink);font-weight:400;text-decoration:none}
+.choice svg{width:auto;height:52px;align-self:flex-start;margin-bottom:16px;fill:none;stroke:var(--sleeper);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.choice .end{fill:var(--accent);stroke:none}
+.choice .hub{fill:var(--surface);stroke:var(--accent);stroke-width:4}
+.choice strong{color:var(--accent);font:800 1.25rem/1.2 var(--font-display);letter-spacing:-.01em}
+.choice span{margin-top:8px;color:var(--muted);line-height:1.45}
+.doc .choice:hover{border-color:var(--accent)}
+.choice:hover strong{text-decoration:underline;text-underline-offset:4px}
+.doc .choice-main{border-color:transparent;background:radial-gradient(circle,rgba(255,255,255,.07) 1px,transparent 1.6px) 0 0/22px 22px var(--panel);color:var(--panel-ink)}
+.doc .choice-main:hover{background-color:var(--plate)}
+.choice-main svg{stroke:var(--sleeper-on-panel)}
+.choice-main .end{fill:var(--panel-ink)}
+.choice-main .hub{fill:var(--panel);stroke:var(--accent-on-panel)}
+.choice-main strong{color:var(--panel-ink)}
+.choice-main span{color:color-mix(in srgb,var(--panel-ink) 45%,var(--panel-muted))}
+.choice-main:focus-visible{outline-color:var(--accent)}
 
-/* Allow, ask, block: the same lines as the map on the front page. */
-.doc .outcomes{margin-top:18px;padding:6px 18px}
-.outcomes li{display:grid;grid-template-columns:38px minmax(0,1fr);gap:16px;padding:14px 0 12px}
+/* A ticket: what a long piece of work needs, takes and gives, before its first step. Punched at both ends. */
+.doc .ticket{position:relative;display:grid;margin:20px 0 22px;padding:8px 32px;overflow:hidden;border-radius:12px;background:var(--accent-wash)}
+.ticket::before,.ticket::after{content:"";position:absolute;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--paper)}
+.ticket::before{left:-13px}
+.ticket::after{right:-13px}
+.ticket > div{padding:14px 0 12px}
+.ticket > div + div{border-top:1px solid color-mix(in srgb,var(--accent) 26%,var(--paper))}
+.ticket dt{color:var(--accent);font:800 1.1rem/1.2 var(--font-display);letter-spacing:-.01em}
+.ticket dd{margin:6px 0 0;font-size:16px;line-height:1.45}
+
+/* Steps that follow each other, as stations on one track: two rails on sleepers, a number at each
+   station, and a buffer at the end of the line. */
+.stations,.steps{--at:20px;--ties:var(--sleeper);--under:var(--paper)}
+.doc .stations{margin-top:30px}
+.doc .stations > li{position:relative;max-width:none;padding:0 0 44px 62px}
+:is(.stations,.steps) > li::before{content:"";position:absolute;left:calc(var(--at) - 8px);top:0;bottom:0;width:16px;background:linear-gradient(var(--ties),var(--ties)) 3px 0/2px 100% no-repeat,linear-gradient(var(--ties),var(--ties)) 11px 0/2px 100% no-repeat,repeating-linear-gradient(var(--ties) 0 3px,transparent 3px 11px)}
+.stations > li:last-child{padding-bottom:20px}
+.stations > li:last-child::after{content:"";position:absolute;left:calc(var(--at) - 17px);bottom:0;width:34px;height:7px;border-radius:3px;background:var(--accent)}
+.stations > li > * + *{margin-top:14px}
+.doc .stations h3{min-height:40px;margin:0;padding-top:8px;font-size:1.35rem}
+.stop{position:absolute;z-index:1;left:calc(var(--at) - 20px);top:0;display:grid;place-items:center;width:40px;height:40px;padding-top:3px;border:4px solid var(--accent);border-radius:50%;background:var(--paper);box-shadow:0 0 0 4px var(--paper);color:var(--accent);font:800 18px/1 var(--font-display);letter-spacing:0;font-variant-numeric:tabular-nums}
+/* The full stop after the number is for a reader who hears the page. */
+.stop span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* A part that stays closed until it is asked for: another way to do a step, a product, a trouble. */
+.other-way,.topic{border-block:1px solid var(--rule)}
+.doc .other-way{margin-block:20px}
+.folds{margin-top:20px}
+.topic + .topic{border-top:0}
+:is(.other-way,.topic) > summary{display:flex;align-items:center;gap:12px;min-height:50px;padding:7px 4px 5px;list-style:none;cursor:pointer}
+:is(.other-way,.topic) > summary::-webkit-details-marker{display:none}
+.other-way > summary{color:var(--accent);font-weight:600}
+:is(.other-way,.topic) > summary:hover{color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+.doc .topic h3{margin:0;font-size:1.1rem}
+:is(.other-way,.topic) > summary .chevron{width:18px;height:18px;margin-top:-4px;color:var(--accent)}
+:is(.other-way,.topic)[open] > summary .chevron{transform:rotate(180deg)}
+:is(.other-way,.topic) > :not(summary){margin-bottom:0}
+:is(.other-way,.topic) > * + *{margin-top:14px}
+:is(.other-way,.topic) > summary + *{margin-top:6px}
+:is(.other-way,.topic) > :last-child:not(summary){margin-bottom:22px}
+
+/* The six steps every message goes through: the same track, on the panel. */
+.doc .panel{margin-top:20px}
+.doc .pipeline{padding:26px 26px 20px}
+.steps{--ties:var(--sleeper-on-panel);counter-reset:step}
+.doc .steps li{counter-increment:step;position:relative;max-width:none;padding:0 0 26px 60px}
+.steps li > div::before{content:counter(step);position:absolute;z-index:1;left:0;top:0;display:grid;place-items:center;width:40px;height:40px;padding-top:3px;border:4px solid var(--accent-on-panel);border-radius:50%;background:var(--housing);box-shadow:0 0 0 4px var(--panel);color:var(--panel-ink);font:800 18px/1 var(--font-display)}
+.steps li:last-child{padding-bottom:16px}
+.steps li:last-child::before{display:none}
+.steps strong{display:block;padding-top:9px;font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em}
+.steps p{margin-top:6px;color:color-mix(in srgb,var(--panel-ink) 45%,var(--panel-muted))}
+.steps .leads{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px;color:var(--panel-ink);font-size:15px;font-weight:600}
+.doc .pipeline-foot{max-width:none}
+.pipeline-foot{padding-top:14px;border-top:1px solid rgba(255,255,255,.16);font-weight:600}
+.doc .panel a{color:var(--accent-on-panel)}
+.doc .panel code{background:rgba(0,0,0,.26);color:var(--panel-ink)}
+
+/* Allow, ask, block: each a stretch of line with its own signal, as on the map. */
+.sign{position:relative;height:46px}
+.sign > svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.sign .signal{left:50%;top:50%;cursor:default}
+.sign .signal:hover i{transform:none}
+.doc .outcomes{display:grid;gap:0 30px;padding:12px 26px 14px}
+.doc .outcomes li{max-width:none;padding:14px 0 16px}
 .outcomes li + li{border-top:1px solid rgba(255,255,255,.14)}
-.outcomes svg{width:38px;height:14px;margin-top:6px;overflow:visible}
-.outcomes strong{font-weight:600}
-.outcomes p{margin-top:2px;font-size:16px;color:var(--panel-muted)}
-.doc .outcomes code{background:rgba(0,0,0,.24);color:var(--panel-ink)}
+.outcomes strong{font:800 1.2rem/1.2 var(--font-display);letter-spacing:-.01em}
+.outcomes .sign + div{margin-top:12px}
+.outcomes .stamp{margin-left:8px}
+.outcomes p{margin-top:8px;font-size:16px;color:color-mix(in srgb,var(--panel-ink) 45%,var(--panel-muted))}
 
-/* Limits: one under the other here, three across on the front page. */
-.doc .limits{grid-template-columns:minmax(0,1fr);margin-top:18px}
-.doc .limits li{padding:16px 0 14px;font-size:18px;font-weight:600}
-.doc .limits li + li{border-top:1px solid var(--rule)}
-.doc .limits li span{margin-top:4px;font-weight:400}
+/* What is always blocked: each item on a barred line. */
+.barred{margin-top:14px}
+.doc .barred li{position:relative;padding:8px 0 6px 50px}
+.barred li::before{content:"";position:absolute;left:0;top:calc(8px + .75em);width:34px;height:3px;margin-top:-2px;border-radius:2px;background:var(--rule)}
+.barred li::after{content:"";position:absolute;left:14px;top:calc(8px + .75em);width:5px;height:18px;margin-top:-9.5px;border-radius:3px;background:var(--stop-ink)}
+
+/* What each numbered line of a rule file decides, with the stamp the engine gives. */
+.notes{counter-reset:note;display:grid;gap:0 32px;margin-top:14px}
+.doc .notes li{counter-increment:note;display:grid;grid-template-columns:24px 76px minmax(0,1fr);gap:0 14px;align-items:start;max-width:none;padding:14px 0 11px;border-bottom:1px solid var(--rule)}
+.notes li::before{content:counter(note);background:var(--accent);color:var(--paper)}
+.notes p{line-height:1.45}
+
+/* A team as a small map (docs/team-map.ts), and the same in words with the stamps. */
+.doc .team-map{display:grid;gap:6px 28px;align-items:center;padding:20px 22px}
+.team-map > svg{display:block;width:100%;max-width:400px;height:auto;margin-inline:auto;overflow:visible}
+.team-map .plate{fill:var(--plate);stroke:rgba(255,255,255,.16)}
+.team-map text{fill:var(--panel-ink);font:600 15px var(--font-body)}
+.team-map .id,.team-map .topic{fill:var(--panel-muted);font:400 12.5px var(--font-code)}
+.lamp-allow{color:var(--go)}
+.lamp-ask{color:var(--ask)}
+.lamp-block{color:var(--stop)}
+.team-map .head{fill:var(--housing);stroke:currentColor;stroke-width:2}
+.team-map .glow{fill:color-mix(in srgb,currentColor 20%,var(--panel))}
+.doc .team-lines li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 14px;align-items:center;max-width:none;padding:13px 0 10px}
+.team-lines li + li{border-top:1px solid rgba(255,255,255,.14)}
+.team-lines p{grid-column:1;font-size:15.5px;line-height:1.35}
+.team-lines strong{display:block;font-weight:600}
+.team-lines span:not(.stamp){color:var(--panel-muted)}
+.team-lines .stamp{grid-column:2;grid-row:1 / span 2}
+.doc .team-map + .code{margin-top:14px}
+
+/* The three questions of a bot's risk facts. */
+.doc .questions{display:grid;gap:0;padding:8px 26px}
+.doc .questions li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 16px;align-items:center;max-width:none;padding:16px 0 14px;line-height:1.4}
+.questions li + li{border-top:1px solid rgba(255,255,255,.14)}
+.questions svg{width:32px;height:32px;fill:none;stroke:var(--accent-on-panel);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Statements with their reasons: what bobo does not do, and what is not built. */
+.entries{margin-top:18px;border-top:1px solid var(--rule)}
+.doc .entries li{display:grid;gap:4px 32px;max-width:none;padding:16px 0 13px;border-bottom:1px solid var(--rule)}
+.entries strong{font-weight:700;line-height:1.35;text-wrap:balance}
+.entries p{color:var(--muted)}
+/* What is built: a station of the accent for each. */
+.built{margin-top:12px}
+.doc .built li{position:relative;padding:5px 0 5px 28px}
+.built li::before{content:"";position:absolute;left:2px;top:calc(5px + .75em);width:13px;height:13px;margin-top:-8px;border:3px solid var(--accent);border-radius:50%}
+/* Two places side by side: a yes stands out, a no steps back. */
+.doc .where{margin-block:18px 30px;padding:10px 24px 8px}
+.doc .where th{color:var(--panel-ink);border-color:var(--accent-on-panel)}
+.doc .where td{border-color:rgba(255,255,255,.14)}
+.doc .where tr:last-child td{border-bottom:0}
+.doc .compare td:first-child{white-space:normal}
+.doc .compare :is(th,td):not(:first-child){width:22%}
+.compare td:not(:first-child){font-weight:700;color:var(--accent-on-panel)}
+.compare td.no{font-weight:400;color:var(--panel-muted)}
+
+@media (min-width:700px){
+  .choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc .ticket{grid-template-columns:4fr 5fr 7fr;padding:12px 34px}
+  .ticket > div{padding:12px 22px 10px 0}
+  .ticket > div + div{padding-left:22px;border-top:0;border-left:1px solid color-mix(in srgb,var(--accent) 26%,var(--paper))}
+  .ticket > div:last-child{padding-right:0}
+  .doc .outcomes{grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 26px 12px}
+  .outcomes li + li{border-top:0}
+  .doc .team-map{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .doc .entries li{grid-template-columns:minmax(0,13fr) minmax(0,27fr)}
+}
 
 /* Footer: the note only. */
 .docs-foot{max-width:var(--docs-wrap);padding-top:56px;padding-bottom:36px}
@@ -266,8 +415,23 @@
   .code-bar{padding-left:12px}
   .doc table{font-size:15px}
   .doc th,.doc td{padding-right:12px}
-  .steps li{grid-template-columns:34px minmax(0,1fr)}
-  .outcomes li{gap:12px}
+  /* The track keeps to the edge of a phone, and code runs over it at the full width. */
+  .stations{--at:15px}
+  .doc .stations > li{padding-left:42px}
+  .stop{width:32px;height:32px;left:calc(var(--at) - 16px);font-size:15px;border-width:3px;padding-top:2px}
+  .doc .stations h3{min-height:32px;padding-top:4px;font-size:1.25rem}
+  .stations > li > :is(.code,.shells),.stations .other-way > :is(.code,.shells){position:relative;margin-left:-42px}
+  .callout{padding:14px 16px 12px 14px;gap:0 12px}
+  .doc .pipeline{padding:18px 14px 14px}
+  .steps{--at:16px}
+  .doc .steps li{padding-left:46px}
+  .steps li > div::before{width:32px;height:32px;font-size:15px;border-width:3px;padding-top:2px}
+  .steps strong{padding-top:6px}
+  .doc .outcomes,.doc .questions,.doc .where{padding-inline:16px}
+  .doc .team-map{padding:14px 14px 6px}
+  .doc .notes li{grid-template-columns:24px minmax(0,1fr);row-gap:6px}
+  .notes .stamp{justify-self:start}
+  .notes p{grid-column:1 / -1}
 }
 
 /* The page for an address that has no page. */

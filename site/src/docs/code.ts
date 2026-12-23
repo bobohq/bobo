@@ -13,6 +13,10 @@
 //   <pre tabindex="0" data-code="powershell"><code>...</code></pre>
 //   </div>
 //
+// A block that is explained number by number names the lines that carry a
+// number, as data-notes="7 11 16". The styles draw each number, so it is no
+// part of the text and is never copied.
+//
 // Without script the group is what it looks like here: two blocks, each with
 // the name of its shell. shells.ts turns it into tabs, and code-blocks.ts adds
 // the copy button.
@@ -41,6 +45,23 @@ const GROUP = /<div class="shells">([\s\S]*?)<\/div>/g;
 const attribute = (attributes: string, name: string): string | undefined =>
   new RegExp(`\\s${name}="([^"]*)"`).exec(attributes)?.[1];
 
+/** Puts the numbers 1, 2, 3 and on at the lines a page names, counting from 1. */
+const withNotes = (code: string, notes: string | undefined): string => {
+  if (notes === undefined) return code;
+  const at = notes.split(' ').map(Number);
+  let line = 0;
+  let placed = 0;
+  const noted = code.replace(/<span class="line"/g, (open) => {
+    line += 1;
+    const note = at.indexOf(line) + 1;
+    if (note === 0) return open;
+    placed += 1;
+    return `${open} data-note="${String(note)}"`;
+  });
+  if (placed !== at.length) throw new Error(`data-notes="${notes}" names a line the block does not have`);
+  return noted;
+};
+
 const block = (attributes: string, open: string, inner: string, names: Partial<Record<Language, string>>): string => {
   const language = attribute(attributes, 'data-code');
   if (!isLanguage(language)) {
@@ -49,7 +70,7 @@ const block = (attributes: string, open: string, inner: string, names: Partial<R
   const written = attribute(attributes, 'data-name');
   const name = written === undefined ? names[language] : textOf(written);
   if (name === undefined) throw new Error(`a block of ${language} needs a data-name: ${textOf(inner).slice(0, 60)}`);
-  const code = highlight(textOf(inner).replaceAll('\r\n', '\n'), language);
+  const code = withNotes(highlight(textOf(inner).replaceAll('\r\n', '\n'), language), attribute(attributes, 'data-notes'));
   return `<div class="code" data-code="${language}">
 <p class="code-bar"><span class="code-name">${escapeHtml(name)}</span></p>
 <pre tabindex="0">${open}${code}</code></pre>

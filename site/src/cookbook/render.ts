@@ -178,7 +178,7 @@ export const renderIndex = (): string =>
     lede: 'Bundles of bots that go well together, each with a complete rule file to copy. Every recipe says who it is for and what speaks for and against it, and has a live map to try it on.',
     wide: true,
     body: `  <div class="doc">
-    <div class="callout">
+    <div class="callout" data-kind="note">
       <strong>A held message waits for your answer.</strong>
       <p>Where a recipe says ask, or the path check holds a message, the hub holds it and gives you a link to allow it and a link to deny it. A hub on Cloudflare can tell you on Telegram that a message waits; on your own machine, you have to look. On the maps of these pages you can answer a held message yourself, to see both ways it can end.</p>
     </div>

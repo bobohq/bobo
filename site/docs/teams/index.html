@@ -16,17 +16,12 @@
     <h1>Run your bots as a team</h1>
     <p class="lede">You may already run more than one bot: one you talk to, one that reads your mail, one that writes code. They work best when they can ask each other things. This page shows how to let them, without letting any of them reach what it should not.</p>
 
-    <figure class="demo">
-      <picture><source media="(max-width: 520px)" srcset="/teams-demo-tall.gif" width="400" height="840"><img src="/teams-demo.gif" width="880" height="520" alt="A recording of a hub running on a laptop. The assistant bot asks the money bot whether 200 fits the budget, and yes comes back. The inbox bot then sends the money bot an invoice. The hub holds it, the owner opens the link on a phone, sees the message and presses Allow, and the money bot finds it in its inbox."></picture>
-      <figcaption>Recorded from a real hub on a laptop (<code>npm run dev</code>), with the inbox reader's rule file. The three bots are small programs built with the MCP SDK, and the page in the phone-sized browser is the hub's own approval page. Every outcome is the policy engine's.</figcaption>
-    </figure>
-
     <h2 id="one-job">Give each bot one job</h2>
     <p>For each bot, bobo asks you three questions, its <a href="/docs/rule-file/#bots">risk facts</a>:</p>
-    <ul>
-      <li>Does it read what strangers write: web pages, mail, group chats?</li>
-      <li>Does it hold anything secret: money, accounts, keys?</li>
-      <li>Can it act for you: send, post, pay, ship?</li>
+    <ul class="panel questions">
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 8h24v17H4z"/><path d="M4 9l12 9 12-9"/></svg>Does it read what strangers write: web pages, mail, group chats?</li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 14h20v13H6z"/><path d="M10.5 14v-3.5a5.5 5.5 0 0 1 11 0V14"/><path d="M16 19v3.5"/></svg>Does it hold anything secret: money, accounts, keys?</li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 4L4 14l9.5 4L18 28z"/><path d="M28 4L13.5 18"/></svg>Can it act for you: send, post, pay, ship?</li>
     </ul>
     <p>A bot that does all three is one clever message away from trouble. A stranger writes to it, and it has both the secret and the means to send it out. So give each bot a smaller job. The bot that reads your mail does not hold your card. The bot that holds your card does not read strangers.</p>
     <p data-claim="path-check">Then connect them through bobo. When the sender and the receiver of a message hold all three between them, the hub holds that message for you, even where your rule says allow. That is <a href="/docs/decisions/#path-check">the path check</a>. The one way past it is a rule you write yourself, and it lets only a few yes-or-no questions a day through.</p>
@@ -42,6 +37,10 @@
 
     <h2 id="asked">When you are asked</h2>
     <p>You are asked only when your rules or the path check hold a message. Everything else is delivered or blocked without you.</p>
+    <figure class="demo">
+      <picture><source media="(max-width: 520px)" srcset="/teams-demo-tall.gif" width="400" height="840"><img src="/teams-demo.gif" width="880" height="520" alt="A recording of a hub running on a laptop. The assistant bot asks the money bot whether 200 fits the budget, and yes comes back. The inbox bot then sends the money bot an invoice. The hub holds it, the owner opens the link on a phone, sees the message and presses Allow, and the money bot finds it in its inbox."></picture>
+      <figcaption>Recorded from a real hub on a laptop (<code>npm run dev</code>), with the inbox reader's rule file. The three bots are small programs built with the MCP SDK, and the page in the phone-sized browser is the hub's own approval page. Every outcome is the policy engine's.</figcaption>
+    </figure>
     <ul data-list="asked">
       <li>A held message waits for 24 hours. If you do not answer, it is never delivered.</li>
       <li>You answer through a link: one to allow, one to deny. A link works once, for 15 minutes. Open it on your phone, read the message and press a button.</li>
@@ -51,11 +50,12 @@
     <p>The bots are told too. A bot learns of a message when it reads its inbox. A bot that has just asked something can wait up to 25 seconds for the answer. A bot can also have a <a href="/docs/limits/#tested">doorbell</a>: the hub calls an address of the bot's when a message is delivered to it, without the message's text, its sender or its topic.</p>
 
     <h2 id="teams">Three teams to start from</h2>
-    <p>Each of these is a recipe in the cookbook, with a map to try it on. Here is the heart of each rule file. The recipe has the whole file, with notes, and says what speaks for and against it.</p>
+    <p>Each of these is a recipe in the cookbook, with a map to try it on. Here is the heart of each rule file. The recipe has the whole file, with notes, and says what speaks for and against it. The map above each file is drawn from it: a line shows what your rule says, and its stamp is what the policy engine decides for a first message on that line.</p>
 
     <h3 id="team-talk-and-trust">The bot you talk to and the bot you trust</h3>
     <p>You talk to one bot all day. Another holds your money and only answers.</p>
-    <pre tabindex="0" data-code="yaml"><code data-team="talk-and-trust">bots:
+    <!-- team-map:talk-and-trust -->
+    <pre tabindex="0" data-code="yaml" data-name="talk-and-trust.yaml"><code data-team="talk-and-trust">bots:
   everyday: { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   money:    { reads_untrusted: false, holds_sensitive: true,  acts_outside: false }
 
@@ -81,7 +81,8 @@ defaults:
 
     <h3 id="team-inbox-reader">The inbox reader</h3>
     <p>One bot reads mail that anyone can send. Next to it are an assistant that acts for you and a bot that holds your money.</p>
-    <pre tabindex="0" data-code="yaml"><code data-team="inbox-reader">bots:
+    <!-- team-map:inbox-reader -->
+    <pre tabindex="0" data-code="yaml" data-name="inbox-reader.yaml"><code data-team="inbox-reader">bots:
   inbox:     { reads_untrusted: true,  holds_sensitive: true,  acts_outside: false }
   assistant: { reads_untrusted: false, holds_sensitive: false, acts_outside: true }
   money:     { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
@@ -116,7 +117,8 @@ defaults:
 
     <h3 id="team-code-and-deploy">Code and deploy</h3>
     <p>A coding agent reads issues and pages that strangers write. A deploy bot holds your keys and can ship.</p>
-    <pre tabindex="0" data-code="yaml"><code data-team="code-and-deploy">bots:
+    <!-- team-map:code-and-deploy -->
+    <pre tabindex="0" data-code="yaml" data-name="code-and-deploy.yaml"><code data-team="code-and-deploy">bots:
   coder:  { reads_untrusted: true,  holds_sensitive: false, acts_outside: true }
   deploy: { reads_untrusted: false, holds_sensitive: true,  acts_outside: true }
 

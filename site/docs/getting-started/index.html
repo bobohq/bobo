@@ -61,12 +61,17 @@ npm ci</code></pre>
     <p>The first command opens a browser and asks you to allow wrangler, Cloudflare's command-line tool. The second puts the hub on your account. These two are the same in every shell.</p>
     <pre tabindex="0" data-code="sh"><code>npx wrangler login
 npx wrangler deploy</code></pre>
+    <p>On a new Cloudflare account, the second command stops and asks for a name first:</p>
+    <pre tabindex="0" data-code="output" data-name="What wrangler asks on a new account"><code>You need to register a workers.dev subdomain before publishing to workers.dev
+Would you like to register a workers.dev subdomain now? (Y/n)
+What would you like your workers.dev subdomain to be?</code></pre>
+    <p>Type <code>Y</code> and press Enter, then type a name in small letters, numbers and dashes, and say yes once more. It is free. The name becomes part of your hub's address, which others can see, so do not use your own name. Choose one you will keep: your passkey belongs to that address.</p>
     <figure class="shot" data-screen="terminal">
       <div class="screen"><img src="/steps/step-1-deploy.png" width="1040" height="1072" loading="lazy" alt="A terminal after both commands. After npx wrangler login it opens a link in your browser, and then says: Successfully logged in. Between the two, you allow wrangler in the browser, which is not shown. After npx wrangler deploy it lists what it uploaded and says: Deployed bobo triggers. The next line is the hub's address, https://bobo.&lt;your-subdomain&gt;.workers.dev, and the last line is a version ID.">
       <a class="play" href="/steps/step-1-deploy.webp">Play, 8 seconds</a></div>
       <figcaption>Allow wrangler in the browser that opens. Your hub's address is just above <strong>Current Version ID</strong>.</figcaption>
     </figure>
-    <p>On a new account, wrangler first asks you to choose your <code>workers.dev</code> subdomain. It then prints the hub's address, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. Copy it for step 2. If wrangler says that an update is available, you can leave that. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
+    <p>It is done when it says <code>Deployed bobo triggers</code>, with the hub's address under it, such as <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>. Copy it for step 2. A new address can take a few minutes to open. If wrangler says that an update is available, you can leave that. The hub is up and closed: it has no rule file and no bots, and it allows nothing.</p>
     <p>The Worker is named <code>bobo</code>. If your account already has a Worker of that name, add <code>--name</code> and a name of your own to every <code>wrangler</code> command on this page.</p>
     </li>
 
@@ -487,7 +492,7 @@ bearer_token_env_var = "BOBO_KEY"</code></pre>
     </details>
     <details class="topic">
     <summary><h3 id="trouble-subdomain">wrangler asks about a workers.dev subdomain</h3></summary>
-    <p>On a new Cloudflare account, the first <code>npx wrangler deploy</code> says that you need to register a workers.dev subdomain, and asks whether to register one now. Answer yes and choose a name. It is part of your hub's address from then on: <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>.</p>
+    <p>On a new Cloudflare account, the first <code>npx wrangler deploy</code> says that you need to register a workers.dev subdomain, and asks whether to register one now. Answer yes and choose a name, as <a href="#cloudflare-deploy">step 1</a> shows. If the name is taken, wrangler says it is unavailable and asks again. It is part of your hub's address from then on: <code>https://bobo.&lt;your-subdomain&gt;.workers.dev</code>.</p>
     </details>
     <details class="topic">
     <summary><h3 id="trouble-powershell">PowerShell says running scripts is disabled</h3></summary>

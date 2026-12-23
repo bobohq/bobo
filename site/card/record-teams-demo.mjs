@@ -1,5 +1,5 @@
 // Records site/public/teams-demo.gif, the demo on /docs/teams/, and its tall cut for
-// phones, teams-demo-tall.gif.
+// phones, teams-demo-tall.gif, with a still picture of each.
 //
 //   BROWSER="path to Chrome or Edge" node site/card/record-teams-demo.mjs
 //
@@ -34,6 +34,8 @@ const OUT = path.join(root, 'site', 'public');
 const RULES = path.join(root, 'site', 'src', 'cookbook', 'recipes', 'inbox-reader.yaml');
 const PORT = 8797;
 const ADDRESS = `http://127.0.0.1:${String(PORT)}`;
+/** The caption of the frame that is also the still picture. */
+const BUTTONS = 'Below it: why it waits, and two buttons.';
 const STAGES = [
   { file: 'teams-demo.gif', width: 880, height: 520, query: '' },
   { file: 'teams-demo-tall.gif', width: 400, height: 840, query: '?tall' },
@@ -220,7 +222,7 @@ const record = async () => {
       for (const [n, stage] of stages.entries()) {
         await stage.evaluate(`window.render(${state})`);
         await sleep(60);
-        frames[n].push({ png: await stage.shot(), delay: Math.round(seconds * 100) });
+        frames[n].push({ png: await stage.shot(), delay: Math.round(seconds * 100), caption });
       }
     };
     const phoneShot = async () => `data:image/png;base64,${(await phone.shot()).toString('base64')}`;
@@ -268,7 +270,7 @@ const record = async () => {
     await phone.evaluate("document.querySelector('form.deny').scrollIntoView({ block: 'end' }), true");
     await sleep(150);
     screen = await phoneShot();
-    await frame('Below it: why it waits, and two buttons.', 3);
+    await frame(BUTTONS, 3);
     await phone.evaluate("document.querySelector('form.allow button').click(), true");
     await phone.untilLoaded();
     screen = await phoneShot();
@@ -492,6 +494,10 @@ const recorded = await record();
 for (const [n, { file }] of STAGES.entries()) {
   const gif = encodeGif(recorded[n]);
   await writeFile(path.join(OUT, file), gif);
+  // The frame with both buttons, for whoever asked their device for less motion.
+  const still = recorded[n].find((each) => each.caption === BUTTONS);
+  if (still === undefined) throw new Error('the recording has no frame with the buttons');
+  await writeFile(path.join(OUT, file.replace('.gif', '-still.png')), still.png);
   const seconds = recorded[n].reduce((total, each) => total + each.delay, 0) / 100;
   console.log(`site/public/${file}: ${String(recorded[n].length)} frames, ${String(seconds)} s, ${String(Math.round(gif.length / 1024))} KiB`);
 }

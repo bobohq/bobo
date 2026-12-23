@@ -80,6 +80,7 @@ describe('reasons in words', () => {
     expect(reasonInWords({ code: 'rate_limited', limit: '<b>', window_seconds: 60 })).toBe(
       'The bot sent too many in a short time.',
     );
+    expect(reasonInWords({ code: 'unknown_bot', bot: 'my-calendar' })).toBe('This hub has no bot named my-calendar.');
     expect(reasonInWords({ code: 'unknown_bot', bot: 'Muse Bot' })).toBe('It names a bot this hub does not have.');
     expect(reasonInWords({ code: 'answer_shape', rule: 2 })).toBe(
       'The answer did not fit the shape rule 3 of your rule file allows.',

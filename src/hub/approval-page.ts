@@ -43,7 +43,7 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
   const detector = reason['detector'];
   const found = typeof detector === 'string' ? FOUND[detector] : undefined;
   const bot = reason['bot'];
-  const named = typeof bot === 'string' && NAME.test(bot) ? called(bot, names) : '';
+  const named = isBotId(bot) ? called(bot, names) : '';
   const botIn = (id: unknown): string => (isBotId(id) ? called(id, names) : 'another bot');
   switch (reason.code) {
     case 'rule':

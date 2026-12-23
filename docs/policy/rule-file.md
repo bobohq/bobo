@@ -100,14 +100,16 @@ A name that could mislead makes the file invalid:
 
 | Refused | Why |
 | --- | --- |
-| Nothing, or only spaces | Leave the field out instead. |
+| Nothing, or only spaces and punctuation | Leave the field out instead. |
 | More than 40 characters | |
-| A line break, a control character, a character that cannot be seen or that turns text around | It would show as something other than what it is. The joiners inside an emoji are fine. |
+| A line break, a control character, a character that cannot be seen or that turns text around | It would show as something other than what it is. The joiners inside an emoji, and between letters where the spelling needs them, as in Persian, are fine. The flags of England, Scotland and Wales are not: they are made of characters that cannot be seen. |
 | A space at the start or the end, or two together | A page would not show them. |
-| A round bracket, or a double quote that is not inside a word | The hub puts these around a name. A Hebrew acronym such as `רו"ח` is fine. |
-| A name that reads like another bot's name or id | One bot could pass for the other. Letter case, spaces, dashes and underscores do not count: `Money Bot` reads like `money-bot`. |
+| A bracket of any kind, or a quotation mark that is not inside a word | The hub puts round brackets and quotes around a name, so these could look like its end. An apostrophe and a Hebrew acronym such as `רו"ח` are fine. |
+| A web address, an `@`, a `/command`, or a dot between two words with no space after it | Telegram and other apps turn these into links. |
+| `bobo`, `the hub`, `you`, `the owner` and the like, in English or Hebrew | The hub calls itself and you by these. |
+| A name that reads like another bot's name or id | One bot could pass for the other. Letter case, spaces, punctuation and accents do not count, and neither does `1` or a capital `I` for `l`, or `0` for `o`: `Money Bot` reads like `money-bot`. |
 
-Letters of two alphabets that look alike are not caught. That is why the id always stands beside the name.
+Letters that look alike are not all caught, above all those of two alphabets, and neither is a phrase such as `approved by you`. That is why the id always stands beside the name.
 
 ### `rules`
 

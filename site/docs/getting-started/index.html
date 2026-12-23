@@ -78,6 +78,7 @@ What would you like your workers.dev subdomain to be?</code></pre>
     <li>
     <h3 id="cloudflare-secrets"><span class="stop">2<span>.</span></span> Give the hub its two secrets</h3>
     <p>The <strong>setup token</strong> opens the setup routes, which you use in the next steps. The <strong>approval secret</strong> signs the links that allow or deny a held message. Each is 32 random bytes, made on your computer and handed straight to wrangler. You never see the approval secret. You copy the setup token once, in step 3. Put your hub's address in place of the example.</p>
+    <div class="your-hub" hidden></div>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>HUB=https://bobo.&lt;your-subdomain&gt;.workers.dev
 T=$(openssl rand -hex 32)
@@ -91,12 +92,12 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <figure class="shot" data-screen="terminal" data-shell="sh">
       <div class="screen"><img src="/steps/step-2-secrets.png" width="1040" height="780" loading="lazy" alt="A terminal on macOS or Linux with the four commands. The first has the example address, where you put your own. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
       <a class="play" href="/steps/step-2-secrets.webp">Play, 8 seconds</a></div>
-      <figcaption>In line 1, put your own address. Paste one line at a time. <strong>Success!</strong> comes twice.</figcaption>
+      <figcaption>Line 1 needs your own address. Paste one line at a time. <strong>Success!</strong> comes twice.</figcaption>
     </figure>
     <figure class="shot" data-screen="terminal" data-shell="powershell">
       <div class="screen"><img src="/steps/step-2-secrets-powershell.png" width="1040" height="975" loading="lazy" alt="Windows PowerShell with the four commands. The first has the example address, where you put your own. The first two print nothing. The third sends the setup token. After it, wrangler says: Creating the secret for the Worker bobo, and then: Success! Uploaded secret SETUP_TOKEN. After the last command it says the same of APPROVAL_SECRET. No secret is shown.">
       <a class="play" href="/steps/step-2-secrets-powershell.webp">Play, 8 seconds</a></div>
-      <figcaption>In line 1, put your own address. Paste one line at a time. <strong>Success!</strong> comes twice.</figcaption>
+      <figcaption>Line 1 needs your own address. Paste one line at a time. <strong>Success!</strong> comes twice.</figcaption>
     </figure>
     <p>The first two lines print nothing: they only keep the address and the token for later. After each of the other two, wrangler says <strong>Success!</strong> and names the secret.</p>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
@@ -364,7 +365,7 @@ MCP endpoint: http://127.0.0.1:8787/mcp</code></pre>
     <p>The answer names the bot and its three risk facts.</p>
 
     <h2 id="connect-yours">Connect an agent you already use</h2>
-    <p>Any agent that can add an MCP server by its address and send a header with every request can connect. Below is how each of these products says to do it: open yours. For a hub on Cloudflare, put your hub's address in place of <code>http://127.0.0.1:8787</code>. Where a snippet reads <code>BOBO_KEY</code>, put the bot's key in an environment variable of that name first. Where it reads <code>&lt;key&gt;</code>, paste the key in its place.</p>
+    <p>Any agent that can add an MCP server by its address and send a header with every request can connect. Below is how each of these products says to do it: open yours. For a hub on Cloudflare, put your hub's address in place of <code>http://127.0.0.1:8787</code>, unless you gave it in <a href="#cloudflare-secrets">step 2</a>: the snippets then have it. Where a snippet reads <code>BOBO_KEY</code>, put the bot's key in an environment variable of that name first. Where it reads <code>&lt;key&gt;</code>, paste the key in its place.</p>
     <p>Each snippet follows the product's own documentation, as read on 28 November 2026. We have not yet tried every one of them against bobo. If one does not connect, the product's documentation is the authority.</p>
 
     <div class="folds">

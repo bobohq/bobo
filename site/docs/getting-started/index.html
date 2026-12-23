@@ -123,7 +123,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <pre tabindex="0" data-code="text" data-name="On your phone"><code>https://bobo.&lt;your-subdomain&gt;.workers.dev/setup/start</code></pre>
     <div class="beside">
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-3-passkey.png" width="528" height="542" loading="lazy" alt="The hub's page Set up bobo on a phone. The setup token is pasted in the box and shows as dots, with the button Continue below it. The recording goes on: the page Add your passkey with the button Add a passkey, the words Waiting for your passkey, and then the page You are signed in, with a link to Your hub.">
+      <div class="screen"><img src="/steps/step-3-passkey.png" width="528" height="677" loading="lazy" alt="The hub's page Set up bobo on a phone. The setup token is pasted in the box and shows as dots, with the button Continue below it. The recording goes on: the page Add your passkey with the button Add a passkey, the words Waiting for your passkey, and then the page You are signed in, with the button Your hub: bots, keys and the rule file.">
       <a class="play" href="/steps/step-3-passkey.webp">Play, 9 seconds</a></div>
       <figcaption>Paste the token in the box, press <strong>Continue</strong>, then <strong>Add a passkey</strong>.</figcaption>
     </figure>
@@ -153,8 +153,8 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p><strong>On your phone:</strong> open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file.</p>
     </div>
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, scrolled down to the heading Your rule file. The file for claude-code and codex is pasted into the box, and the button Put in use is below it. The recording shows the way there, from the link Your hub, and then presses Put in use. It ends on the words: Your rule file is in use. Below them are the address for your bots and the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key.">
-      <a class="play" href="/steps/step-4-rule-file.webp">Play, 8 seconds</a></div>
+      <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, with the heading Your rule file at the top. The file for claude-code and codex is pasted into the box, and the button Put in use is below it. The recording shows the way there, from the button Your hub, and then presses Put in use. The page says: Your rule file is in use. It then scrolls down to the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key.">
+      <a class="play" href="/steps/step-4-rule-file.webp">Play, 10 seconds</a></div>
       <figcaption>Under <strong>Your rule file</strong>, paste, and press <strong>Put in use</strong>.</figcaption>
     </figure>
     <div>
@@ -185,8 +185,8 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p><strong>Your hub</strong> lists each bot in your rule file, and whether it has a key. Press <strong>Make a key</strong> under a bot. The key is shown once: put it in that bot's settings now, with the address the page shows.</p>
     </div>
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-5-key.png" width="528" height="745" loading="lazy" alt="The page A key for claude-code on a phone. It says: Copy it now. bobo keeps only a fingerprint of it, so it is never shown again. The key is in a box, covered here after its first characters. Below it are the hub's address ending in /mcp and the link Back to your hub. The recording starts at the button Make a key, and ends on Your hub, where claude-code now says Has a key.">
-      <a class="play" href="/steps/step-5-key.webp">Play, 7 seconds</a></div>
+      <div class="screen"><img src="/steps/step-5-key.png" width="528" height="1143" loading="lazy" alt="The page A key for claude-code on a phone. It says: Copy it now. bobo keeps only a fingerprint of it, so it is never shown again. The key is in a box, covered here after its first characters. Below it, under Where it goes, are the hub's address ending in /mcp, what to do if the bot asks for a header, and the button Back to your hub. The recording starts at the button Make a key, and ends on Your hub, where claude-code now says Has a key.">
+      <a class="play" href="/steps/step-5-key.webp">Play, 8 seconds</a></div>
       <figcaption>Press <strong>Make a key</strong>, copy the key, then go <strong>Back to your hub</strong>. We covered the key here.</figcaption>
     </figure>
     <div>
@@ -219,7 +219,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p>See what the hub decided. On your phone, open <strong>What happened</strong>: it is at the top of your hub's pages. It lists the newest first, 25 to a page, with an <strong>Older</strong> link when there are more: the first message went through, and the second was blocked.</p>
     </div>
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-7-what-happened.png" width="528" height="907" loading="lazy" alt="The page What happened on a phone, newest first. Entry 3: a message from claude-code to codex on deploy was blocked, because no rule covers it. Entry 2: a reply from codex to claude-code on second-opinion went through. Entry 1: a message from claude-code to codex on second-opinion went through. Under both it says: It matched rule 1 of your rule file.">
+      <div class="screen"><img src="/steps/step-7-what-happened.png" width="528" height="1143" loading="lazy" alt="The page What happened on a phone, newest first. Entry 3 has a red cross on a barred line and the stamp Refused: a message from claude-code to codex on deploy was blocked, because no rule covers it. Entries 2 and 1 each have a green check on a solid line and the stamp Passed: a reply from codex to claude-code on second-opinion, and before it a message from claude-code to codex on second-opinion, went through. Under both it says: It matched rule 1 of your rule file.">
       <a class="play" href="/steps/step-7-what-happened.webp">Play, 5 seconds</a></div>
       <figcaption>Tap <strong>What happened</strong>, and read it from the bottom up: the newest is on top.</figcaption>
     </figure>
@@ -244,8 +244,8 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <p>When your rules hold a message, you allow it or deny it through <a href="/docs/decisions/#answering">a link</a>: open it on your phone and press Allow or Deny.</p>
     </div>
     <figure class="shot" data-screen="phone">
-      <div class="screen"><img src="/steps/step-8-held.png" width="528" height="954" loading="lazy" alt="The page Allow or deny this message? on a phone. It lists From claude-code, To codex, the topic second-opinion, when it was sent and until when it waits, then why it waits, then the text: Is it safe to retry this request if the first try timed out? Below are two buttons, Allow and Deny. The recording presses Allow, and the page says: Allowed. The message from claude-code is now in the inbox of codex.">
-      <a class="play" href="/steps/step-8-held.webp">Play, 5 seconds</a></div>
+      <div class="screen"><img src="/steps/step-8-held.png" width="528" height="1143" loading="lazy" alt="The page Allow or deny this message? on a phone. It is scrolled down: when the message was sent and until when it waits, why it waits, then the text: Is it safe to retry this request if the first try timed out? Below are two buttons, Allow and Deny. The recording starts at the top, with From claude-code, To codex and the topic second-opinion, scrolls down and presses Allow, and the page says: Allowed. The message from claude-code is now in the inbox of codex.">
+      <a class="play" href="/steps/step-8-held.webp">Play, 7 seconds</a></div>
       <figcaption>Read the message, then press <strong>Allow</strong> or <strong>Deny</strong>.</figcaption>
     </figure>
     <div>

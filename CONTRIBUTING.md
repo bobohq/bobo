@@ -1,6 +1,6 @@
 # Contributing
 
-Status: pre-release. Outside contributions are not open yet.
+Status: beta. Outside contributions are not open yet.
 
 ## Before you push
 

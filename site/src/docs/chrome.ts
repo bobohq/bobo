@@ -46,9 +46,10 @@ const TRACKS = `<svg class="masthead-scene" viewBox="0 0 600 320" aria-hidden="t
 
 const topBar = (first: string): string => `<header class="top docs-top">
 ${first}  <div class="marks">
-    <a class="brand" href="/" aria-label="bobo, back to the front page">
+    <a class="brand" href="/" aria-label="bobo beta, back to the front page">
       ${BRAND_MARK}
       bobo
+      <span class="beta">Beta</span>
     </a>
     <a class="docs-mark" href="${DOCS_HOME.path}">Docs</a>
   </div>

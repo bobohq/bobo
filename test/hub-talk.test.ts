@@ -218,6 +218,16 @@ describe('two bots that ask each other at once', () => {
     expect((await timed(wait(calendar, asked['message_id'], 20))).ms).toBeLessThan(5000);
   });
 
+  it('hears it too while its own question waits for the owner', async () => {
+    const { calendar, finance, send } = await talk({
+      evaluate: tablePolicy({ 'calendar>finance': 'ask', 'finance>calendar': 'allow' }),
+    });
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held' });
+    await send(finance, 'calendar', 'When is dinner?');
+    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held', inbox_waiting: true });
+  });
+
   it('says nothing of a message answered, one from long before the question, a reply, or one that is held', async () => {
     const policy = tablePolicy({
       'calendar>finance': 'allow',

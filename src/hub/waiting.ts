@@ -59,8 +59,8 @@ const pause = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
-/** Where a question stands: with an answer or an end to tell, or open. */
-type Standing = { found: ReplyWait } | { open: StoredMessage };
+/** Where a question stands: with an answer or an end to tell, waiting for the owner, or open. */
+type Standing = { found: ReplyWait } | { held: StoredMessage } | { open: StoredMessage };
 
 /** How a message that is not delivered stands. The time is compared here: the store learns of it later. */
 function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | 'expired' {
@@ -71,11 +71,15 @@ function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | '
 async function look({ store, now }: WaitDeps, caller: Caller, messageId: string): Promise<Standing> {
   const question = await store.getMessage(messageId);
   if (question?.kind !== 'message' || question.from !== caller.id) return { found: { status: 'unknown' } };
-  if (question.state !== 'delivered') return { found: { status: undelivered(question, now().getTime()) } };
+  const settled = (message: StoredMessage): Standing => {
+    const status = undelivered(message, now().getTime());
+    return status === 'held' ? { held: question } : { found: { status } };
+  };
+  if (question.state !== 'delivered') return settled(question);
 
   const reply = await store.findReply(messageId);
   if (reply === undefined || reply.to !== caller.id) return { open: question };
-  if (reply.state !== 'delivered') return { found: { status: undelivered(reply, now().getTime()) } };
+  if (reply.state !== 'delivered') return settled(reply);
   return { found: { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) } };
 }
 
@@ -117,6 +121,8 @@ function told(store: Store, question: string): Set<string> {
   return messages;
 }
 
+const waits = (mail: readonly string[]): { inbox_waiting?: true } => (mail.length === 0 ? {} : { inbox_waiting: true });
+
 /** Finds what waits in the caller's inbox, beside the wait for one question. */
 function inboxWatch(store: Store, bot: BotId): (question: StoredMessage) => Promise<string[]> {
   let atStart: ReadonlySet<string> | undefined;
@@ -155,6 +161,7 @@ export async function waitForReply(
   for (let looks = most; ; looks -= 1) {
     const standing = await look(deps, caller, messageId);
     if ('found' in standing) return standing.found;
+    if ('held' in standing) return { status: 'held', ...waits(await inbox(standing.held)) };
     const { open } = standing;
     const left = until - deps.now().getTime();
     const last = left <= 0 || looks <= 0;
@@ -165,7 +172,7 @@ export async function waitForReply(
     const known = told(deps.store, messageId);
     const news = mail.some((id) => !known.has(id));
     for (const id of mail) known.add(id);
-    if (news || last) return { status: 'waiting', ...(mail.length === 0 ? {} : { inbox_waiting: true }) };
+    if (news || last) return { status: 'waiting', ...waits(mail) };
     await sleep(Math.min(POLL_MS, left));
   }
 }

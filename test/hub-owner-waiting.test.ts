@@ -3,7 +3,7 @@
 // up another's 20; only the owner, signed in, sees what waits; the page shows
 // who, to whom and how long, never what a bot wrote; "Read it" makes the same
 // short-lived link a notice carries, and only for the owner, from this hub's
-// own page; "Stop all" denies what the owner saw and nothing else, one log
+// own page; "Deny all" denies what the owner saw and nothing else, one log
 // entry each, and changes no rule; and a link that no longer works says one
 // thing only, and where to go.
 
@@ -261,14 +261,14 @@ describe('waiting for you: what the page shows', () => {
     await hub.put({ from: 'whatsapp' });
     const { html } = await hub.page();
     expect(html).toContain('<p>1 message waits for your answer. It is not delivered until you allow it.</p>');
-    expect(html).not.toContain('Stop all');
+    expect(html).not.toContain('Deny all');
     for (let n = 0; n < 10; n += 1) await hub.put({ from: 'whatsapp' });
     expect((await hub.page()).html).toContain('<p>1 more waits. It shows here once you answer one above.</p>');
   });
 
   it('leads from the top of a long list to the way out below it, and not from a short one', async () => {
     const hub = await world();
-    const jump = '<p><a class="jump" href="#stops">Too many? Stop all from one bot</a></p>';
+    const jump = '<p><a class="jump" href="#stops">Too many? Deny all from one bot</a></p>';
     for (let n = 0; n < 3; n += 1) await hub.put({ from: 'whatsapp' });
     expect((await hub.page()).html).not.toContain('Too many?');
     await hub.put({ from: 'calendar' });
@@ -299,7 +299,7 @@ describe('waiting for you: what the page shows', () => {
     const { html } = await hub.page();
     const told =
       '<div class="warn"><p>whatsapp (Family &lt;b&gt;) has 20 waiting, the most one bot may have. Until you answer some, new ones are blocked. ' +
-      '<a href="#stop-whatsapp">Stop all from whatsapp (Family &lt;b&gt;)</a></p></div>';
+      '<a href="#stop-whatsapp">Deny all from whatsapp (Family &lt;b&gt;)</a></p></div>';
     expect(html).toContain(told);
     expect(html.indexOf(told)).toBeLessThan(html.indexOf('<ol class="waits">'));
     expect(html).toContain('<details id="stop-whatsapp">');
@@ -462,11 +462,11 @@ describe('Read it', () => {
     expect(rows(html)).toHaveLength(1);
     expect(html).not.toContain('Read it');
     expect(html).toContain('Your hub has no approval secret, so you cannot read or allow a message here.');
-    // With one message there is no "Stop all", so the page does not speak of it.
-    expect(html).not.toMatch(/stop all/i);
+    // With one message there is no "Deny all", so the page does not speak of it.
+    expect(html).not.toMatch(/deny all/i);
     await hub.put({ from: 'whatsapp' });
     expect((await hub.page()).html).toContain(
-      'says how to add one. You can still <a href="#stops">stop all from one bot</a>.</p>',
+      'says how to add one. You can still <a href="#stops">deny all from one bot</a>.</p>',
     );
     const response = await hub.press('/owner/waiting/read', { id: stored.id });
     expect(response.status).toBe(409);
@@ -474,7 +474,7 @@ describe('Read it', () => {
   });
 });
 
-describe('Stop all', () => {
+describe('Deny all', () => {
   it('denies each message of that bot, one log entry each, and changes no rule', async () => {
     let written = 0;
     const hub = await world({
@@ -487,7 +487,7 @@ describe('Stop all', () => {
     for (let n = 0; n < 12; n += 1) mine.push(await hub.put({ from: 'whatsapp' }));
     const other = await hub.put({ from: 'calendar' });
     const { html } = await hub.page();
-    expect(html).toContain('<summary>Stop all 12 from whatsapp</summary>');
+    expect(html).toContain('<summary>Deny all 12 from whatsapp</summary>');
     // A bot with one message has no such form.
     expect(html).not.toContain('from calendar</summary>');
     const entries = (await hub.store.readLog()).length;
@@ -527,7 +527,7 @@ describe('Stop all', () => {
     for (let n = 0; n < 2; n += 1) await hub.put({ from: 'whatsapp' });
     const { html } = await hub.page();
     const hint = '<p class="hint">This changes no rule: whatsapp can still write.</p>';
-    expect(html).toContain(`${hint}\n<button type="submit">Stop all 2</button>`);
+    expect(html).toContain(`${hint}\n<button type="submit">Deny all 2</button>`);
   });
 
   it('does nothing until the owner ticks the box, and says so', async () => {
@@ -538,9 +538,9 @@ describe('Stop all', () => {
       const response = await hub.press('/owner/waiting/stop', { ...form, ...more });
       expect(response.status).toBe(400);
       const html = await response.text();
-      expect(html).toContain('Nothing was stopped. <a href="#stop-whatsapp">Tick the box</a> to deny what waits from whatsapp.');
-      expect(html).toContain('<title>bobo: nothing was stopped</title>');
-      expect(html).toContain('<details id="stop-whatsapp" open>\n<summary>Stop all 2 from whatsapp</summary>');
+      expect(html).toContain('Nothing was denied. <a href="#stop-whatsapp">Tick the box</a> to deny what waits from whatsapp.');
+      expect(html).toContain('<title>bobo: nothing was denied</title>');
+      expect(html).toContain('<details id="stop-whatsapp" open>\n<summary>Deny all 2 from whatsapp</summary>');
     }
     expect(await hub.store.listPending()).toHaveLength(2);
   });
@@ -578,9 +578,9 @@ describe('Stop all', () => {
     const many = STOP_AT_ONCE + 5;
     for (let n = 0; n < many; n += 1) await hub.put({ from: 'whatsapp' });
     const { html } = await hub.page();
-    expect(html).toContain(`<summary>Stop ${String(STOP_AT_ONCE)} of the ${String(many)} from whatsapp</summary>`);
+    expect(html).toContain(`<summary>Deny ${String(STOP_AT_ONCE)} of the ${String(many)} from whatsapp</summary>`);
     const response = await hub.press('/owner/waiting/stop', { ...stopForm(html, 'whatsapp'), stop: 'yes' });
-    expect(await response.text()).toContain('<summary>Stop all 5 from whatsapp</summary>');
+    expect(await response.text()).toContain('<summary>Deny all 5 from whatsapp</summary>');
   });
 
   it('is only for the owner, from a page of this hub, as a form', async () => {

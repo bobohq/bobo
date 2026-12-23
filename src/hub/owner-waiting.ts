@@ -38,7 +38,7 @@ import { FORM_PAGE_HEADERS, withWaitingCount } from './page';
 export const WAITING_SHOWN = 10;
 
 /**
- * The most one press on "Stop" denies. More than a bot can have waiting, but
+ * The most one press on "Deny all" denies. More than a bot can have waiting, but
  * a hub from before that limit may hold more.
  */
 export const STOP_AT_ONCE = 50;

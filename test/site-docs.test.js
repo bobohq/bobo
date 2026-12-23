@@ -1392,7 +1392,7 @@ describe('docs pages: answering a held message', () => {
     const waitingPage = read('src/hub/owner-waiting-page.ts');
     expect(waitingPage).toContain('>Read it</button>');
     expect(waitingPage).toContain('<h1>Waiting for you</h1>');
-    expect(waitingPage).toContain('<summary>Stop ${which} from ${name}</summary>');
+    expect(waitingPage).toContain('<summary>Deny ${which} from ${name}</summary>');
     // The same on the other pages, and no page says any more that there is no such page.
     expect(text(written['getting-started'])).toContain('At most 20 messages of one bot can wait: the next one is blocked until you answer some.');
     expect(text(written['limits'])).toContain('At most 20 messages of one bot can wait for you, even if it sends many at once.');

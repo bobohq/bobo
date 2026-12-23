@@ -154,6 +154,6 @@ describe('a bot that buries the owner', () => {
     // Another bot's message still reaches the owner.
     expect(await hub.send('muse', 'finance', 'invoices', 'A new invoice')).toMatchObject({ status: 'held' });
     const owner = await hub.signInOwner();
-    expect(await home(hub, owner)).toContain('<summary>Stop all 20 from planner</summary>');
+    expect(await home(hub, owner)).toContain('<summary>Deny all 20 from planner</summary>');
   });
 });

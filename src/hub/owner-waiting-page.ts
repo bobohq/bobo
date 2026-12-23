@@ -55,7 +55,7 @@ export interface WaitingView {
 
 const messages = (count: number): string => `${String(count)} message${count === 1 ? '' : 's'}`;
 
-/** What became of a press on "Stop". */
+/** What became of a press on "Deny all". */
 export function stoppedNote(from: string, denied: number, names?: BotNames): Said {
   const bot = escapeHtml(called(from, names));
   return {
@@ -70,8 +70,8 @@ export const stopFailedNote = (from: string, denied: number, asked: number, name
 });
 
 export const notTickedNote = (from: string, names?: BotNames): Said => ({
-  title: 'nothing was stopped',
-  warn: `<p>Nothing was stopped. <a href="#${stopId(from)}">Tick the box</a> to deny what waits from ${escapeHtml(called(from, names))}.</p>`,
+  title: 'nothing was denied',
+  warn: `<p>Nothing was denied. <a href="#${stopId(from)}">Tick the box</a> to deny what waits from ${escapeHtml(called(from, names))}.</p>`,
 });
 
 export const GONE_NOTE: Said = {
@@ -112,13 +112,13 @@ function stopForm(bot: WaitingBot, view: WaitingView): string {
   const some = bot.ids.length;
   const which = some === bot.waiting ? `all ${String(some)}` : `${String(some)} of the ${String(bot.waiting)}`;
   return `<details id="${stopId(bot.id)}"${bot.id === view.unfold ? ' open' : ''}>
-<summary>Stop ${which} from ${name}</summary>
+<summary>Deny ${which} from ${name}</summary>
 <form method="post" action="${STOP_PATH}">
 <input type="hidden" name="from" value="${escapeHtml(bot.id)}">
 <input type="hidden" name="ids" value="${escapeHtml(bot.ids.join(' '))}">
 <label class="tick"><input type="checkbox" name="stop" value="yes" required>Yes, deny ${which}. None of them is delivered.</label>
 <p class="hint">This changes no rule: ${name} can still write.</p>
-<button type="submit">Stop ${which}</button>
+<button type="submit">Deny ${which}</button>
 </form>
 </details>`;
 }
@@ -140,12 +140,12 @@ function tooMany(view: WaitingView): string {
       .map((bot) => {
         const name = escapeHtml(called(bot.id, view.names));
         const has = bot.waiting === MAX_WAITING_PER_BOT ? `${most} waiting, the most` : `${String(bot.waiting)} waiting, more than the ${most}`;
-        return `<p>${name} has ${has} one bot may have. Until you answer some, new ones are blocked. <a href="#${stopId(bot.id)}">Stop all from ${name}</a></p>`;
+        return `<p>${name} has ${has} one bot may have. Until you answer some, new ones are blocked. <a href="#${stopId(bot.id)}">Deny all from ${name}</a></p>`;
       })
       .join('')}</div>\n`;
   }
   return view.canRead && view.bots.length > 0 && view.rows.length > SHORT_LIST
-    ? '<p><a class="jump" href="#stops">Too many? Stop all from one bot</a></p>\n'
+    ? '<p><a class="jump" href="#stops">Too many? Deny all from one bot</a></p>\n'
     : '';
 }
 
@@ -191,7 +191,7 @@ ${
     ? ''
     : '<p class="warn">Your hub has no approval secret, so you cannot read or allow a message here. On Cloudflare, ' +
       gettingStarted('cloudflare-secrets', 'step 2 of Getting started') +
-      ` says how to add one.${bots.length === 0 ? '' : ' You can still <a href="#stops">stop all from one bot</a>.'}</p>\n`
+      ` says how to add one.${bots.length === 0 ? '' : ' You can still <a href="#stops">deny all from one bot</a>.'}</p>\n`
 }${tooMany(view)}<ol class="waits">
 ${rows.map((row, at) => rowItem(row, view, at === 0)).join('\n')}
 </ol>${

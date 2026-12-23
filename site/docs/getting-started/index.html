@@ -37,7 +37,7 @@
       <div><dt>It takes</dt><dd>About 15 minutes, once. In our own walk the commands ran in under two minutes, and the reading and pasting we estimated.</dd></div>
       <div><dt>You end with</dt><dd>Your own hub, on the free plan, and two bots that talk through it. You run it from your phone: you sign in with a passkey, send your rule file, make your bots' keys, read the log and, with Telegram, answer held messages.</dd></div>
     </dl>
-    <p>You need a computer once, to set it up. It is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest. Steps 3 to 5 also show how to do each from the terminal instead.</p>
+    <p>You need a computer once, to set it up. It is for steps 1 and 2: putting the hub on Cloudflare and giving it its secrets. Your phone can do the rest. If your bots run on this computer, <a href="#cloudflare-where">two of the steps are quicker here</a>.</p>
     <p>On Windows, open <strong>PowerShell</strong>, not Command Prompt: its lines start with <code>PS</code>. If yours do not, type <code>powershell</code> and press Enter.</p>
     <p>Get the code and install it once:</p>
     <pre tabindex="0" data-code="sh"><code>git clone https://github.com/bobohq/bobo
@@ -101,14 +101,15 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     </figure>
     <p>The first two lines print nothing: they only keep the address and the token for later. After each of the other two, wrangler says <strong>Success!</strong> and names the secret.</p>
     <p><code>T</code> holds the setup token while this terminal is open. You do not have to keep it anywhere: when you need setup again, make a new one the same way. The approval secret is never shown, and you never need it.</p>
-    <details class="other-way">
-    <summary>Do steps 3 to 5 from the terminal instead</summary>
-    <p>From the terminal, steps 3 to 5 can also run as one command, <code>npm run setup</code>. It asks for your rule file, makes the keys and the passkey link, and prints each bot's address and key ready to paste. It takes the setup token from <code>T</code> and never shows it.</p>
-    <div class="shells">
-    <pre tabindex="0" data-code="sh"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup</code></pre>
-    <pre tabindex="0" data-code="powershell"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup</code></pre>
+    <div class="callout" data-kind="note">
+      <strong id="cloudflare-where">Steps 3 to 5: on your phone or on this computer?</strong>
+      <p>Your hub ends up the same either way. Pick by where things are needed:</p>
+      <ul>
+        <li><strong>Step 3 on your phone.</strong> The passkey is how you sign in and answer held messages later, so it belongs on the phone you carry.</li>
+        <li><strong>Steps 4 and 5 on this computer, if your bots run here,</strong> as Claude Code, Codex and Cursor do. <a href="#cloudflare-both">One command</a> does both steps, and the keys are already where the bots need them.</li>
+        <li><strong>Steps 4 and 5 on your phone for any other bot.</strong> You paste and tap, and type nothing in a terminal.</li>
+      </ul>
     </div>
-    </details>
     </li>
 
     <li>
@@ -132,8 +133,8 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     </div>
     </div>
     <details class="other-way">
-    <summary>Do step 3 from the terminal instead</summary>
-    <p>Ask the hub from the terminal for a link that adds your passkey. It works once, for 15 minutes, and it is also how you add a new phone later.</p>
+    <summary>From the terminal: to add another phone later</summary>
+    <p>The page above adds the first passkey only. For another phone, ask the hub for a link that adds one. It works once, for 15 minutes.</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
     <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X POST "$HUB/setup/owner-link" -H "authorization: Bearer $T"</code></pre>
@@ -149,7 +150,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <div class="beside">
     <div>
     <p>Name one bot in it for each agent you will connect, such as <code>claude-code</code> and <code>codex</code>, and give them a rule. For those two, the file is ready in <a href="#first-two">your first two bots</a>. Or start from <code>node/rules.example.yaml</code> in the repository and rename its two bots, or from a recipe in <a href="/cookbook/">the cookbook</a>. <a href="/docs/rule-file/">The rule file</a> explains every field.</p>
-    <p>On your phone, open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file.</p>
+    <p><strong>On your phone:</strong> open <strong>Your hub</strong>, paste the file into the box under <strong>Your rule file</strong>, and press <strong>Put in use</strong>. The page then lists the bots in the file.</p>
     </div>
     <figure class="shot" data-screen="phone">
       <div class="screen"><img src="/steps/step-4-rule-file.png" width="528" height="1143" loading="lazy" alt="The page Your hub on a phone, scrolled down to the heading Your rule file. The file for claude-code and codex is pasted into the box, and the button Put in use is below it. The recording shows the way there, from the link Your hub, and then presses Put in use. It ends on the words: Your rule file is in use. Below them are the address for your bots and the two bots from the file, claude-code and codex, each with the words No key yet and a button Make a key.">
@@ -162,8 +163,13 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     </div>
     </div>
     <details class="other-way">
-    <summary>Do step 4 from the terminal instead</summary>
-    <p>Here the file is <code>my-rules.yaml</code>:</p>
+    <summary><span id="cloudflare-both">From the terminal: steps 4 and 5 at once, for bots on this computer</span></summary>
+    <p>In the terminal of step 2, run <code>npm run setup</code>. It asks for the path of your rule file, makes a key for each bot, and prints each bot's address and key ready to paste. It takes the setup token from <code>T</code> and never shows it. Step 5 is then done: go on to <a href="#cloudflare-connect">step 6</a>.</p>
+    <div class="shells">
+    <pre tabindex="0" data-code="sh"><code>BOBO_HUB=$HUB BOBO_SETUP_TOKEN=$T npm run setup -- --no-passkey</code></pre>
+    <pre tabindex="0" data-code="powershell"><code>$env:BOBO_HUB = $HUB; $env:BOBO_SETUP_TOKEN = $T; npm run setup -- --no-passkey</code></pre>
+    </div>
+    <p>To send only a changed rule file, here <code>my-rules.yaml</code>, and make no keys:</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary @my-rules.yaml</code></pre>
     <pre tabindex="0" data-code="powershell"><code>curl.exe -s -X PUT "$HUB/setup/rules" -H "authorization: Bearer $T" --data-binary "@my-rules.yaml"</code></pre>
@@ -185,12 +191,12 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     </figure>
     <div>
     <p>Then press <strong>Back to your hub</strong>: the bot now says <strong>Has a key</strong>. Do the same for the next bot. A bot that has a key gets a new one only when you tick <strong>The old key stops working</strong>: the new key replaces it.</p>
-    <p>A key made on the phone has to reach the bot. For an agent on your computer, such as Claude Code or Codex, making the key in the terminal there saves carrying it across.</p>
+    <p>A key made on the phone has to reach the bot. For a bot on your computer, such as Claude Code or Codex, make it in the terminal there instead.</p>
     <p>A bot that signs in with OAuth needs no key: see step 6.</p>
     </div>
     </div>
     <details class="other-way">
-    <summary>Do step 5 from the terminal instead</summary>
+    <summary>From the terminal: one key, for a bot on this computer</summary>
     <p>Put a bot's name from the rule file in place of <code>&lt;bot-id&gt;</code>, once for each bot. Asking again gives the bot a new key, and the old one stops working.</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s -X POST "$HUB/setup/bots/&lt;bot-id&gt;/key" -H "authorization: Bearer $T"</code></pre>
@@ -222,7 +228,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     </div>
     </div>
     <details class="other-way">
-    <summary>Do step 7 from the terminal instead</summary>
+    <summary>From the terminal: the log as JSON</summary>
     <p>Read the log from the terminal. The first message is <code>allow</code>, the second <code>block</code>, and <code>check.ok</code> is <code>true</code>, which means no entry was changed.</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s "$HUB/setup/log" -H "authorization: Bearer $T"</code></pre>
@@ -255,7 +261,7 @@ $b = [byte[]]::new(32); [Security.Cryptography.RandomNumberGenerator]::Create().
     <pre tabindex="0" data-code="sh"><code>npx wrangler secret put TELEGRAM_BOT_TOKEN</code></pre>
     <p>Then pair your chat on your phone. On <strong>Your hub</strong>, under <strong>Notices on Telegram</strong>, tap <strong>Pair Telegram</strong>, open the link, press Start in Telegram, and come back and tap <strong>Done</strong>. The bot says hello in your chat. From then on, each held message gets a notice there with Allow and Deny buttons. It names the two bots and the topic, never what the message says.</p>
     <details class="other-way">
-    <summary>Do the pairing from the terminal instead</summary>
+    <summary>From the terminal: pairing without signing in</summary>
     <p>Call <code>POST /setup/telegram/start</code>, which answers with the link, and then <code>POST /setup/telegram/finish</code>:</p>
     <div class="shells">
     <pre tabindex="0" data-code="sh"><code>curl -s -X POST "$HUB/setup/telegram/start" -H "authorization: Bearer $T"

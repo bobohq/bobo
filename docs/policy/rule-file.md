@@ -141,11 +141,11 @@ An answer shape limits what a reply can carry at all, which is stronger than sca
 
 | Shape | A reply fits when it is | Fits | Does not fit |
 | --- | --- | --- | --- |
-| `yes-no` | `yes` or `no` | `Yes` | `Yes, the balance is 4,210` |
+| `yes-no` | `yes` or `no`, in English or in Hebrew (`כן`, `לא`) | `Yes` | `Yes, the balance is 4,210` |
 | `number` | one number: an optional `-`, digits, and an optional `.` with more digits, 15 digits at most | `4210`, `-3.5` | `4,210`, `4210 NIS` |
 | `time-window` | `HH:MM-HH:MM`, with an optional `YYYY-MM-DD` and a space in front; the end is after the start | `14:00-15:30`, `2026-12-03 14:00-15:30` | `after lunch` |
 
-Space around the reply and letter case are ignored, and the reply is delivered in its plain form: ` Yes ` arrives as `yes`. A reply that does not fit is blocked. When several rules cover the message, the reply must fit every answer shape among them.
+Space around the reply and letter case are ignored, and the reply is delivered in its plain form: ` Yes ` arrives as `yes`, and so does `כן`. A reply that does not fit is blocked. When several rules cover the message, the reply must fit every answer shape among them.
 
 A reply with no answer shape is free text. The detectors still run on it.
 

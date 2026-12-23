@@ -35,9 +35,15 @@ export const RING_TIMEOUT_MS = 5000;
 /** Rings to one bot are at least this far apart. */
 export const QUIET_MS = 5000;
 
-/** What a ring says, besides the bot and the time. Fixed text of the hub's, never a bot's. */
+/**
+ * What a ring says, besides the bot and the time. Fixed text of the hub's,
+ * never a bot's. For a hosted bot this is often its whole prompt. A bot told
+ * only to read its inbox reads the question and answers in its own window, so
+ * the hint says where an answer has to go.
+ */
 export const RING_HINT =
-  'You have a new message in bobo. Call the "inbox" tool on your bobo connector to read it.';
+  'You have a new message in bobo. Read it with the "inbox" tool on your bobo connector. If it asks you ' +
+  'something, answer with the "reply" tool: what you write here does not reach the bot that asked.';
 
 /** IPv4 ranges that are not public: [first octets, prefix length]. */
 const PRIVATE_V4: readonly [number, number, number][] = [

@@ -33,7 +33,7 @@ import { PRODUCT_NAME } from './brand';
 import { compareRuleFiles, withName, type BotId } from '../policy';
 import { escapeHtml, PAGE_HEADERS, PAGE_STYLE, showHidden } from './approval-page';
 import { nameForm, renameBot, typedName } from './bot-names';
-import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH } from './doorbell';
+import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH, RING_HINT } from './doorbell';
 import type { DoorbellKeeper } from './doorbell-keep';
 import { hasKey, registerBot } from './keys';
 import { isBotId } from './names';
@@ -177,8 +177,9 @@ ${doorbellForm(id, true)}
 <button type="submit">Remove doorbell</button>
 </form>`;
   });
+  // Some webhooks pass on only the owner's own words, not what a ring says.
   const off = doorbells.on
-    ? ''
+    ? `<p>If the webhook wants words of its own, paste these:</p>\n<pre>${escapeHtml(RING_HINT)}</pre>\n`
     : '<p>Doorbells cannot be set on this page: your hub has no approval secret to seal their keys with.</p>\n';
   return `<h2>Doorbells</h2>\n${intro}\n${off}${each.filter((part) => part !== '').join('\n')}\n`;
 }

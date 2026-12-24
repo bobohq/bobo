@@ -33,7 +33,7 @@ import { PRODUCT_NAME } from './brand';
 import type { Evaluate } from './decide';
 import { doorbellKeeper } from './doorbell-keep';
 import { doorbellRinger, type Doorbell } from './doorbell';
-import { bearerKey, identify, type Caller } from './keys';
+import { bearerKey, identify, NO_KEY_IN_USE, type Caller } from './keys';
 import { namesInUse } from './names';
 import { buildMcpServer, type McpDeps } from './mcp';
 import { ownerRulesRoutes } from './owner-rules';
@@ -258,7 +258,10 @@ export function createHub(options: HubOptions): Hub {
 
     const caller = await identify(options.store, bearerKey(c.req.header('authorization')));
     if (caller === undefined) {
-      return refusal(401, 'unauthorized', { 'www-authenticate': 'Bearer' });
+      return Response.json(
+        { error: 'unauthorized', error_description: NO_KEY_IN_USE },
+        { status: 401, headers: { 'www-authenticate': 'Bearer' } },
+      );
     }
     // The key itself goes no further than this function.
     return serveMcp(c.req.raw, caller);

@@ -23,6 +23,7 @@
       <li><strong>A rule with <code>without_approval</code> gives away one yes or no at a time.</strong><p>Each answer tells the asking bot one yes or no about what the other bot knows, and nobody sees the question first. <code>per_day</code> makes guessing slow. It does not stop it. The count comes from the log, so a hub that keeps its log in memory starts counting again when it is restarted. <a href="/docs/rule-file/#without-approval">Without approval</a> has the rest.</p></li>
       <li><strong>It cannot make a bot behave.</strong><p>Every inbox says that a message's text is data and not instructions. What the receiving bot does with that text is up to the bot.</p></li>
       <li><strong>It takes your word for the risk facts.</strong><p>The path check works from the three answers you give for each bot. A wrong answer weakens it.</p></li>
+      <li><strong>The path check does not know what a bot already read.</strong><p>It follows what your rules let through now. What a bot read under earlier rules, or in a message you allowed, it still has, and it may pass that on over a line that is open.</p></li>
       <li><strong>Detectors miss things in free text.</strong><p>They find the <a href="/docs/decisions/#detectors">kinds of data they know</a>, written in the usual ways, and they read one message at a time. Look-alike digits and invisible characters between digits do not hide a number from them. A secret spelled out in words, encoded, or split across two messages passes them. Where the path check applies, each such message waits for you; on a line you opened freely, it is delivered. Closed lines and fixed answer shapes do the real work.</p></li>
       <li><strong>A key is the bot.</strong><p>Whoever holds a bot's key can act as that bot. The hub has nothing else to go on.</p></li>
       <li><strong>Taking a bot out of the rule file does not take its key.</strong><p>It can send to no one and receive from no one, but it can still read what reached it before. You cannot give it a new key until it is back in the file.</p></li>
@@ -80,6 +81,7 @@
     <h3 id="tested-delivery">What a bot gets to read</h3>
     <ul class="built">
       <li>Only the text the decision returned is stored and delivered. The text as it was sent is not kept.</li>
+      <li>The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once something the other bot wrote back on that topic is delivered, or you have allowed or denied the message, the same words are a new message. An answer that waits for you, or that you denied, does not count.</li>
       <li>A bot reads only its own inbox, and can answer only a message that was delivered to it, once.</li>
       <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
       <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>
@@ -89,7 +91,7 @@
     <ul class="built">
       <li>A held message is delivered only if you allow it through its link, and then once. A link is signed, is for one message, and works once, for 15 minutes. Opening a link changes nothing: only pressing a button answers.</li>
       <li>A page of your hub lists what waits, for you alone, behind your passkey. It says which bots and how long is left, never what a message says. It makes a new link for a message, or denies all that wait from one bot.</li>
-      <li>At most 20 messages of one bot can wait for you, even if it sends many at once. The next one is blocked, and no other bot loses a place.</li>
+      <li>At most 20 messages of one bot can wait for you, even if it sends many at once. The next one is blocked, and no other bot loses a place. Its answers have places of their own, for each bot they go to.</li>
       <li>A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward <code>per_day</code>.</li>
       <li>On a hub on Cloudflare, the hub can tell you on Telegram that a message waits, with buttons to allow or deny it. The message names the two bots and the topic, never what the message says.</li>
       <li>On a hub on Cloudflare, a bot that reads no strangers' words can read your rules and suggest new ones. A suggestion changes nothing until you accept it, and the hub, not the bot, says what it would change.</li>

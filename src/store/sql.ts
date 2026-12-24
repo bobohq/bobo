@@ -20,6 +20,7 @@ import type {
   BotRecord,
   HeldInfo,
   InboxPage,
+  InboxSide,
   KvEntry,
   KvPage,
   LogEntry,
@@ -27,9 +28,11 @@ import type {
   LogPage,
   LogReason,
   SaveResult,
+  SentAs,
   SettleResult,
   Store,
   StoredMessage,
+  Unanswered,
   WaitingLimit,
 } from './types';
 
@@ -91,6 +94,8 @@ const SCHEMA = [
    )`,
   `CREATE INDEX IF NOT EXISTS messages_inbox ON messages (to_bot, state, arrival)`,
   `CREATE INDEX IF NOT EXISTS messages_state ON messages (state, arrival)`,
+  // Finds what a bot sent in the last minutes, however much it sent before.
+  `CREATE INDEX IF NOT EXISTS messages_sent ON messages (from_bot, sent_at)`,
   // What is kept with a held message, in a table of its own so that a
   // database made before approvals existed needs no change. The row stays
   // after the owner's answer.
@@ -163,6 +168,10 @@ function oneOf<const T extends string>(row: SqlRow, column: string, allowed: rea
 }
 
 const flag = (value: boolean): number => (value ? 1 : 0);
+
+/** A limit that is not a number shows nothing. One past what SQLite counts in shows everything. */
+const wholeLimit = (limit: number): number =>
+  Number.isNaN(limit) ? 0 : Math.min(Math.max(0, Math.floor(limit)), Number.MAX_SAFE_INTEGER);
 
 function botIn(row: SqlRow): BotRecord {
   return {
@@ -412,7 +421,7 @@ export class SqlStore implements Store {
       // and anything that cannot be stored exactly throws here.
       const values = messageValues(message);
       const held = heldValues(message);
-      const { id, in_reply_to: answers, from, sent_at: at } = message;
+      const { id, in_reply_to: answers, kind, from, to, sent_at: at } = message;
       const limit = message.state === 'pending' ? most?.waiting : undefined;
 
       const result = await this.#commit(event, () => {
@@ -425,8 +434,12 @@ export class SqlStore implements Store {
         ) {
           return 'already_replied';
         }
-        if (limit !== undefined && this.#count(`${COUNT_WAITING} AND m.from_bot = ?`, [at, from]) >= limit) {
-          return 'too_many_waiting';
+        if (limit !== undefined) {
+          const waiting =
+            kind === 'message'
+              ? this.#count(`${COUNT_WAITING} AND m.from_bot = ? AND m.kind = 'message'`, [at, from])
+              : this.#count(`${COUNT_WAITING} AND m.from_bot = ? AND (m.kind = 'message' OR m.to_bot = ?)`, [at, from, to]);
+          if (waiting >= limit) return 'too_many_waiting';
         }
         this.#db.query(INSERT_MESSAGE, values);
         if (held !== undefined) {
@@ -462,21 +475,21 @@ export class SqlStore implements Store {
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
     return this.#answer(() => {
       if (!isExact(bot)) return [];
-      // A limit that is not a number shows nothing. One past what SQLite
-      // counts in shows everything.
-      const limit = Number.isNaN(page.limit)
-        ? 0
-        : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
+      const limit = wholeLimit(page.limit);
 
       // The cursor counts only if it is a message in this bot's own inbox.
-      // Anything else starts from the oldest.
-      let after = 0;
-      if (page.after !== undefined && isExact(page.after)) {
-        const [cursor] = this.#db.query(
-          `SELECT arrival FROM messages WHERE id = ? AND to_bot = ? AND state = 'delivered'`,
-          [page.after, bot],
-        );
-        if (cursor !== undefined) after = integerIn(cursor, 'arrival');
+      // Without one, the newest page is read from its end and turned round.
+      const after = page.after === null ? 0 : this.#arrival(bot, page.after);
+      if (after === undefined) {
+        return this.#db
+          .query(
+            `${SELECT_MESSAGE}
+             WHERE m.to_bot = ? AND m.state = 'delivered'
+             ORDER BY m.arrival DESC LIMIT ?`,
+            [bot, limit],
+          )
+          .map(messageIn)
+          .reverse();
       }
       return this.#db
         .query(
@@ -487,6 +500,83 @@ export class SqlStore implements Store {
         )
         .map(messageIn);
     });
+  }
+
+  /** The place of a message in `bot`'s own inbox. `undefined` for any other id. */
+  #arrival(bot: BotId, id: string | undefined): number | undefined {
+    if (id === undefined || !isExact(id)) return undefined;
+    const [row] = this.#db.query(
+      `SELECT arrival FROM messages WHERE id = ? AND to_bot = ? AND state = 'delivered'`,
+      [id, bot],
+    );
+    return row === undefined ? undefined : integerIn(row, 'arrival');
+  }
+
+  countInbox(bot: BotId, side: InboxSide): Promise<number> {
+    return this.#answer(() => {
+      if (!isExact(bot)) return 0;
+      const before = 'before' in side;
+      const arrival = this.#arrival(bot, before ? side.before : side.after);
+      if (arrival === undefined) return 0;
+      const [row] = this.#db.query(
+        before
+          ? `SELECT COUNT(*) AS n FROM messages WHERE to_bot = ? AND state = 'delivered' AND arrival < ?`
+          : `SELECT COUNT(*) AS n FROM messages WHERE to_bot = ? AND state = 'delivered' AND arrival > ?`,
+        [bot, arrival],
+      );
+      return row === undefined ? 0 : integerIn(row, 'n');
+    });
+  }
+
+  listUnanswered(bot: BotId, among: number, than?: string): Promise<Unanswered[]> {
+    return this.#answer(() => {
+      if (!isExact(bot)) return [];
+      return this.#db
+        .query(
+          `SELECT m.id, m.sent_at, COALESCE(m.arrival > (SELECT arrival FROM messages WHERE id = ?), 0) AS later
+           FROM (SELECT id, kind, sent_at, arrival FROM messages
+                 WHERE to_bot = ? AND state = 'delivered'
+                 ORDER BY arrival DESC LIMIT ?) m
+           WHERE m.kind = 'message'
+             AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.in_reply_to = m.id)
+           ORDER BY m.arrival`,
+          [than !== undefined && isExact(than) ? than : null, bot, wholeLimit(among)],
+        )
+        .map((row) => ({
+          id: textIn(row, 'id'),
+          sent_at: textIn(row, 'sent_at'),
+          ...(flagIn(row, 'later') ? { later: true as const } : {}),
+        }));
+    });
+  }
+
+  findSent(same: SentAs, since: string): Promise<StoredMessage[]> {
+    return this.#answer(() => {
+      if (!isExact(same.from) || !isExact(same.to) || !isExact(same.topic)) return [];
+      return this.#db
+        .query(
+          `${SELECT_MESSAGE}
+           WHERE m.from_bot = ? AND m.sent_at >= ? AND m.to_bot = ? AND m.topic = ? AND m.text_json = ?
+             AND m.kind = 'message' AND m.state IN ('delivered', 'pending')
+           ORDER BY m.arrival DESC`,
+          [same.from, since, same.to, same.topic, JSON.stringify(same.text)],
+        )
+        .map(messageIn);
+    });
+  }
+
+  heardBack(messageId: string): Promise<boolean> {
+    return this.#answer(
+      () =>
+        isExact(messageId) &&
+        this.#exists(
+          `SELECT 1 FROM messages sent JOIN messages back
+             ON back.to_bot = sent.from_bot AND back.state = 'delivered' AND back.arrival > sent.arrival
+           WHERE sent.id = ? AND back.from_bot = sent.to_bot AND back.topic = sent.topic
+           LIMIT 1`,
+          messageId,
+        ),
+    );
   }
 
   listPending(): Promise<StoredMessage[]> {
@@ -544,10 +634,7 @@ export class SqlStore implements Store {
 
   readLogBackward(page: LogPage): Promise<LogEntry[]> {
     return this.#answer(() => {
-      // As in listInbox: a limit that is not a number shows nothing.
-      const limit = Number.isNaN(page.limit)
-        ? 0
-        : Math.min(Math.max(0, Math.floor(page.limit)), Number.MAX_SAFE_INTEGER);
+      const limit = wholeLimit(page.limit);
       if (page.before !== undefined && Number.isNaN(page.before)) return [];
       const before =
         page.before === undefined

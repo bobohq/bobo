@@ -17,6 +17,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { NO_KEY_IN_USE } from '../src/hub/keys';
 import { call } from './helpers/hub';
 import { softPasskey } from './helpers/passkey';
 import { startWorkers, type RunningWorkers } from './helpers/worker';
@@ -399,6 +400,15 @@ describe('OAuth on the Workers runtime: staying connected, and ending it', () =>
     });
     expect(wrong.status).toBe(401);
     expect(wrong.headers.get('www-authenticate')).toContain('resource_metadata=');
+    // In plain words, the same for a key that was replaced and one that never was.
+    const said = await wrong.text();
+    expect(JSON.parse(said)).toEqual({ error: 'invalid_token', error_description: NO_KEY_IN_USE });
+    const never = await workers.fetch('/mcp', {
+      method: 'POST',
+      headers: { authorization: 'Bearer never-a-key', 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect([never.status, await never.text()]).toEqual([401, said]);
   });
 
   it('keeps a browser off the MCP endpoint, whatever its credential', async () => {

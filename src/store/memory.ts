@@ -6,15 +6,18 @@ import { nextEntry } from './log';
 import type {
   BotRecord,
   InboxPage,
+  InboxSide,
   KvEntry,
   KvPage,
   LogEntry,
   LogEvent,
   LogPage,
   SaveResult,
+  SentAs,
   SettleResult,
   Store,
   StoredMessage,
+  Unanswered,
   WaitingLimit,
 } from './types';
 
@@ -74,7 +77,12 @@ export class MemoryStore implements Store {
         return { saved: false, why: 'already_replied' };
       }
       if (most !== undefined && message.state === 'pending') {
-        const waiting = this.#messages.filter((m) => m.from === message.from && waitsAt(m, message.sent_at));
+        const waiting = this.#messages.filter(
+          (m) =>
+            m.from === message.from &&
+            waitsAt(m, message.sent_at) &&
+            (m.kind === 'message' || (message.kind === 'reply' && m.to === message.to)),
+        );
         if (waiting.length >= most.waiting) return { saved: false, why: 'too_many_waiting' };
       }
       // The entry first: if it cannot be written, the message is not stored.
@@ -95,10 +103,57 @@ export class MemoryStore implements Store {
   }
 
   listInbox(bot: BotId, page: InboxPage): Promise<StoredMessage[]> {
-    const inbox = this.#messages.filter((m) => m.to === bot && m.state === 'delivered');
-    const cursor = page.after === undefined ? -1 : inbox.findIndex((m) => m.id === page.after);
-    const limit = Math.max(0, Math.floor(page.limit));
-    return Promise.resolve(structuredClone(inbox.slice(cursor + 1, cursor + 1 + limit)));
+    const inbox = this.#inbox(bot);
+    const limit = Number.isNaN(page.limit) ? 0 : Math.min(Math.max(0, Math.floor(page.limit)), inbox.length);
+    const cursor = inbox.findIndex((m) => m.id === page.after);
+    // From the first message on, from the one after the cursor on, or the newest ones.
+    const start = page.after === null ? 0 : cursor === -1 ? inbox.length - limit : cursor + 1;
+    return Promise.resolve(structuredClone(inbox.slice(start, start + limit)));
+  }
+
+  countInbox(bot: BotId, side: InboxSide): Promise<number> {
+    const inbox = this.#inbox(bot);
+    const at = inbox.findIndex((m) => m.id === ('before' in side ? side.before : side.after));
+    if (at === -1) return Promise.resolve(0);
+    return Promise.resolve('before' in side ? at : inbox.length - at - 1);
+  }
+
+  async listUnanswered(bot: BotId, among: number, than?: string): Promise<Unanswered[]> {
+    const answered = new Set(this.#messages.map((m) => m.in_reply_to));
+    const place = this.#messages.findIndex((m) => m.id === than);
+    const later = new Set(place === -1 ? [] : this.#messages.slice(place + 1).map((m) => m.id));
+    return (await this.listInbox(bot, { limit: among }))
+      .filter((m) => m.kind === 'message' && !answered.has(m.id))
+      .map(({ id, sent_at }) => ({ id, sent_at, ...(later.has(id) ? { later: true as const } : {}) }));
+  }
+
+  findSent(same: SentAs, since: string): Promise<StoredMessage[]> {
+    const found = this.#messages.filter(
+      (m) =>
+        m.kind === 'message' &&
+        m.from === same.from &&
+        m.to === same.to &&
+        m.topic === same.topic &&
+        m.text === same.text &&
+        m.sent_at >= since &&
+        (m.state === 'delivered' || m.state === 'pending'),
+    );
+    return Promise.resolve(structuredClone(found.reverse()));
+  }
+
+  heardBack(messageId: string): Promise<boolean> {
+    const place = this.#messages.findIndex((m) => m.id === messageId);
+    const first = this.#messages[place];
+    return Promise.resolve(
+      first !== undefined &&
+        this.#messages
+          .slice(place + 1)
+          .some((m) => m.state === 'delivered' && m.from === first.to && m.to === first.from && m.topic === first.topic),
+    );
+  }
+
+  #inbox(bot: BotId): StoredMessage[] {
+    return this.#messages.filter((m) => m.to === bot && m.state === 'delivered');
   }
 
   listPending(): Promise<StoredMessage[]> {

@@ -356,6 +356,72 @@ describe('playground: a question on one line', () => {
     expect(hop.decision.outcome).toBe('ask');
     expect(hop.decision.reasons).toContainEqual({ code: 'path_check' });
     expect(approvalOf(hop)?.why).toContain('hears strangers through');
+    expect(approvalOf(hop)?.caption).toContain('with what your other bots pass on');
+  });
+});
+
+describe('playground: private data through another bot', () => {
+  it('says who hears the secrets, and from whom', () => {
+    const rules = {
+      bots: {
+        everyday: { reads_untrusted: true, holds_sensitive: false, acts_outside: true },
+        calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+        money: { reads_untrusted: false, holds_sensitive: true, acts_outside: false },
+      },
+      rules: [
+        { from: 'everyday', to: 'calendar', decision: 'allow' },
+        { from: 'calendar', to: 'money', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    const hop = judgeUnder(
+      rules,
+      { kind: 'reply', from: 'calendar', to: 'everyday', topic: 'when', text: 'On Monday.' },
+      BOT_NAMES,
+    );
+    expect(approvalOf(hop)?.why).toBe(
+      'The rule is set to Allow, but Everyday bot reads strangers and Calendar bot hears secrets from Money bot.',
+    );
+  });
+
+  it('names the bot it sets out from, not only the one that passes it on', () => {
+    const none = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
+    const rules = {
+      bots: {
+        web: { ...none, reads_untrusted: true },
+        money: { ...none, holds_sensitive: true },
+        clerk: none,
+        calendar: none,
+        everyday: { ...none, acts_outside: true },
+      },
+      rules: [
+        { from: ['web', 'money'], to: 'clerk', decision: 'allow' },
+        { from: 'clerk', to: 'calendar', decision: 'allow' },
+        { from: 'calendar', to: 'everyday', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    const names = { ...BOT_NAMES, web: 'Web bot', clerk: 'Clerk' };
+    const hop = judgeUnder(rules, { kind: 'message', from: 'calendar', to: 'everyday', topic: 'when', text: 'Now.' }, names);
+    expect(approvalOf(hop)?.why).toBe(
+      'The rule is set to Allow, but Calendar bot hears strangers through Web bot and Clerk and Calendar bot hears secrets from Money bot through Clerk.',
+    );
+  });
+
+  it('says "could hear" where the hold itself keeps the strangers away', () => {
+    const rules = {
+      bots: {
+        calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+        web: { reads_untrusted: true, holds_sensitive: false, acts_outside: false },
+        money: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
+      },
+      rules: [
+        { from: 'calendar', to: 'web', answer: 'yes-no', decision: 'allow' },
+        { from: 'calendar', to: 'money', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    const hop = judgeUnder(rules, { kind: 'message', from: 'calendar', to: 'money', topic: 'when', text: 'Now?' }, { ...BOT_NAMES, web: 'Web bot' });
+    expect(approvalOf(hop)?.why).toBe(
+      'The rule is set to Allow, but Calendar bot could hear strangers through Web bot and Money bot holds secrets.',
+    );
   });
 });
 

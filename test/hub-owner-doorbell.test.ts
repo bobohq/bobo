@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { createHub, newEnrollLink, registerBot, SESSION_COOKIE } from '../src/hub/index';
-import type { Doorbell } from '../src/hub/doorbell';
+import { escapeHtml } from '../src/hub/page';
+import { RING_HINT, type Doorbell } from '../src/hub/doorbell';
 import { SETUP_PAGE_PATH } from '../src/hub/owner-setup';
 import { putRulesInUse } from '../src/hub/registration';
 import { parseRuleFile } from '../src/hub/rules';
@@ -153,6 +154,16 @@ describe('doorbells on the owner setup page', () => {
 
     await deliver();
     expect(bell.rings).toEqual([{ url: URL_, authorization: `Bearer ${KEY}` }]);
+  });
+
+  it('gives the owner words to paste into a trigger that wants its own, the same as a ring says', async () => {
+    const { signIn, page } = await world();
+    const html = await page(await signIn());
+    expect(html).toContain('If the webhook wants words of its own, paste these:');
+    expect(html).toContain(`<pre>${escapeHtml(RING_HINT)}</pre>`);
+    // A hub that cannot set doorbells here has no use for them.
+    const off = await world({ secret: undefined });
+    expect(await off.page(await off.signIn())).not.toContain('paste these');
   });
 
   it('replaces or removes a doorbell only when the owner ticks it, and logs each change', async () => {

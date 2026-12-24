@@ -38,8 +38,8 @@ import { FORM_PAGE_HEADERS, withWaitingCount } from './page';
 export const WAITING_SHOWN = 10;
 
 /**
- * The most one press on "Deny all" denies. More than a bot can have waiting, but
- * a hub from before that limit may hold more.
+ * The most one press on "Deny all" denies. A bot can have more waiting, since
+ * its answers to each other bot have places of their own: then it takes a second press.
  */
 export const STOP_AT_ONCE = 50;
 
@@ -61,12 +61,18 @@ const byDeadline = async (store: Store, now: Date): Promise<Waiting[]> =>
 
 /** The bots with more than one message waiting, the one with the most first. */
 function botsToStop(waiting: readonly Waiting[]): WaitingBot[] {
-  const byBot = new Map<string, string[]>();
-  for (const { from, id } of waiting) byBot.set(from, [...(byBot.get(from) ?? []), id]);
+  const byBot = new Map<string, Waiting[]>();
+  for (const message of waiting) byBot.set(message.from, [...(byBot.get(message.from) ?? []), message]);
   return [...byBot]
-    .filter(([, ids]) => ids.length > 1)
+    .filter(([, all]) => all.length > 1)
     .sort(([, a], [, b]) => b.length - a.length)
-    .map(([id, ids]) => ({ id, waiting: ids.length, ids: ids.slice(0, STOP_AT_ONCE) }));
+    .map(([id, all]) => {
+      const answers = new Map<string, number>();
+      for (const { kind, to } of all) if (kind === 'reply') answers.set(to, (answers.get(to) ?? 0) + 1);
+      const own = all.filter(({ kind }) => kind === 'message').length;
+      const ids = all.slice(0, STOP_AT_ONCE).map((message) => message.id);
+      return { id, waiting: all.length, own, answers: [...answers].map(([to, count]) => ({ to, count })), ids };
+    });
 }
 
 export function ownerWaitingRoutes(deps: OwnerWaitingDeps): Hono {

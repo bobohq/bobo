@@ -45,7 +45,7 @@ async function waiting() {
   const hub = await startAttackHub();
   const owner = await hub.signInOwner();
   const ids: string[] = [];
-  for (let n = 0; n < 2; n += 1) ids.push((await hub.send('planner', 'notes', 'journal', 'Dear diary')).message_id ?? '');
+  for (let n = 0; n < 2; n += 1) ids.push((await hub.send('planner', 'notes', 'journal', `Dear diary, day ${String(n)}`)).message_id ?? '');
   const forms = [
     [READ, { id: ids[0] ?? '' }],
     [STOP, { from: 'planner', ids: ids.join(' '), stop: 'yes' }],
@@ -140,10 +140,16 @@ describe('the waiting page, for the owner', () => {
 });
 
 describe('a bot that buries the owner', () => {
+  it('takes one place for the same message, however often it is sent', async () => {
+    const hub = await startAttackHub();
+    await Promise.all(Array.from({ length: 30 }, () => hub.send('planner', 'notes', 'journal', 'read me')));
+    expect(await hub.store.listPending()).toHaveLength(1);
+  });
+
   it('fills its own 20 places and no more, and no other bot loses one', async () => {
     const hub = await startAttackHub();
     const receipts: Receipt[] = await Promise.all(
-      Array.from({ length: 30 }, () => hub.send('planner', 'notes', 'journal', 'read me')),
+      Array.from({ length: 30 }, (_, n) => hub.send('planner', 'notes', 'journal', `read me ${String(n)}`)),
     );
     expect(receipts.filter((receipt) => receipt.status === 'held')).toHaveLength(20);
     expect(receipts.filter((receipt) => receipt.reasons.includes('too_many_waiting'))).toHaveLength(10);

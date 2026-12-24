@@ -139,7 +139,11 @@ describe('two bots exchange a message', () => {
       },
     ]);
     const again = await call(finance, 'reply', { message_id: sent['message_id'], text: 'no' });
-    expect(again).toEqual({ status: 'blocked', reasons: ['already_replied'] });
+    expect(again).toEqual({
+      status: 'blocked',
+      reasons: ['already_replied'],
+      help: expect.stringContaining('it takes one answer') as unknown,
+    });
     expect((await inbox(calendar)).messages).toHaveLength(1);
   });
 
@@ -148,8 +152,9 @@ describe('two bots exchange a message', () => {
     for (const text of ['one', 'two', 'three']) {
       await call(calendar, 'send', { ...budgetQuestion, text });
     }
-    const first = await inbox(finance, { limit: 2 });
+    const first = await inbox(finance, { after: 'oldest', limit: 2 });
     expect(first.messages.map((m) => m.text)).toEqual(['one', 'two']);
+    expect(first).toMatchObject({ newer: 1 });
     const rest = await inbox(finance, { after: first.next_after });
     expect(rest.messages.map((m) => m.text)).toEqual(['three']);
     const none = await inbox(finance, { after: rest.next_after });
@@ -409,7 +414,11 @@ describe('the real policy', () => {
       message_id: sent['message_id'],
       text: 'Yes, the balance is 4,210',
     });
-    expect(answer).toEqual({ status: 'blocked', reasons: ['answer_shape'] });
+    expect(answer).toEqual({
+      status: 'blocked',
+      reasons: ['answer_shape'],
+      help: expect.stringContaining('allow only a short form') as unknown,
+    });
     expect((await inbox(calendar)).messages).toEqual([]);
     expect(JSON.stringify(pipelineOnly(await store.readLog()))).not.toContain('4,210');
   });

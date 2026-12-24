@@ -6,7 +6,7 @@
 // A use that finds no room is not counted and writes nothing, except the
 // first one in a window, which marks the window so that the caller can log
 // that one and stay quiet about the rest. A flood past the limit therefore
-// costs one read per request and fills nothing.
+// costs one read per limit and request, and fills nothing.
 
 import { sha256Hex, type Store } from '../store';
 import { oneAtATime } from './cap';
@@ -28,9 +28,9 @@ export type Taken =
   | { ok: true }
   | {
       ok: false;
-      /** The limit that had no room. */
+      /** The limit that had no room. Of more than one, the one whose window ends last. */
       limit: Limit;
-      /** Milliseconds since the epoch: when its window ends. */
+      /** Milliseconds since the epoch: when its window ends, so when no limit is full any more. */
       retryAt: number;
       /** Whether this is the first use refused in that window. */
       first: boolean;
@@ -92,24 +92,28 @@ const writeCount = (count: Count): string =>
 
 /**
  * Counts one use against every limit in `uses`, or against none: if any of
- * them has no room, nothing is counted and the first full one is returned.
+ * them has no room, nothing is counted, and of the full ones the one that
+ * ends last is returned: waiting for an earlier one would not make room.
  * Uses are checked one at a time per store, so two that arrive together
  * cannot both take the last place.
  */
 export function take(store: Store, now: number, uses: readonly Use[]): Promise<Taken> {
   return oneAtATime(store, async () => {
     const counts: { use: Use; count: Count; until: number }[] = [];
+    let full: (typeof counts)[number] | undefined;
     for (const use of uses) {
       const { windowMs, max } = use.limit;
       const window = Math.floor(now / windowMs);
       const until = (window + 1) * windowMs;
       const count = readCount(await store.kvGet(keyOf(use), now), window, max);
-      if (count.count >= max) {
-        const first = !count.refused;
-        if (first) await store.kvPut(keyOf(use), writeCount({ ...count, refused: true }), until);
-        return { ok: false, limit: use.limit, retryAt: until, first };
-      }
-      counts.push({ use, count, until });
+      if (count.count < max) counts.push({ use, count, until });
+      else if (full === undefined || until > full.until) full = { use, count, until };
+    }
+    if (full !== undefined) {
+      const { use, count, until } = full;
+      const first = !count.refused;
+      if (first) await store.kvPut(keyOf(use), writeCount({ ...count, refused: true }), until);
+      return { ok: false, limit: use.limit, retryAt: until, first };
     }
     for (const { use, count, until } of counts) {
       await store.kvPut(keyOf(use), writeCount({ ...count, count: count.count + 1 }), until);

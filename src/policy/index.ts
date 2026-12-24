@@ -5,7 +5,7 @@
 /** Version of the rule model. Bump on a change that makes rule files already written invalid, or mean something else. */
 export const POLICY_VERSION = 1;
 
-export { evaluate, exposedOf } from './evaluate';
+export { evaluate, exposedOf, reachOf, type Reach } from './evaluate';
 export { peersOf } from './peers';
 export { botNameProblem, MAX_BOT_NAME, takenBy, type BotNameProblem } from './bot-name';
 export { checkRuleFile, namesOf, type RuleFileCheck } from './validate';

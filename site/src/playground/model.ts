@@ -19,7 +19,6 @@
 import { PRODUCT_NAME } from '../../../src/hub/brand';
 import {
   evaluate,
-  exposedOf,
   type Decision,
   type DetectorName,
   type Evaluation,
@@ -304,18 +303,21 @@ const removedFrom = (decision: Decision): DetectorName[] =>
 const riskOf = (hop: Hop): string => {
   const { message, rules, names } = hop;
   const pair = [message.from, message.to] as const;
-  // The engine counts a bot that strangers' words reach through other bots as
-  // reading them too, so the explanation does.
-  const exposure = exposedOf(rules);
-  const reader =
-    pair.find((bot) => rules.bots[bot]?.reads_untrusted === true) ??
-    pair.find((bot) => exposure.has(bot)) ??
-    message.from;
-  const via = exposure.get(reader);
+  // The engine also counts what other bots can pass on, and says who passes
+  // what on to whom, so the explanation does.
+  const passed = (what: 'strangers_words' | 'private_data') =>
+    hop.decision.reasons.flatMap((reason) => (reason.code === 'passed_on' && reason.what === what ? [reason] : []))[0];
+  const words = passed('strangers_words');
+  const data = passed('private_data');
+  const reader = words?.to ?? pair.find((bot) => rules.bots[bot]?.reads_untrusted === true) ?? message.from;
   const reads =
-    via === undefined
+    words === undefined
       ? `${nameIn(names, reader)} reads strangers`
-      : `${nameIn(names, reader)} hears strangers through ${nameIn(names, via)}`;
+      : `${nameIn(names, reader)} ${words.if_free === true ? 'could hear' : 'hears'} strangers through ${[...new Set([words.source, words.from])].map((bot) => nameIn(names, bot)).join(' and ')}`;
+  if (data !== undefined) {
+    const through = data.from === data.source ? '' : ` through ${nameIn(names, data.from)}`;
+    return `${reads} and ${nameIn(names, data.to)} hears secrets from ${nameIn(names, data.source)}${through}.`;
+  }
   const holder = pair.find((bot) => rules.bots[bot]?.holds_sensitive === true) ?? message.to;
   if (reader !== holder) {
     return `${reads} and ${nameIn(names, holder)} holds secrets.`;
@@ -362,7 +364,9 @@ export const approvalOf = (hop: Hop): Approval | undefined => {
     return {
       text,
       why: `The rule is set to Allow, but ${risk}`,
-      caption: `Held. The rule is set to Allow, but together these two have all three risk facts, so ${PRODUCT_NAME} asks you first.`,
+      caption: hasReason(decision, 'passed_on')
+        ? `Held. The rule is set to Allow, but with what your other bots pass on, these two have all three risk facts, so ${PRODUCT_NAME} asks you first.`
+        : `Held. The rule is set to Allow, but together these two have all three risk facts, so ${PRODUCT_NAME} asks you first.`,
     };
   }
   return {

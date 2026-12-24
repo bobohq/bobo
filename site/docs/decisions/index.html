@@ -62,7 +62,7 @@
   Open to allow: http://127.0.0.1:8787/approvals/...
   Open to deny:  http://127.0.0.1:8787/approvals/...
   The links work until ...</code></pre>
-    <p>Open one in a browser on the machine the hub runs on. The page shows who sent the message, to whom, on what topic, why it waits and its text, with two buttons: Allow and Deny. Either link shows the same page. It is made for a phone and runs no script. Opening the page changes nothing: the message is answered only when you press a button.</p>
+    <p>Open one in a browser on the machine the hub runs on. The page shows who sent the message, to whom, on what topic, why it waits and its text, with two buttons: Allow and Deny. Either link shows the same page. For a reply it also shows the question the reply answers. It is made for a phone and runs no script. Opening the page changes nothing: the message is answered only when you press a button.</p>
     <ul data-list="answering">
       <li>Allow delivers the message to the receiver's inbox, with the text you were shown.</li>
       <li>Deny ends it. It is never delivered, and its text is no longer kept.</li>
@@ -72,7 +72,7 @@
       <li>A held reply is answered the same way. It uses up the one reply to its message, whatever you decide.</li>
       <li>The log gets an entry for each ending: allowed by you, denied by you, or expired.</li>
     </ul>
-    <p>At most 20 messages of one bot can wait for you. The next one is blocked, with the reason <code>too_many_waiting</code>, until you answer some or their 24 hours end. One bot never uses up another's 20.</p>
+    <p>At most 20 messages of one bot can wait for you. The next one is blocked, with the reason <code>too_many_waiting</code>, until you answer some or their 24 hours end. Its answers have places of their own, for each bot they go to. So a bot that asks a lot uses up only the places for answers to itself, never another bot's 20.</p>
     <div class="callout" data-kind="warning">
       <strong>Whoever has a link can give either answer, so do not paste one where others can read it.</strong>
     </div>
@@ -84,7 +84,8 @@
     <h3 id="path-check">The path check</h3>
     <p>A route is dangerous when the sender and the receiver together have all three risk facts: one reads untrusted content, one holds sensitive data, and one acts outside bobo. Text from a stranger could then steer your sensitive data out.</p>
     <p>On such a route an <code>allow</code> becomes <code>ask</code>, and a <code>block</code> stays <code>block</code>. Replies on the route are held too.</p>
-    <p data-claim="through-another-bot">A bot counts as reading untrusted content when you say so, and also when strangers' words can reach it through other bots without you seeing them. A message carries its sender's words. A reply carries the answering bot's words back, unless the rule narrows it to yes or no, a number or a time. A route you approve message by message carries nothing on its own. So a stranger cannot tell one bot to tell a second bot what to ask a third.</p>
+    <p data-claim="through-another-bot">A bot counts as reading untrusted content when you say so, and also when strangers' words can reach it through other bots without you seeing them. A message carries its sender's words. A reply carries the answering bot's words back, unless the rule narrows it to yes or no, a number or a time. Even then it counts when private data can reach the answering bot too, because a stranger can have told it which of that data to give. A route you approve message by message carries nothing on its own. So a stranger cannot tell one bot to tell a second bot what to ask a third.</p>
+    <p data-claim="private-data-through-another-bot">Private data is followed the same way. A bot counts as holding sensitive data when another bot's private data can reach it without you seeing it, in a message or in any answer. A number or a yes counts here, because it tells something. Only the yes or no that <code>without_approval</code> lets past the path check is not followed further, because you agreed to it on that rule. So when a mail bot asks an assistant, and the assistant can ask your money bot, everything the assistant sends to the mail bot is held for you, its answers too. The mail bot may still ask, and the assistant and the money bot still talk freely. What is held is the last step, into a bot that can act, so most often the text you read is the text that would leave. When the bot that can act may have the private data already, a stranger's words on their way to it are held instead, and the page says so. To free that step, set the line between the assistant and the money bot to <code>ask</code> instead.</p>
 
     <h3 id="without-approval">The one exception: without_approval</h3>
     <p>A rule may carry <code>without_approval</code> with a number, <code>per_day</code>. A question under that rule then passes the path check without you, while fewer than <code>per_day</code> questions from that bot to that bot have passed in the last 24 hours. Its yes or no comes back without you too. The next question is held for you, with the reason <code>daily_cap</code>.</p>

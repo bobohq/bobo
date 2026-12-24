@@ -29,6 +29,20 @@ export function isTopic(value: unknown): value is Topic {
   return typeof value === 'string' && NAME_PATTERN.test(value);
 }
 
+export const NAME_FORM = '1 to 32 lowercase letters, digits and "-", starting with a letter';
+export const TOPIC_EXAMPLE = 'dinner-budget';
+
+/**
+ * How to write a name that was typed as people write: capitals, and one space
+ * or "_" between words. Only a hint for the one who sent it. The hub never
+ * turns one name into another itself: what a rule names is what counts.
+ */
+export function nameHint(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+)*$/.test(value)) return undefined;
+  const written = value.toLowerCase().replaceAll(/[ _]/g, '-');
+  return NAME_PATTERN.test(written) ? written : undefined;
+}
+
 /** What the owner calls each bot that has a name, by id. */
 export type BotNames = ReadonlyMap<string, string>;
 

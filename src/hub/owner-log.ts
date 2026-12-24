@@ -21,10 +21,10 @@
 
 import { Hono, type Context } from 'hono';
 
-import type { LogEntry, Store } from '../store';
+import type { LogEntry, LogReason, Store } from '../store';
 import { verifyLogPage } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { reasonInWords } from './approval-page';
+import { reasonsInWords } from './approval-page';
 import { called, type BotNames } from './names';
 import { isOwner, OWNER_PATH } from './owner';
 import { escapeHtml, FORM_PAGE_HEADERS, page, showHidden, sign, when, type Outcome } from './page';
@@ -53,9 +53,14 @@ const OUTCOME: Record<Outcome, string> = {
 /** The stamp of a decision, as the docs name it. */
 const STAMP: Record<Outcome, string> = { allow: 'Passed', ask: 'Held', block: 'Refused' };
 
-/** What an entry's line shows. Something other than a decision has none: its line is plain. */
+/** Whether a bot only sent again what already went through or waits. */
+const isRepeat = (event: { reasons: readonly LogReason[] }): boolean =>
+  event.reasons.some((reason) => reason.code === 'duplicate');
+
+/** What an entry's line shows. Something other than a decision has none, and neither has a repeat: its line is plain. */
 function outcomeOf({ event }: LogEntry): Outcome | undefined {
   if (event.type !== 'decision' && event.type !== 'approval') return undefined;
+  if (isRepeat(event)) return undefined;
   // What the hub does not know is shown as what it was: not let through.
   return Object.hasOwn(OUTCOME, event.outcome) ? event.outcome : 'block';
 }
@@ -71,9 +76,11 @@ export function entryInWords(entry: LogEntry, names?: BotNames): { said: string;
       const what = event.kind === 'reply' ? 'A reply' : 'A message';
       const to = event.to === null ? 'no bot it could name' : bot(event.to);
       const topic = event.topic === null ? '' : ` on &quot;${shown(event.topic)}&quot;`;
+      // The first one went through or waits, so "blocked" would sound like a fault.
+      const became = isRepeat(event) ? 'it was not sent again' : OUTCOME[outcomeOf(entry) ?? 'block'];
       return {
-        said: `${what} from ${bot(event.from)} to ${to}${topic}: ${OUTCOME[outcomeOf(entry) ?? 'block']}.`,
-        why: event.reasons.map((reason) => escapeHtml(reasonInWords(reason, event.outcome, now))),
+        said: `${what} from ${bot(event.from)} to ${to}${topic}: ${became}.`,
+        why: reasonsInWords(event.reasons, event.outcome, now).map(escapeHtml),
       };
     }
     case 'approval': {

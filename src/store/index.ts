@@ -15,6 +15,7 @@ export type {
   DecisionEvent,
   HeldInfo,
   InboxPage,
+  InboxSide,
   KvEntry,
   KvPage,
   LogEntry,
@@ -22,8 +23,10 @@ export type {
   LogPage,
   LogReason,
   SaveResult,
+  SentAs,
   SettleResult,
   Store,
   StoredMessage,
+  Unanswered,
   WaitingLimit,
 } from './types';

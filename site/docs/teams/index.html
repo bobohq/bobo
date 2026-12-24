@@ -24,7 +24,7 @@
       <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 4L4 14l9.5 4L18 28z"/><path d="M28 4L13.5 18"/></svg>Can it act for you: send, post, pay, ship?</li>
     </ul>
     <p>A bot that does all three is one clever message away from trouble. A stranger writes to it, and it has both the secret and the means to send it out. So give each bot a smaller job. The bot that reads your mail does not hold your card. The bot that holds your card does not read strangers.</p>
-    <p data-claim="path-check">Then connect them through bobo. When the sender and the receiver of a message hold all three between them, the hub holds that message for you, even where your rule says allow. That is <a href="/docs/decisions/#path-check">the path check</a>. The one way past it is a rule you write yourself, and it lets only a few yes-or-no questions a day through.</p>
+    <p data-claim="path-check">Then connect them through bobo. When the sender and the receiver of a message hold all three between them, the hub holds that message for you, even where your rule says allow. That is <a href="/docs/decisions/#path-check">the path check</a>. It also counts what your other bots can pass on to either of them: when private data is there only that way, it holds what goes into the bot that can act. The one way past it is a rule you write yourself, and it lets only a few yes-or-no questions a day through.</p>
 
     <h2 id="who-asks-whom">Say who may ask whom, and about what</h2>
     <p>Each rule in your <a href="/docs/rule-file/">rule file</a> names a sender, a receiver and the topics it covers, and says what happens: <code>allow</code>, <code>ask</code> or <code>block</code>.</p>
@@ -47,7 +47,7 @@
       <li>Your answer decides that one message. It changes no rule, and the next message on the same route is held again.</li>
       <li>A hub on your own machine prints the links in its terminal. A hub on Cloudflare can also tell you on Telegram, with Allow and Deny buttons.</li>
     </ul>
-    <p>The bots are told too. A bot learns of a message when it reads its inbox. A bot that has just asked something can wait up to 25 seconds for the answer. A bot can also have a <a href="/docs/limits/#tested">doorbell</a>: the hub calls an address of the bot's when a message is delivered to it, without the message's text, its sender or its topic.</p>
+    <p>The bots are told too. A bot learns of a message when it reads its inbox. A bot that has just asked something can wait up to 25 seconds for the answer. A bot can also have a <a href="/docs/limits/#tested">doorbell</a>: the hub calls an address of the bot's when a message is delivered to it, without the message's text, its sender or its topic. The call tells the bot to read its inbox and to answer with <code>reply</code>. If the bot's webhook passes on only words you typed there, <strong>Your hub</strong> shows the words to paste.</p>
 
     <h2 id="teams">Three teams to start from</h2>
     <p>Each of these is a recipe in the cookbook, with a map to try it on. Here is the heart of each rule file. The recipe has the whole file, with notes, and says what speaks for and against it. The map above each file is drawn from it: a line shows what your rule says, and its stamp is what the policy engine decides for a first message on that line.</p>

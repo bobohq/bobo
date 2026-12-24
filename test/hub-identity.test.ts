@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PRODUCT_NAME } from '../src/hub/brand';
 import { botsInRuleFile, generateKey, hashKey, identify, registerBot } from '../src/hub/index';
-import { bearerKey, constantTimeEqual } from '../src/hub/keys';
+import { bearerKey, constantTimeEqual, NO_KEY_IN_USE } from '../src/hub/keys';
 import { MemoryStore } from '../src/store/index';
 import { BOTS, HUB_URL, startHub } from './helpers/hub';
 
@@ -112,7 +112,19 @@ describe('the MCP endpoint refuses', () => {
     const response = await app.fetch(post({}));
     expect(response.status).toBe(401);
     expect(response.headers.get('www-authenticate')).toBe('Bearer');
-    expect(await response.json()).toEqual({ error: 'unauthorized' });
+    expect(await response.json()).toEqual({ error: 'unauthorized', error_description: NO_KEY_IN_USE });
+    expect(NO_KEY_IN_USE).toBe(
+      "No key in use came with this request. A bot's old key stops working when it gets a new one. The owner can make a new key on the setup page of the hub.",
+    );
+  });
+
+  it('a request with a replaced key, in the same words as a key that never was', async () => {
+    const { app, store, keys } = await startHub();
+    await registerBot(store, { id: 'calendar', facts: { reads_untrusted: false, holds_sensitive: false, acts_outside: true } });
+    const old = await app.fetch(post({ authorization: `Bearer ${keys.calendar}` }));
+    const never = await app.fetch(post({ authorization: `Bearer ${generateKey()}` }));
+    expect(old.status).toBe(401);
+    expect(await old.text()).toBe(await never.text());
   });
 
   it('a request with a wrong key, in the same words as no key', async () => {

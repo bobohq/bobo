@@ -96,6 +96,19 @@ for (const [name, make] of adapters) {
       for (let n = 0; n < 3; n += 1) expect((await take(store, START, [{ limit: THREE, subject: 'b' }])).ok).toBe(true);
     });
 
+    it('names the full limit that ends last, so that waiting it out makes room', async () => {
+      const store = make();
+      const both = [
+        { limit: THREE, subject: 'a' },
+        { limit: { ...ONE_HOUR_FIVE, max: 3 }, subject: 'a' },
+      ];
+      for (let n = 0; n < 3; n += 1) await take(store, START, both);
+      const refused = await take(store, START, both);
+      expect(refused).toMatchObject({ ok: false, limit: { name: 'test-hour' }, retryAt: START + HOUR, first: true });
+      expect(await take(store, START, both)).toMatchObject({ limit: { name: 'test-hour' }, first: false });
+      expect(await take(store, START + HOUR, both)).toEqual({ ok: true });
+    });
+
     it('keeps one record per limit and subject, however many windows pass', async () => {
       const store = make();
       for (let minute = 0; minute < 50; minute += 1) {
@@ -224,8 +237,10 @@ async function pipeline(rateLimits?: RateLimits) {
     ...(rateLimits === undefined ? {} : { rateLimits }),
   };
   const caller = (id: BotName): Caller => ({ id, facts: BOTS[id] });
+  let sends = 0;
+  // Words of their own: the same message twice within minutes is one message.
   const send = (from: BotName, to: unknown = 'grok') =>
-    submit(deps, caller(from), { kind: 'message', to, topic: 'ping', text: 'hello' });
+    submit(deps, caller(from), { kind: 'message', to, topic: 'ping', text: `hello ${String((sends += 1))}` });
   return { store, clock, deps, caller, send };
 }
 
@@ -233,7 +248,11 @@ describe("a bot's rate limit", () => {
   it('blocks the 31st send in a minute with rate_limited, by default', async () => {
     const { send } = await pipeline();
     for (let n = 0; n < 30; n += 1) expect((await send('instinct')).status).toBe('delivered');
-    expect(await send('instinct')).toEqual({ status: 'blocked', reasons: ['rate_limited'] });
+    expect(await send('instinct')).toEqual({
+      status: 'blocked',
+      reasons: ['rate_limited'],
+      retry_after_seconds: 60,
+    });
   });
 
   it('logs the first block of a window and no more, and the log stays whole', async () => {
@@ -245,11 +264,49 @@ describe("a bot's rate limit", () => {
     expect(log[3]?.event).toMatchObject({
       type: 'decision',
       from: 'instinct',
-      to: null,
+      to: 'grok',
+      topic: 'ping',
       outcome: 'block',
       reasons: [{ code: 'rate_limited', limit: 3, window_seconds: 60 }],
     });
     expect(await verifyLog(log)).toMatchObject({ ok: true });
+  });
+
+  it('names in the log only a receiver the hub can name, and for a reply the bot it answers', async () => {
+    const last = async (store: Store) => (pipelineOnly(await store.readLog())).at(-1)?.event;
+
+    const odd = await pipeline(SMALL);
+    for (let n = 0; n < 3; n += 1) await odd.send('instinct');
+    await odd.send('instinct', 'Not a bot <b>');
+    expect(await last(odd.store)).toMatchObject({ to: null, topic: null, reasons: [{ code: 'rate_limited' }] });
+
+    // A well-formed id that no bot here has is a name a bot made up.
+    const made = await pipeline(SMALL);
+    for (let n = 0; n < 3; n += 1) await made.send('instinct');
+    await made.send('instinct', 'nobody');
+    expect(await last(made.store)).toMatchObject({ to: null, topic: null, reasons: [{ code: 'rate_limited' }] });
+
+    const answers = await pipeline(SMALL);
+    const { message_id } = await answers.send('instinct');
+    const reply = (id: unknown) =>
+      submit(answers.deps, answers.caller('grok'), { kind: 'reply', in_reply_to: id, text: 'yes' });
+    for (let n = 0; n < 3; n += 1) await reply('nothing');
+    expect(await reply(message_id)).toEqual({ status: 'blocked', reasons: ['rate_limited'], retry_after_seconds: 60 });
+    expect(await last(answers.store)).toMatchObject({
+      kind: 'reply',
+      from: 'grok',
+      to: 'instinct',
+      topic: 'ping',
+      in_reply_to: message_id,
+    });
+
+    // A message the bot did not receive is not named, neither to it nor in the log.
+    const theirs = await pipeline(SMALL);
+    const sent = await theirs.send('instinct');
+    for (let n = 0; n < 4; n += 1) {
+      await submit(theirs.deps, theirs.caller('muse'), { kind: 'reply', in_reply_to: sent.message_id, text: 'yes' });
+    }
+    expect(await last(theirs.store)).toMatchObject({ from: 'muse', to: null, reasons: [{ code: 'rate_limited' }] });
   });
 
   it('stores nothing that a limited bot sent', async () => {
@@ -290,11 +347,30 @@ describe("a bot's rate limit", () => {
     expect((await send('instinct')).status).toBe('delivered');
     expect((await send('instinct')).status).toBe('delivered');
     clock.now += MINUTE;
-    expect(await send('instinct')).toEqual({ status: 'blocked', reasons: ['rate_limited'] });
+    expect(await send('instinct')).toEqual({
+      status: 'blocked',
+      reasons: ['rate_limited'],
+      // The hour that is full began at START.
+      retry_after_seconds: 58 * 60,
+    });
     const last = (pipelineOnly(await store.readLog())).at(-1)?.event;
     expect(last?.reasons).toEqual([{ code: 'rate_limited', limit: 5, window_seconds: 3600 }]);
     clock.now = START + HOUR;
     expect((await send('instinct')).status).toBe('delivered');
+  });
+
+  it('tells a bot that filled the minute and the hour to wait for the hour, and logs each window once', async () => {
+    const { store, send, clock } = await pipeline({ ...SMALL, botPerHour: { ...SMALL.botPerHour, max: 6 } });
+    for (let n = 0; n < 10; n += 1) await send('instinct');
+    clock.now += MINUTE;
+    for (let n = 0; n < 3; n += 1) expect((await send('instinct')).status).toBe('delivered');
+    // Both are full now. After a minute there would still be no room.
+    expect((await send('instinct')).retry_after_seconds).toBe(59 * 60);
+    for (let n = 0; n < 10; n += 1) await send('instinct');
+    const limited = pipelineOnly(await store.readLog()).flatMap(({ event }) =>
+      event.type === 'decision' ? event.reasons.filter((reason) => reason.code === 'rate_limited') : [],
+    );
+    expect(limited.map((reason) => reason['window_seconds'])).toEqual([60, 3600]);
   });
 
   it('blocks, and logs it, when the count cannot be read', async () => {

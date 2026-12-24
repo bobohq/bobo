@@ -261,9 +261,33 @@ export function storeContract(name: string, open: () => Store): void {
       const second = message();
       const third = message();
       for (const stored of [first, second, third]) await save(store, stored);
-      expect(await store.listInbox('finance', { limit: 2 })).toEqual([first, second]);
+      // With no cursor: the newest page, still in the order the messages came.
+      expect(await store.listInbox('finance', { limit: 2 })).toEqual([second, third]);
+      // From the oldest one on, or from a message on: oldest first.
+      expect(await store.listInbox('finance', { after: null, limit: 2 })).toEqual([first, second]);
+      expect(await store.listInbox('finance', { after: first.id, limit: 1 })).toEqual([second]);
       expect(await store.listInbox('finance', { after: second.id, limit: 2 })).toEqual([third]);
       expect(await store.listInbox('finance', { after: third.id, limit: 2 })).toEqual([]);
+    });
+
+    it('counts what lies before and after a message of the inbox, and nothing else', async () => {
+      const store = open();
+      const first = message();
+      const theirs = message({ to: 'assistant' });
+      const held = message({ state: 'pending' });
+      const second = message();
+      const third = message();
+      for (const stored of [first, theirs, held, second, third]) await save(store, stored);
+      expect(await store.countInbox('finance', { before: third.id })).toBe(2);
+      expect(await store.countInbox('finance', { before: first.id })).toBe(0);
+      expect(await store.countInbox('finance', { after: first.id })).toBe(2);
+      expect(await store.countInbox('finance', { after: third.id })).toBe(0);
+      // A message that is not in this bot's inbox says nothing about what is around it.
+      for (const id of [theirs.id, held.id, 'unknown', 'odd\u0000id']) {
+        expect(await store.countInbox('finance', { before: id })).toBe(0);
+        expect(await store.countInbox('finance', { after: id })).toBe(0);
+      }
+      expect(await store.countInbox('assistant', { before: third.id })).toBe(0);
     });
 
     it('reads the limit as a whole number, and shows nothing for one that is not a number', async () => {
@@ -274,20 +298,125 @@ export function storeContract(name: string, open: () => Store): void {
       await save(store, second);
       expect(await store.listInbox('finance', { limit: 0 })).toEqual([]);
       expect(await store.listInbox('finance', { limit: -3 })).toEqual([]);
-      expect(await store.listInbox('finance', { limit: 1.9 })).toEqual([first]);
+      expect(await store.listInbox('finance', { limit: 1.9 })).toEqual([second]);
+      expect(await store.listInbox('finance', { after: null, limit: 1.9 })).toEqual([first]);
       expect(await store.listInbox('finance', { limit: Number.NaN })).toEqual([]);
       expect(await store.listInbox('finance', { limit: Infinity })).toEqual([first, second]);
     });
 
-    it("starts from the oldest when the cursor is not in the bot's inbox", async () => {
+    it("gives the newest page, never the oldest, when the cursor is not in the bot's inbox", async () => {
       const store = open();
+      const old = message();
       const mine = message();
       const theirs = message({ to: 'assistant' });
       const held = message({ state: 'pending' });
-      for (const stored of [mine, theirs, held]) await save(store, stored);
-      expect(await store.listInbox('finance', { after: theirs.id, limit: 10 })).toEqual([mine]);
-      expect(await store.listInbox('finance', { after: held.id, limit: 10 })).toEqual([mine]);
-      expect(await store.listInbox('finance', { after: 'unknown', limit: 10 })).toEqual([mine]);
+      for (const stored of [old, mine, theirs, held]) await save(store, stored);
+      for (const after of [theirs.id, held.id, 'unknown']) {
+        expect(await store.listInbox('finance', { after, limit: 1 })).toEqual([mine]);
+        expect(await store.listInbox('finance', { after, limit: 10 })).toEqual([old, mine]);
+      }
+    });
+
+    it('finds what was sent before with the same words, newest first, if it still stands', async () => {
+      const store = open();
+      const odd = 'say "hi" \u05e9\u05dc\u05d5\u05dd \ud800 \u0000';
+      const at = (minute: number) => `2026-12-01T09:${String(minute).padStart(2, '0')}:00.000Z`;
+      const first = message({ text: odd, sent_at: at(10) });
+      const held = message({ text: odd, sent_at: at(12), state: 'pending' });
+      const others = [
+        message({ text: odd, sent_at: at(5) }),
+        message({ text: `${odd}.`, sent_at: at(11) }),
+        message({ text: odd, sent_at: at(11), topic: 'other' }),
+        message({ text: odd, sent_at: at(11), to: 'assistant' }),
+        message({ text: odd, sent_at: at(11), from: 'assistant' }),
+        message({ text: odd, sent_at: at(11), state: 'denied' }),
+        message({ text: odd, sent_at: at(11), state: 'expired' }),
+        message({ text: odd, sent_at: at(11), kind: 'reply', in_reply_to: 'some-id' }),
+      ];
+      for (const stored of [first, ...others, held]) await save(store, stored);
+      const same = { from: first.from, to: first.to, topic: first.topic, text: odd };
+      expect(await store.findSent(same, at(10))).toEqual([held, first]);
+      expect(await store.findSent(same, at(11))).toEqual([held]);
+      expect(await store.findSent(same, at(13))).toEqual([]);
+      expect(await store.findSent({ ...same, from: 'odd\u0000id' }, at(0))).toEqual([]);
+    });
+
+    it('lists the newest messages of an inbox that its bot has not replied to', async () => {
+      const store = open();
+      const old = message({ sent_at: '2026-12-01T08:00:00.000Z' });
+      const answered = message();
+      const heldAnswer = message();
+      const theirs = message({ to: 'assistant' });
+      const held = message({ state: 'pending' });
+      const question = message({ from: 'finance', to: 'calendar' });
+      const news = message({ kind: 'reply', from: 'calendar', to: 'finance', in_reply_to: question.id });
+      const open1 = message();
+      const all = [old, answered, heldAnswer, theirs, held, question, news, open1];
+      for (const stored of all) await save(store, stored);
+      const reply = (to: StoredMessage, state: StoredMessage['state']) =>
+        message({ kind: 'reply', from: 'finance', to: 'calendar', in_reply_to: to.id, state });
+      await save(store, reply(answered, 'delivered'));
+      await save(store, reply(heldAnswer, 'pending'));
+      expect(await store.listUnanswered('finance', 10)).toEqual([
+        { id: old.id, sent_at: old.sent_at },
+        { id: open1.id, sent_at: open1.sent_at },
+      ]);
+      // Only among the newest: a reply and an answered message take their places too.
+      expect(await store.listUnanswered('finance', 4)).toEqual([{ id: open1.id, sent_at: open1.sent_at }]);
+      expect(await store.listUnanswered('finance', 0)).toEqual([]);
+      expect(await store.listUnanswered('nobody', 10)).toEqual([]);
+    });
+
+    it('marks what arrived after another message, even one in another inbox, and what the owner allowed since', async () => {
+      const store = open();
+      const before = message();
+      const held = heldMessage();
+      const question = message({ from: 'finance', to: 'calendar' });
+      const after = message();
+      for (const stored of [before, held, question, after]) await save(store, stored);
+      const plain = ({ id, sent_at }: StoredMessage) => ({ id, sent_at });
+      expect(await store.listUnanswered('finance', 10, question.id)).toEqual([plain(before), { ...plain(after), later: true }]);
+      await settle(store, held, 'owner_allowed');
+      expect(await store.listUnanswered('finance', 10, question.id)).toEqual([
+        plain(before),
+        { ...plain(after), later: true },
+        { ...plain(held), later: true },
+      ]);
+      for (const than of ['unknown', 'odd\u0000id']) {
+        expect(await store.listUnanswered('finance', 1, than)).toEqual([plain(held)]);
+      }
+    });
+
+    it('knows whether the receiver has written back: delivered, on the topic, and after it', async () => {
+      const store = open();
+      const back = (extra: Partial<StoredMessage> = {}) => message({ from: 'finance', to: 'calendar', ...extra });
+      await save(store, back());
+      const asked = message();
+      await save(store, asked);
+      const held = heldMessage({ from: 'finance', to: 'calendar' });
+      for (const other of [
+        back({ topic: 'other' }),
+        back({ to: 'assistant' }),
+        message({ from: 'assistant', to: 'calendar' }),
+        message(),
+        back({ state: 'denied' }),
+        back({ state: 'expired' }),
+        held,
+      ]) {
+        await save(store, other);
+      }
+      expect(await store.heardBack(asked.id)).toBe(false);
+      // It was sent before other things, and it arrives when the owner allows it.
+      await settle(store, held, 'owner_allowed');
+      expect(await store.heardBack(asked.id)).toBe(true);
+
+      const waits = heldMessage({ topic: 'dinner' });
+      await save(store, waits);
+      expect(await store.heardBack(waits.id)).toBe(false);
+      await save(store, back({ kind: 'reply', in_reply_to: 'some-id', topic: 'dinner' }));
+      expect(await store.heardBack(waits.id)).toBe(true);
+      expect(await store.heardBack('unknown')).toBe(false);
+      expect(await store.heardBack('odd\u0000id')).toBe(false);
     });
 
     it('finds the reply to a message, in whatever state, and nothing for others', async () => {
@@ -542,6 +671,20 @@ export function storeContract(name: string, open: () => Store): void {
         for (const to of ['finance', 'notes', 'finance']) expect(await hold(store, { to })).toMatchObject({ saved: true });
         expect(await hold(store, { to: 'planner' })).toMatchObject({ saved: false });
         expect(await hold(store, { from: 'whatsapp' })).toMatchObject({ saved: true });
+      });
+
+      it('counts answers for each bot they go to, so none of them uses up the places of the others', async () => {
+        const store = open();
+        const answer = (to: string) => hold(store, { kind: 'reply', to, in_reply_to: `asked-${String(Math.random())}` });
+        for (let n = 0; n < 3; n += 1) expect(await answer('inbox')).toMatchObject({ saved: true });
+        expect(await answer('inbox')).toEqual({ saved: false, why: 'too_many_waiting' });
+        expect(await answer('mail')).toMatchObject({ saved: true });
+        // Its own messages have their places still. They count for its answers, whoever those go to.
+        for (let n = 0; n < 2; n += 1) expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await answer('mail')).toEqual({ saved: false, why: 'too_many_waiting' });
+        expect(await answer('notes')).toMatchObject({ saved: true });
+        expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await hold(store)).toEqual({ saved: false, why: 'too_many_waiting' });
       });
 
       it('lets a delivered message through, and counts none', async () => {

@@ -277,11 +277,19 @@ describe('policy evaluate: path check', () => {
 });
 
 describe("policy evaluate: strangers' words through another bot", () => {
-  const held = { outcome: 'ask', reasons: [{ code: 'rule', rule: 2 }, { code: 'path_check' }] };
+  /** Held, and the owner is told which bot passes the words on to the calendar. */
+  const heldBy = (from: string, source = from) => ({
+    outcome: 'ask',
+    reasons: [
+      { code: 'rule', rule: 2 },
+      { code: 'path_check' },
+      { code: 'passed_on', what: 'strangers_words', source, from, to: 'calendar' },
+    ],
+  });
 
   it('counts a bot that an untrusted reader writes to freely as reading untrusted content', () => {
     // whatsapp -> calendar is open, so calendar -> finance joins all three.
-    expect(evaluate(rules, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(held);
+    expect(evaluate(rules, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(heldBy('whatsapp'));
     expect(exposedOf(rules)).toEqual(
       new Map([
         ['whatsapp', undefined],
@@ -301,7 +309,7 @@ describe("policy evaluate: strangers' words through another bot", () => {
       ],
     };
     expect(exposedOf(chain).get('calendar')).toBe('notes');
-    expect(evaluate(chain, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(held);
+    expect(evaluate(chain, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(heldBy('notes', 'whatsapp'));
   });
 
   it('follows a free-text reply back to the bot that asked', () => {
@@ -310,7 +318,7 @@ describe("policy evaluate: strangers' words through another bot", () => {
       rules: [...clean.rules, { from: 'calendar', to: 'whatsapp', topics: ['when'], decision: 'allow' }],
     };
     expect(exposedOf(asked).get('calendar')).toBe('whatsapp');
-    expect(evaluate(asked, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(held);
+    expect(evaluate(asked, message('calendar', 'finance', 'spending', 'How much?'))).toMatchObject(heldBy('whatsapp'));
   });
 
   it.each(['yes-no', 'number', 'time-window'] as const)(

@@ -42,6 +42,14 @@ function run(store: Store, call: Call): Promise<unknown> {
       return store.findReply(...call.args);
     case 'listInbox':
       return store.listInbox(...call.args);
+    case 'countInbox':
+      return store.countInbox(...call.args);
+    case 'listUnanswered':
+      return store.listUnanswered(...call.args);
+    case 'findSent':
+      return store.findSent(...call.args);
+    case 'heardBack':
+      return store.heardBack(...call.args);
     case 'listPending':
       return store.listPending();
     case 'countWaiting':

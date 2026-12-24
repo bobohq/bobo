@@ -32,7 +32,7 @@ import { sha256Hex, type Store } from '../store';
 import { PRODUCT_NAME } from './brand';
 import { compareRuleFiles, withName, type BotId } from '../policy';
 import { nameForm, renameBot, typedName } from './bot-names';
-import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH } from './doorbell';
+import { isDoorbellUrl, MAX_KEY_LENGTH, MAX_URL_LENGTH, RING_HINT } from './doorbell';
 import type { DoorbellKeeper } from './doorbell-keep';
 import { appsOf, MAX_APPS_COUNTED } from './connect';
 import { hasKey, registerBot } from './keys';
@@ -142,7 +142,11 @@ const DOORBELL =
 function doorbellPart(id: string, doorbells: NonNullable<SetupView['doorbells']>): string {
   const state = doorbells.bots[id];
   const fold = (now: string, inside: string, open = false): string =>
-    `\n<details${open ? ' open' : ''}>\n<summary aria-label="Doorbell: ${now}, for ${escapeHtml(id)}">Doorbell: ${now}</summary>\n${DOORBELL}\n${inside}\n</details>`;
+    `\n<details${open ? ' open' : ''}>\n<summary aria-label="Doorbell: ${now}, for ${escapeHtml(id)}">Doorbell: ${now}</summary>\n${DOORBELL}\n${inside}${
+      doorbells.on && state !== 'computer'
+        ? `\n<p class="hint">If the webhook wants words of its own, paste these:</p>\n<pre>${escapeHtml(RING_HINT)}</pre>`
+        : ''
+    }\n</details>`;
   if (state === 'computer') return fold('set', '<p>Set from the computer, so it is changed there.</p>');
   if (!doorbells.on) return '';
   if (state === undefined) return fold('none', doorbellForm(id, false));

@@ -45,7 +45,10 @@ export const DEFAULT_LINK_MS = 15 * 60 * 1000;
 
 /**
  * How many held messages of one bot may wait at a time. One more is blocked,
- * so a bot can neither bury the owner nor use up another bot's places.
+ * so a bot can neither bury the owner nor use up another bot's places. Held
+ * answers are counted for each bot they go to, beside the bot's own messages:
+ * who gets an answer held is the one who asked, and must not cost a bot the
+ * places for what it writes to others. See `WaitingLimit` in the store.
  */
 export const MAX_WAITING_PER_BOT = 20;
 
@@ -313,7 +316,8 @@ export async function showApproval(deps: ApprovalDeps, link: string): Promise<Re
         : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
     const until = new Date(claim.until).toISOString();
     const actions = { allow: await path('allow'), deny: await path('deny') };
-    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime())));
+    const question = message.in_reply_to === undefined ? undefined : await deps.store.getMessage(message.in_reply_to);
+    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime()), question));
   } catch {
     return failed();
   }

@@ -29,14 +29,14 @@ Every message, reply and note passes the same six steps, in this order:
 
 1. **Identify.** The caller's identity comes from its credential only. A name inside a message is never trusted. A bot that sends too often is blocked here: see [Rate limits](#rate-limits).
 2. **Find rule.** Find the owner's rule that covers the message. No matching rule means block.
-3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content.
+3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content, and one that private data can reach that way counts as holding it (`src/policy/path.ts`).
 4. **Content check.** Run the detectors and the `never_leaves` checks on the text.
 5. **Deliver in envelope.** Deliver the message wrapped in an envelope. Bot-supplied text stays untrusted wherever it is shown or stored.
 6. **Log.** Append the outcome to the hash-chained log.
 
 An error during evaluation blocks the message.
 
-A rule may carry `without_approval`, which lets a few yes-or-no questions a day pass the path check without the owner ([docs/policy/rule-file.md](docs/policy/rule-file.md#without-approval)). The policy stays pure: it holds such a question with the reason `daily_cap` until the hub tells it, in `passed_without_approval`, how many have passed from that bot to that bot in the last 24 hours. The hub counts them from its own log (`src/hub/cap.ts`), and counts, decides again and stores one such message at a time, so two that arrive together cannot both take the last place. The count reads the log back from its newest entry and stops at the first entry written more than an hour before the 24 hours began, so its cost grows with the last day's messages and not with the whole log. The hour is room for two requests that overlap, whose entries can be written out of time order by a few seconds; a hub clock that stepped back by more than an hour could make the count miss questions. The one-at-a-time rule holds within one running hub, which is what a Durable Object and the Node entry are.
+A rule may carry `without_approval`, which lets a few yes-or-no questions a day pass the path check without the owner ([docs/policy/rule-file.md](docs/policy/rule-file.md#without-approval)). The policy stays pure: it holds such a question with the reason `daily_cap` until the hub tells it, in `passed_without_approval`, how many have passed from that bot to that bot in the last 24 hours. The hub counts them from its own log (`src/hub/cap.ts`), and counts, decides again and stores one such message at a time, so two that arrive together cannot both take the last place. The count reads the log back from its newest entry and stops at the first entry written more than an hour before the 24 hours began, so its cost grows with the last day's messages and not with the whole log. The hour is room for two requests that overlap, whose entries can be written out of time order by a few seconds; a hub clock that stepped back by more than an hour could make the count miss questions. A yes or no comes back under such a rule only to a question that was counted, or that the owner allowed. The hub finds the question's own log entry, and if it was neither, as when the question passed before the owner wrote the rule, tells the policy so in `question_not_counted`, and the answer is held. The one-at-a-time rule holds within one running hub, which is what a Durable Object and the Node entry are.
 
 The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `reply` both call it, and nothing reaches an inbox any other way.
 
@@ -45,7 +45,7 @@ The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `r
 | 1. Identify | Before `submit()`: see [Sign-in](#sign-in). The sender is the caller. A submission has no field for it. |
 | 2 to 4 | One call to the policy's `evaluate(rules, input)`, which returns a decision: `allow`, `ask` or `block`, the reasons, and the text to deliver after redaction. What it decides is specified in [docs/policy/rule-file.md](docs/policy/rule-file.md). The call goes through `decide()` in `src/hub/decide.ts`, which turns a failure into a block. |
 | 5. Deliver | `allow`: the message is stored as `delivered` and shows in the receiver's inbox. `ask`: it is stored as `pending` and shows nowhere unless the owner allows it: see [Approvals](#approvals). `block`: nothing is stored. |
-| 6. Log | One entry per submission, whatever the outcome, written together with the message: see [The store](#the-store). The one exception: of the sends a rate limit blocks, only the first in a window is logged. |
+| 6. Log | One entry per submission, whatever the outcome, written together with the message if one is stored: see [The store](#the-store). The one exception: of the sends a rate limit blocks, only the first in a window is logged. |
 
 What `submit()` guarantees:
 
@@ -54,11 +54,12 @@ What `submit()` guarantees:
 - **Anything unexpected ends blocked:** the rules fail to load, the policy throws or returns something that is not a well-formed decision, or the store fails. If even the block cannot be logged, the caller gets an error and no receipt. The policy does not fail this way itself; the hub does not rely on that.
 - **A message text is at most 16 KiB** (UTF-8 bytes). A longer one is blocked and logged before the policy is asked.
 - **A bot sends at most 30 a minute and 300 an hour.** Past that, a send is blocked with `rate_limited` before anything else is looked at: see [Rate limits](#rate-limits).
-- **At most 20 messages of one bot wait for the owner at a time.** The next one that would be held is blocked with `too_many_waiting`: see [How many may wait](#how-many-may-wait).
-- **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered. A blocked reply does not use up the one answer. A held reply does, whatever the owner then decides.
-- **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log.
+- **At most 20 messages of one bot wait for the owner at a time.** The next one that would be held is blocked with `too_many_waiting`. Its answers are counted for each bot they go to: see [How many may wait](#how-many-may-wait).
+- **A reply goes back along the message it answers**, on that message's topic. Only the bot the message was delivered to can answer it, a message can be answered once, and a reply cannot itself be answered: the bot that received one gets `reply_to_reply`, and goes on with `send`. An answer to a reply would open a line of talk that no rule covers and no cap counts. A blocked reply does not use up the one answer. A held reply does, whatever the owner then decides.
+- **The same message sent again within 5 minutes is one message.** A bot that got an error or no result does not know whether its message arrived, so it may send it again. If the first one still stands (same sender, receiver, topic and stored text; delivered without the owner, or still waiting for the owner), nothing the receiver wrote back on that topic was delivered since, and the rules of now decide it the same way, the bot gets the first receipt with `duplicate: true`. Nothing is delivered, no doorbell rings, the owner is not asked, and no place under `per_day` is taken. The try counts for the rate limit and is logged with the reason `duplicate`. It is a new message if the rules now decide otherwise, if they now count the question under `without_approval` and did not when it passed, if the owner has allowed or denied the first one, because an approval is for one message only, or if the receiver has written back: its answer, or any other message of it to the sender on that topic, was delivered after the first one. In that last case the same words ask anew, or answer something else, as a second "yes" does, and the old answer must not pass for a new one. Only what was delivered counts, never an answer that is held or was denied, so a bot learns nothing here that its inbox does not show it. The cost: a bot that lost its receipt and sends again after the other one wrote is heard twice.
+- **Names are checked before anything else.** A receiver or topic that is not a well-formed name is refused, and what was given in its place is never written to the log. The hub never turns one name into another: `Dinner budget` is refused, and the error gives the allowed form and says to write `dinner-budget`.
 
-The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule`, `too_large` or `rate_limited`. Which rule matched and which detector fired stay in the log, for the owner.
+The sender gets a receipt: `delivered`, `held` or `blocked`, with reason codes such as `no_rule`, `too_large` or `rate_limited`. Which rule matched and which detector fired stay in the log, for the owner. For a reason a bot can do something about, `send` and `reply` add `help`, a fixed sentence of the hub's (`src/hub/mcp.ts`). When `send` gives `unknown_bot`, `peers` comes with it: the ids `list_peers` shows that bot and no other.
 
 ### The envelope
 
@@ -76,7 +77,7 @@ A delivered message is shown to its receiver in an envelope (`src/hub/envelope.t
 }
 ```
 
-`from`, `topic` and `sender_reads_untrusted` are stated by the hub. `text` is what the sender wrote, and it is data: it travels as one JSON string and is never joined into a sentence of the hub's, so nothing in it can pass for something the hub said. Every inbox page carries the same fixed notice saying so.
+`from`, `topic` and `sender_reads_untrusted` are stated by the hub. `text` is what the sender wrote, and it is data: it travels as one JSON string and is never joined into a sentence of the hub's, so nothing in it can pass for something the hub said. Every inbox page carries the same fixed notice saying so. The notice also says that answering a question in a message is fine, with `reply`.
 
 ## The hub
 
@@ -89,7 +90,7 @@ A bot signs in with a static key, sent as `Authorization: Bearer <key>` on every
 - A key is 32 random bytes, issued by `registerBot()` and shown once. The store keeps only its SHA-256 hash.
 - `identify()` hashes the key it was sent and compares the hash with every registered bot's, in constant time and without stopping at a match.
 - The bot's id comes from that match and from nowhere else. No header, tool argument or message text can name a different bot.
-- A missing or unknown key gets a 401, and the request never reaches the MCP server. A key is accepted only in the `Authorization` header, never in the address.
+- A missing or unknown key gets a 401, and the request never reaches the MCP server. The body says that no key in use came with the request and that the owner can make a new one, in the same words for no key, a wrong key and a replaced one. On Workers the OAuth library answers a request that carries no bearer credential itself, with an empty body. A key is accepted only in the `Authorization` header, never in the address.
 - A request that carries an `Origin` header comes from a web page, not a bot. It is refused with a 403 unless the origin is listed in `allowedOrigins`, which is empty by default.
 - A request body over 128 KiB is refused with a 413 before it is parsed.
 
@@ -183,7 +184,7 @@ A bot stuck in a loop, or anyone who finds the hub's address, could otherwise ma
 | Asking for a sign-in prompt; on Workers also registering an app and opening the connect page | the address it came from | 20 in 10 minutes | `429`, with `Retry-After` |
 | The same | the hub as a whole | 200 an hour | `429`, with `Retry-After` |
 
-- **Every try of a bot counts**, a broken one too. Nothing a limited bot sent is stored. Only the first `rate_limited` block in a window is logged, with the limit it met, so that a loop cannot fill the log. That is the one exception to one entry per submission.
+- **Every try of a bot counts**, a broken one too. Nothing a limited bot sent is stored. The bot is told when to send again, in `retry_after_seconds`: when both limits are full, the end of the later window. Only the first `rate_limited` block in a window is logged, with the limit it met and the receiver, if that is a bot of this hub, so that a loop cannot fill the log. That is the one exception to one entry per submission.
 - **Only what anyone can ask for, and what makes the hub keep a record or fetch an address, is limited before sign-in.** A prompt is kept for five minutes; a registration for 90 days unless used; the connect page may fetch an app's published details. The token endpoint is not limited: it writes nothing unless the code or refresh token it is given is valid.
 - **The address** is the `CF-Connecting-IP` header, which Cloudflare sets on every request a Worker gets. On Node the hub does not know it, so only the hub-wide limit applies there. An address is kept only as a hash, until its window ends.
 - **A count is one record per limit and subject** in the store's key-value space, under `rate:`, and expires with its window. A try that finds no room is not counted and writes nothing, except the first of its window. A record that cannot be read counts as full. Counting is one at a time per hub, so two tries cannot take the last place.
@@ -199,7 +200,7 @@ The endpoint uses the official MCP TypeScript SDK (`@modelcontextprotocol/server
 | `whoami` | yes | Returns the caller's bot id, its display name if it has one, and its three risk facts. |
 | `list_peers` | yes | Returns the bots the caller may send to, by id, with the display name of each that has one, and on which topics. |
 | `send` | no | Sends a message to a bot, by its id, on a named topic, through the pipeline. Returns a receipt. |
-| `inbox` | yes | Returns the caller's delivered messages, oldest first, each in an envelope. It changes nothing: a bot passes the `next_after` cursor to see only newer messages. There is no argument that names another bot's inbox. |
+| `inbox` | yes | Returns the caller's newest delivered messages, in the order they came, each in an envelope: see [The inbox](#the-inbox). It changes nothing. There is no argument that names another bot's inbox. |
 | `wait_for_reply` | yes | Waits up to 25 seconds for the answer to a message the caller sent, and returns it in an envelope as soon as it is delivered. It changes nothing. |
 | `reply` | no | Answers a message from the caller's inbox, through the pipeline. Returns a receipt. |
 
@@ -207,15 +208,30 @@ A bot that strangers' words cannot reach also gets `get_rules` and `propose_rule
 
 `list_peers` returns what the policy's `peersOf(rules, caller)` returns, so it reads the same rules as `evaluate` and the two cannot disagree. It says what the rules open, not what will be delivered: the path check and the content check still run on every message. A bot the caller has no rule for is not listed at all. If the rules cannot be loaded or are invalid, the list is empty.
 
+#### The inbox
+
+`inbox` (`src/hub/envelope.ts`) keeps no record of what a bot has read, so a page has to say enough for a bot that remembers nothing, as one in a new conversation does.
+
+- **Without `after` it is the newest page**: 20 messages, or the 1 to 50 asked for, oldest first within the page. `older` says how many older ones it leaves out.
+- **With `after`, the `next_after` of an earlier page, it is what came after that message.** `newer` says how many follow the page. `after: "oldest"` reads from the first message on.
+- **An `after` that is not a message of the caller's inbox gives the newest page**, with `unknown_after`. It is the same answer whether the id does not exist or is another bot's.
+- **`answered` marks a message the caller has replied to**, whatever became of the reply: it cannot be answered again.
+
 `wait_for_reply` (`src/hub/waiting.ts`) lets the bot that asked get the answer in the same conversation with its owner. It reads the store every half second until the reply to the caller's message is delivered, or until the time it was given runs out: 20 seconds unless it asks for 1 to 25. It answers with one `status`:
 
 | `status` | When |
 | --- | --- |
 | `answered` | The reply was delivered. It comes in the same envelope as in the inbox, with the same notice. |
-| `held` | The message, or its reply, waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
-| `refused` | The owner denied the message or its reply, or its time ran out. |
-| `waiting` | No reply yet. The bot may call again. |
+| `held` | The message waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
+| `denied` | The owner denied the message. |
+| `expired` | The message waited for the owner until its time ran out. The time is compared with the clock, so this is true before the hub has settled it. |
+| `blocked` | The question was delivered, no answer to it was, and the rules as they are now would block any reply to it. Looked at when the call starts and when it ends. |
+| `waiting` | No reply was delivered yet. The bot may call again. |
 | `unknown` | The id is not a message the caller sent: another bot's message, a reply, or no message at all. All of these get the same answer, so the tool says nothing about other bots' messages. |
+
+A reply that is held for the owner, that the owner denied or whose time ran out shows as `waiting`, and takes as long to come back. If it showed as anything else, whether a bot answered at all would tell the asking bot one yes or no, with the owner asked nothing yet. The owner sees such a reply on the [waiting page](#where-the-owner-finds-what-is-waiting).
+
+Two bots that ask each other at once would both wait for nothing. So `inbox_waiting`, with a fixed sentence in `help`, comes with every status but `unknown` when the caller's own inbox holds a message it has not replied to: one of its newest 20, and either sent no longer than 10 minutes before the question or arrived after it, as one does that the owner allows later. Such a message ends a wait early, and each message does that once for one question, because a bot may leave a message unanswered on purpose. The flag comes with an answer too, because a bot that has its answer is about to finish and the other one would go on waiting. What a wait has told of is kept in memory only. If it is lost, a wait ends early once more. With `inbox_waiting` a bot learns nothing its `inbox` would not show it.
 
 The wait is bounded by a count of reads as well as by the clock, so a clock that stands still cannot keep a call open.
 
@@ -254,11 +270,11 @@ Not done yet: writing suggestions and answers to the log. On Node the page shows
 
 A message the policy answers with `ask` is held: stored as `pending`, in no inbox. The owner allows or denies it through a signed link (`src/hub/approvals.ts`). On Workers the hub can tell the owner on Telegram, and on every hub [a page lists what waits](#where-the-owner-finds-what-is-waiting).
 
-What is kept with a held message: who sent it, to whom, the topic, the text as the content check left it, the reasons it was held, and when it expires. A held message waits 24 hours (`holdMs`).
+What is kept with a held message: who sent it, to whom, the topic, the text as the content check left it, the reasons it was held, and when it expires. With the reason `path_check` it keeps what the two bots can have by the rules of that moment: whether strangers' words can be with the sender, whose private data can be with each, and whether the receiver can act. That is for the approval page. The bot's receipt and the log do not carry it. A held message waits 24 hours (`holdMs`).
 
 #### How many may wait
 
-At most 20 messages and replies of one bot may wait at a time (`MAX_WAITING_PER_BOT`). One more that would be held is blocked with `too_many_waiting`, kept nowhere and logged like any block. So a bot in a loop, or a tricked one, cannot bury the owner, and it uses up its own places only: they are counted for each sending bot. A message the rules deliver at once is not counted, and a reply that found no place does not use up the one answer. The store counts in the same step that keeps the message, so messages that arrive together cannot pass the limit. An answer makes room, and so does the end of a message's 24 hours. A hub that held more than 20 for a bot before there was a limit keeps them all, and holds nothing new of that bot until fewer than 20 wait. The limit cannot be changed without changing the code.
+At most 20 messages of one bot may wait at a time (`MAX_WAITING_PER_BOT`). Its replies are counted for each bot they go to: a reply is held while fewer than 20 wait of the bot's own messages and its replies to that same bot together. So a bot that asks a lot, perhaps because a stranger tells it to, uses up the places for answers to itself, and the bot that answers keeps its places for everything else. One more that would be held is blocked with `too_many_waiting`, kept nowhere and logged like any block. So a bot in a loop, or a tricked one, cannot bury the owner, and it uses up no other bot's places for messages, nor for answers to anyone but itself. The price is that more than 20 can wait of a bot that several others ask: up to 20 answers to each. A message the rules deliver at once is not counted, and a reply that found no place does not use up the one answer. The store counts in the same step that keeps the message, so messages that arrive together cannot pass the limit. An answer makes room, and so does the end of a message's 24 hours. A hub that held more than 20 for a bot before there was a limit keeps them all, and holds no new message of that bot until fewer than 20 wait. The limit cannot be changed without changing the code.
 
 #### The links
 
@@ -295,14 +311,14 @@ What each ending does:
 
 #### The page
 
-`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, then why it waits, and until when the page takes an answer and the message waits. The answers come last, below all of it.
+`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, for a reply the question it answers, then why it waits, what allowing it does, and until when the page takes an answer and the message waits. The answers come last, below all of it.
 
 - **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. The two look alike, so that neither is the one to press without reading. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
 - **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the ways they offer once there is nothing to decide lead to `/owner`, what still waits, and to `/owner/log`, which ask for the passkey. They never say how many wait.
 - **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which, and leads to the waiting page, where a new one comes from.
-- **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
+- **Everything a bot wrote or named is escaped,** the question a reply answers included. Markup in a message is text on the page.
 - **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. Left alone are the joiners that some scripts and emoji need (U+200C, U+200D), and a variation selector (U+FE00 to U+FE0F) that follows a character it can act on. The delivered text is unchanged.
-- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.
+- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0. Where the path check holds the message, the page also says what a yes does: that the receiver then has the text, or, if a stranger's words can be with the sender and private data with the receiver already, its own or another bot's, that a stranger may then tell it what to do. If the sender can have private data too, it says both. When other bots are why, another names the rules to set to `ask` to have it come up less.
 - **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer. The signed-in owner's pages and the first-run page send the address only to the hub itself (`same-origin`): without it a browser hides the page's origin, and the hub could not take their forms.
 
 #### Where the owner finds what is waiting
@@ -312,7 +328,7 @@ What each ending does:
 - **Ten rows at most,** the one with the least time left on top, and a count of the rest. A row says who wrote to whom, how long ago and how long is left. It never shows the text, the topic or the reasons: the page is given only ids and times. The text is on the approval page.
 - **Read it** makes the usual link for that message, signed, single-use and for 15 minutes, and answers with a 303 to it. It changes nothing else. A hub without an approval secret lists what waits, says that no message can be read or allowed here, and offers no button for it.
 - **Deny all from a bot** shows when a bot has more than one message waiting. Once the owner ticks the box, each of them is denied, with its own log entry, as a Deny on the approval page would do it. It denies the messages the page listed or counted, never one that came since, 50 at most at a time, and it changes no rule. If the store fails half way, the page says how many were denied, and the rest still wait.
-- **A bot with all its places taken is named** at the top, since its next message that needs an answer is blocked. The way down to its **Deny all** is there too, as it is above any list too long for a phone's first screen.
+- **A bot with all its places taken is named** at the top, since its next message that needs an answer is blocked. So is one with no place left for answers to some bot. The way down to its **Deny all** is there too, as it is above any list too long for a phone's first screen.
 - **Both are forms**, taken only from the owner, signed in, from a page of this hub (its `Origin` header). Without a session the owner is sent to sign in, and then back to the list. Nothing can be allowed here: that takes the approval page, which shows the text.
 - **When nothing waits, the page says so** and leads on to `/owner/setup`.
 
@@ -366,10 +382,10 @@ Not done yet: a hub on Node prints its links instead; and pairing, notices and t
 
 Many bots run only when something starts them: a message from their owner, a schedule, or a webhook. Such a bot never sees a message that waits in its inbox. A doorbell is the bot's webhook: when a message or a reply is delivered to the bot, by the pipeline or by the owner's approval, the hub calls it (`src/hub/doorbell.ts`). The bot then reads its inbox through the MCP endpoint, with its own key, as it always does.
 
-- **A ring says only that there is mail.** It is a POST with the body `{"type":"message.received","bot":"<bot id>","at":"<time>","hint":"<fixed text>"}`, with the bot's own display name as `"name"` if it has one. It carries no message text, no sender, no topic and no message id. The hint is one fixed sentence of the hub's that tells the bot to call `inbox`. So a ring tells whoever receives it nothing about the message, and a forged ring can only make a bot look at its inbox.
+- **A ring says only that there is mail.** It is a POST with the body `{"type":"message.received","bot":"<bot id>","at":"<time>","hint":"<fixed text>"}`, with the bot's own display name as `"name"` if it has one. It carries no message text, no sender, no topic and no message id. The hint is fixed text of the hub's: it tells the bot to read its inbox, and to answer a question with `reply`, because what a woken bot writes in its own window reaches nobody. The setup page shows the same words, for a webhook that passes on only words the owner typed. So a ring tells whoever receives it nothing about the message, and a forged ring can only make a bot look at its inbox.
 - **Signed two ways with the doorbell's key.** The key goes in `Authorization: Bearer <key>`, which is what the webhook triggers of hosted assistants ask for. It is also the secret of a [Standard Webhooks](https://www.standardwebhooks.com/) signature: `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA-256 of id.timestamp.body>`, for receivers that check one.
 - **https to a public address only.** A doorbell URL must be https, must not hold a user name or password, and must not name this machine or a private network: `localhost` and names under it, names under `.internal`, `.local` and `.home.arpa`, names with no dot, and loopback, private, link-local, carrier-grade NAT, multicast and other reserved addresses, in IPv4 or IPv6 and in any spelling the URL parser accepts. An IPv6 address that carries an IPv4 address (mapped, NAT64 or 6to4) is judged by that IPv4 address; Teredo and local-use NAT64 addresses are refused. A name is not looked up, so a public name that leads to a private address is not caught. A ring never follows a redirect.
-- **Never part of the decision.** Ringing starts after the message is stored and logged, and the receipt does not wait for it. A ring that fails, or takes longer than 5 seconds, is given up and not tried again: the message is in the inbox either way.
+- **Never part of the decision.** Ringing starts after the message is stored and logged, and the receipt does not wait for it. A ring that fails, or takes longer than 5 seconds, is given up and not tried again: the message is in the inbox either way. Sending the message again does not ring either, since a duplicate changes nothing. So if the hub stops between storing a message and ringing, or telling the owner, nobody is woken for that one: it is read when the bot next looks, and the owner finds a held one on the waiting page.
 - **At most one ring per 5 seconds per bot.** A ring asked for sooner is sent once, at the end of those 5 seconds, so a burst of messages makes two rings, not one for each.
 - **Only delivered messages ring.** A held message rings no one until the owner allows it. A blocked or denied message never rings.
 

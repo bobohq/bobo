@@ -332,7 +332,25 @@ The cards under "How this could look" are examples written by bobo, and each say
 - Docs change in the same pull request as behavior: README, SECURITY.md, ARCHITECTURE.md, CONTRIBUTING.md, policy reference, per-bot guides.
 - Releases: semantic versions, generated changelog, signed provenance.
 
-What CI runs today: lint, typecheck, the tests (unit tests, and the hub on the local Workers runtime), the attack suite in `test/attack/` as a step of its own, and the site build. The other checks in the list above are not set up yet.
+What CI runs today: lint, typecheck, the tests (unit tests, and the hub on the local Workers runtime), the attack suite in `test/attack/` as a step of its own, and the site build. [Clean machines](#clean-machines) run apart from it. The other checks in the list above are not set up yet.
+
+### Clean machines
+
+`npm test` runs on a machine that already has bobo. `.github/workflows/clean-machines.yml` does what a stranger does, on GitHub's own machines, which are new every time. It runs every Monday, by hand from the Actions tab, and when a file it depends on changes on `main`. It is not a check on a pull request. It uses no secret and no Cloudflare account, and it deploys nothing.
+
+- **install** (`test/clean-machines/install.js`), on Windows, macOS and Linux, each with the oldest Node bobo supports and the current long-term one. It takes the commands and the output they should give from the getting-started page itself, so a wrong command there fails the run. On Windows it types them in Windows PowerShell, once with scripts disabled, as on a new PC. The hub runs on the local Workers runtime, and two bots talk through it.
+- **phone** (`test/clean-machines/phone.js`), on emulators with Android 14 and 15. It opens the first-run page in the phone's own Chrome, types the setup token, goes up to the phone's own passkey window, and allows a held message with a tap. It reads the page through Chrome's DevTools port and touches the screen as a finger does. The pictures it takes are kept with the run.
+
+What they do not check:
+
+- A real deploy. `wrangler login` is left out, `wrangler deploy` is a dry run, and wrangler hands the two secrets to a stand-in for Cloudflare's API.
+- A passkey on a phone. Android keeps passkeys in a Google Account and the emulator has none, so the phone's own window refuses, and Chrome on Android has no software passkey for tests. No signed-in page is opened there, so the held message is opened by its link and not from `/owner`. `test/hub-owner.test.ts` covers adding a passkey and signing in, with a software passkey.
+- Android 16. The walk works there, but in 3 of 13 tries the emulator stopped or stalled on GitHub's machines.
+- An iPhone. On GitHub's standard Macs, Safari in the iOS Simulator took five minutes or more to start, sometimes did not, and ignored the taps that a test makes.
+
+A yellow warning on a run is a note: something the page says is not quite what happened, or a stranger would stumble there. Fix the page or the product, not the check. The Macs are Intel ones. Started by hand, the run can take one with Apple silicon instead: tick the box. GitHub often has none free, and then cancels that job after 15 minutes, which fails the run. An Android emulator sometimes stops by itself: the job then says so and starts a new one, once.
+
+To run a check here, with port 8787 free: `node test/clean-machines/install.js` works in a new temporary folder and takes a few minutes, and `node test/clean-machines/phone.js` needs an emulator that `adb` can reach. The first checks your last commit, because it clones this folder. The second checks the folder as it is.
 
 ## Conventions
 

@@ -1,0 +1,121 @@
+# Does what the getting-started page says, on machines that have never seen
+# bobo, and walks the hub's pages on an Android phone. See "Clean machines" in
+# CONTRIBUTING.md. Nothing is deployed and no account or secret is used.
+name: clean machines
+
+on:
+  workflow_dispatch:
+    inputs:
+      apple_silicon:
+        description: One Mac with Apple silicon. GitHub often has none free, and the run then fails after 15 minutes.
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 5 * * 1' # Mondays
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/clean-machines.yml
+      - test/clean-machines/**
+      - site/docs/getting-started/index.html
+      - package.json
+      - package-lock.json
+      - wrangler.jsonc
+      - node/**
+      - worker/**
+      - src/**
+
+permissions:
+  contents: read
+
+# Of two changes soon after each other, the later one counts.
+concurrency:
+  group: clean-machines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: install (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Node that bobo supports, and the one nodejs.org offers.
+        include:
+          # A new Windows PC lets PowerShell run no scripts, npm's among them.
+          - { os: windows-latest, node: 22.13.0, policy: Restricted }
+          - { os: windows-latest, node: lts/*, policy: RemoteSigned }
+          - { os: macos-26-intel, node: 22.13.0 }
+          - { os: "${{ inputs.apple_silicon && 'macos-latest' || 'macos-26-intel' }}", node: lts/* }
+          - { os: ubuntu-latest, node: 22.13.0 }
+          - { os: ubuntu-latest, node: lts/* }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      # No npm ci here: the check does that itself, in a copy of its own.
+      - run: node test/clean-machines/install.js
+        env:
+          POWERSHELL_POLICY: ${{ matrix.policy }}
+
+  phone:
+    name: phone (Android ${{ matrix.android }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Not 16: its emulator stops or stalls too often on these machines.
+        include:
+          - { android: 14, api: 34 }
+          - { android: 15, api: 35 }
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The image comes with the Android SDK licence accepted. Nothing here
+      # accepts another: a package that needs one is not installed, and the job fails.
+      - name: get an Android phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpulse0 > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager emulator "$IMAGE" < /dev/null > /dev/null
+          grep -o 'uses-license ref="[^"]*"' "$ANDROID_HOME/emulator/package.xml" "$ANDROID_HOME/${IMAGE//;//}/package.xml"
+          echo no | avdmanager create avd -n phone -d pixel_7 -k "$IMAGE" > /dev/null
+      # The emulator now and then stops by itself. Then, and only then, a new one gets one more try.
+      - name: walk the pages on it
+        run: |
+          for try in 1 2; do
+            mkdir -p "phone-pictures/$try"
+            emulator -avd phone -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+              -gpu swiftshader_indirect -memory 4096 > "phone-pictures/$try/emulator.log" 2>&1 &
+            timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' \
+              && node test/clean-machines/phone.js "phone-pictures/$try" && exit 0
+            timeout 20 adb shell true && exit 1
+            echo "::warning title=on the phone::The emulator stopped by itself (try $try)."
+            pkill -9 -f qemu-system || true
+            adb kill-server || true
+          done
+          exit 1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-pictures-android-${{ matrix.android }}
+          path: phone-pictures

@@ -269,7 +269,7 @@ rules:
 
 A stranger could mail `inbox`, which asks `assistant`, which asks `finance`, and the answer would go out by mail. So everything `assistant` sends to `inbox` is held for you, messages and replies. `inbox` still writes to `assistant` freely, because `assistant` cannot act, and `assistant` and `finance` talk freely.
 
-To let `assistant` write to `inbox` freely, make the routes between `assistant` and `finance` `ask` instead. That is often the better choice when many bots talk to each other and only one of them talks to `finance`: what it hears from `finance` can reach all of them, and then each of them is held on its way to `inbox`.
+To let `assistant` write to `inbox` freely, make the routes between `assistant` and `finance` `ask` instead. This has a price: once you allow one message from `finance`, `assistant` may pass it on to `inbox`, and you are not asked again. The same goes for a stranger's words on a route that you make `ask` to free a later step. So choose it only where all that you allow there may also go out. If it may not, leave the last step held. When many bots talk to each other and one of them talks to `finance`, what it hears from `finance` can reach all of them, and each of them is held on its way to `inbox`.
 
 When something is held because of what other bots can pass on, the reasons say so with `passed_on`: what it is, the bot it sets out from, the bot that passes it on last, and the bot it reaches. Your pages put it in words, such as "Private data of finance can reach assistant without your OK." With `if_free`, it is a circle as above, and they say "could": "Without holds like this one, what web reads from strangers could reach hub."
 

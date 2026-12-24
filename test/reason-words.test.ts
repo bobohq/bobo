@@ -140,15 +140,13 @@ describe('what the owner weighs, for a message the path check holds', () => {
     expect(whatToWeigh([{ ...kept, receiver_data: '<b>' }], 'poster')).toEqual([leaves]);
   });
 
-  it('says which rules to set to ask, so that it comes up less', () => {
-    expect(whatToWeigh([path, data], 'inbox')).toEqual([
-      'Once you allow it, inbox has this text and may pass it on. Allow it only if that is fine.',
-      'If this comes up often, set the rules between clerk and assistant to ask. Then private data does not get to assistant that way without you.',
-    ]);
+  it('never says to change a rule so that it comes up less: that would open the step it holds', () => {
+    // After one yes on a rule set to ask, the hub takes it that the text may be passed on, and asks no more.
+    const allowed = 'Once you allow it, inbox has this text and may pass it on. Allow it only if that is fine.';
+    expect(whatToWeigh([path, data], 'inbox')).toEqual([allowed]);
     const words = { ...data, what: 'strangers_words', source: 'web', from: 'web' };
-    expect(whatToWeigh([path, words], 'inbox')[1]).toBe(
-      "If this comes up often, set the rules between web and assistant to ask. Then strangers' words do not get to assistant that way without you.",
-    );
+    expect(whatToWeigh([path, words], 'inbox')).toEqual([allowed]);
+    expect(whatToWeigh([path, words, data], 'inbox')).toEqual([allowed]);
   });
 
   it('says nothing where a rule of the owner asks, and never repeats what is not a bot id', () => {

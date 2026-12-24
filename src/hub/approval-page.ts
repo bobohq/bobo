@@ -146,13 +146,16 @@ export function reasonsInWords(reasons: readonly LogReason[], outcome?: string, 
 }
 
 /**
- * What the owner weighs before allowing what the path check holds, and how to
- * have it come up less. The reasons say why it waits; these say what a yes
- * does. Usually the text itself is the thing to look at. Where the receiver has
- * private data, its own or what others can pass on, and the sender can carry a
- * stranger's words, it is those words that are held, and a text with nothing
- * private in it is no reason to allow it. Where the sender can have private data
- * too, both are said.
+ * What the owner weighs before allowing what the path check holds. The reasons
+ * say why it waits; these say what a yes does. Usually the text itself is the
+ * thing to look at. Where the receiver has private data, its own or what others
+ * can pass on, and the sender can carry a stranger's words, it is those words
+ * that are held, and a text with nothing private in it is no reason to allow it.
+ * Where the sender can have private data too, both are said.
+ *
+ * It never says to set an earlier rule to ask so that this comes up less. What
+ * the owner allows there may be passed on, so the hub would stop holding this
+ * step, and one yes would let the private data or the stranger's words through.
  *
  * What the two bots can have is kept with `path_check` (`reasonsToKeep` in
  * pipeline.ts). `passed_on` names one bot only, so it is not enough. A message
@@ -161,8 +164,7 @@ export function reasonsInWords(reasons: readonly LogReason[], outcome?: string, 
 export function whatToWeigh(reasons: readonly LogReason[], receiver: string, names?: BotNames): string[] {
   if (!reasons.some((reason) => reason.code === 'path_check')) return [];
   const to = called(receiver, names);
-  const passedOn = reasons.filter((reason) => reason.code === 'passed_on');
-  const data = passedOn.find((reason) => reason['what'] === 'private_data');
+  const data = reasons.find((reason) => reason.code === 'passed_on' && reason['what'] === 'private_data');
   const path = reasons.find((reason) => reason.code === 'path_check');
   const owns = path?.['receiver_data'];
   const acts = path?.['receiver_acts'] === true;
@@ -179,15 +181,6 @@ export function whatToWeigh(reasons: readonly LogReason[], receiver: string, nam
   }
   if (lines.length === 0 || isBotId(path?.['sender_data'])) {
     lines.push(`Once you allow it, ${to} has this text and may pass it on. Allow it only if that is fine.`);
-  }
-  const step = data ?? passedOn[0];
-  const [from, reaches] = [step?.['from'], step?.['to']];
-  if (isBotId(from) && isBotId(reaches)) {
-    const what = step === data ? 'private data does' : "strangers' words do";
-    lines.push(
-      `If this comes up often, set the rules between ${called(from, names)} and ${called(reaches, names)} to ask. ` +
-        `Then ${what} not get to ${called(reaches, names)} that way without you.`,
-    );
   }
   return lines;
 }

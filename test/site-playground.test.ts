@@ -405,6 +405,24 @@ describe('playground: private data through another bot', () => {
       'The rule is set to Allow, but Calendar bot hears strangers through Web bot and Clerk and Calendar bot hears secrets from Money bot through Clerk.',
     );
   });
+
+  it('says "could hear" where the hold itself keeps the strangers away', () => {
+    const rules = {
+      bots: {
+        calendar: { reads_untrusted: false, holds_sensitive: false, acts_outside: false },
+        web: { reads_untrusted: true, holds_sensitive: false, acts_outside: false },
+        money: { reads_untrusted: false, holds_sensitive: true, acts_outside: true },
+      },
+      rules: [
+        { from: 'calendar', to: 'web', answer: 'yes-no', decision: 'allow' },
+        { from: 'calendar', to: 'money', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    const hop = judgeUnder(rules, { kind: 'message', from: 'calendar', to: 'money', topic: 'when', text: 'Now?' }, { ...BOT_NAMES, web: 'Web bot' });
+    expect(approvalOf(hop)?.why).toBe(
+      'The rule is set to Allow, but Calendar bot could hear strangers through Web bot and Money bot holds secrets.',
+    );
+  });
 });
 
 // The lead: the bot you talk to asks the bot you trust. What the page says

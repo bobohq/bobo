@@ -313,7 +313,7 @@ const riskOf = (hop: Hop): string => {
   const reads =
     words === undefined
       ? `${nameIn(names, reader)} reads strangers`
-      : `${nameIn(names, reader)} hears strangers through ${[...new Set([words.source, words.from])].map((bot) => nameIn(names, bot)).join(' and ')}`;
+      : `${nameIn(names, reader)} ${words.if_free === true ? 'could hear' : 'hears'} strangers through ${[...new Set([words.source, words.from])].map((bot) => nameIn(names, bot)).join(' and ')}`;
   if (data !== undefined) {
     const through = data.from === data.source ? '' : ` through ${nameIn(names, data.from)}`;
     return `${reads} and ${nameIn(names, data.to)} hears secrets from ${nameIn(names, data.source)}${through}.`;

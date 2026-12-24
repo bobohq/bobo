@@ -13,6 +13,7 @@ import {
   checkRuleFile,
   evaluate,
   exposedOf,
+  reachOf,
   type Decision,
   type Evaluation,
   type Rule,
@@ -345,6 +346,89 @@ describe('policy chain: a stranger who picks the number', () => {
       expect(exposedOf(file).has(asker)).toBe(false);
     }
     expect(evaluate(file, message('planner', 'poster')).outcome).toBe('allow');
+  });
+});
+
+describe('policy chain: a hold that keeps its own reason away', () => {
+  // If hub and bank talked freely, the bank's data would reach the web bot, a stranger could pick
+  // what the web bot says about it, and that would come back to the bank. While they are held, none of it can.
+  const bots = { hub: facts(false, false, false), web: facts(true, false, false), bank: facts(false, true, true) };
+  const line = (from: string, to: string, more: Partial<Rule> = {}): Rule => ({ from, to, decision: 'allow', ...more });
+  const teams: Record<string, RuleFile> = {
+    'the hub asks the bank': { bots, rules: [line('hub', 'web', { answer: 'yes-no' }), line('hub', 'bank')] },
+    'the bank asks the hub': { bots, rules: [line('hub', 'web', { answer: 'number' }), line('bank', 'hub')] },
+  };
+  const could = { code: 'passed_on', what: 'strangers_words', source: 'web', from: 'web', to: 'hub', if_free: true };
+
+  it.each(Object.entries(teams))('holds both ways, and says "could", not "can": %s', (_name, file) => {
+    for (const input of file === teams['the hub asks the bank']
+      ? [message('hub', 'bank'), reply('bank', 'hub')]
+      : [message('bank', 'hub'), reply('hub', 'bank')]) {
+      expect(evaluate(file, input)).toMatchObject({
+        outcome: 'ask',
+        reasons: [{ code: 'rule', rule: 1 }, { code: 'path_check' }, could],
+      });
+    }
+    expect(evaluate(file, message('hub', 'web')).outcome).toBe('allow');
+    // "Can" would be untrue: with what is free, no stranger's words reach the hub. It counts all the same.
+    expect(travel(file, deliveries(file, evaluate)).words.get('hub')?.size).toBe(0);
+    expect(exposedOf(file).has('hub')).toBe(true);
+    expect(meeting(file, deliveries(file, evaluate))).toBeUndefined();
+  });
+
+  it('is needed: with both ways free, the three would meet', () => {
+    for (const file of Object.values(teams)) {
+      const all = [...deliveries(file, evaluate)];
+      for (const [from, to] of [['hub', 'bank'], ['bank', 'hub']] as const) all.push({ from, to, words: true, data: true });
+      expect(meeting(file, all)).toBeDefined();
+    }
+  });
+
+  it('says "can" on random teams only where they can, and "could" only where they cannot', { timeout: 60_000 }, () => {
+    const next = random(20261224);
+    let can = 0;
+    for (let round = 0; round < 800; round += 1) {
+      const file = randomTeam(next);
+      const { words } = travel(file, deliveries(file, evaluate));
+      for (const from of Object.keys(file.bots)) {
+        for (const to of Object.keys(file.bots)) {
+          for (const reason of evaluate(file, message(from, to, TOPICS[0])).reasons) {
+            if (reason.code !== 'passed_on' || reason.what !== 'strangers_words') continue;
+            const there = words.get(reason.to)?.has(reason.source) ?? false;
+            expect(there, JSON.stringify(file)).toBe(reason.if_free !== true);
+            if (there) can += 1;
+          }
+        }
+      }
+    }
+    expect(can).toBeGreaterThan(20);
+  });
+});
+
+describe('policy chain: two shapes that no answer fits both of', () => {
+  it('still count as an answer, or a time a stranger picked would reach a bot that pays with nobody asked', () => {
+    // The web bot tells the desk what time to give. The clerk asks the desk, and passes it on to the bank.
+    const file = {
+      bots: { web: facts(true, false, false), desk: facts(false, false, false), clerk: facts(false, false, true), bank: facts(false, true, true) },
+      rules: [
+        { from: 'web', to: 'desk', decision: 'allow' },
+        { from: 'clerk', to: ['desk', 'bank'], answer: 'time-window', decision: 'allow' },
+        { from: 'clerk', to: 'bank', answer: 'number', decision: 'allow' },
+      ],
+    } satisfies RuleFile;
+    for (const text of ['14:00-15:30', '5']) expect(evaluate(file, reply('bank', 'clerk', 'cash', text)).outcome).toBe('block');
+    expect(evaluate(file, message('clerk', 'bank')).outcome).toBe('allow');
+    expect(held(evaluate(file, reply('desk', 'clerk', 'cash', '14:00-15:30')))).toBe(true);
+  });
+});
+
+describe('policy chain: what a bot can have, for the owner to read', () => {
+  it('says whose private data, whether strangers can speak through it, and whether it acts', () => {
+    expect(reachOf(recorded, 'assistant')).toEqual({ strangers_words: true, private_data: 'finance', acts_outside: false });
+    expect(reachOf(recorded, 'finance')).toMatchObject({ private_data: 'finance' });
+    expect(reachOf(recorded, 'inbox')).toEqual({ strangers_words: true, acts_outside: true });
+    expect(reachOf(recorded, 'nobody')).toBeUndefined();
+    expect(reachOf({ rules: 'none' }, 'inbox')).toBeUndefined();
   });
 });
 

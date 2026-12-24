@@ -1,7 +1,7 @@
 import { fitAnswer } from './answer';
 import { detect, redact } from './detectors';
 import { covering, strictest, waiving } from './matching';
-import { isHeld, passedOn, travelled } from './path';
+import { isHeld, passedOn, sourceOf, travelled } from './path';
 import type { BotId, Decision, DetectorName, Evaluation, Outcome, Reason } from './schema';
 import { compile, InvalidRules, isId, type CompiledRules } from './validate';
 
@@ -18,6 +18,36 @@ export const exposedOf = (rules: unknown): ReadonlyMap<BotId, BotId | undefined>
     return travelled(compile(rules)).words;
   } catch {
     return new Map();
+  }
+};
+
+/** What a bot can have by the time every free route has been used, and whether it can act. */
+export interface Reach {
+  /** Whether strangers' words can reach it: it reads them itself, or other bots can pass them on. */
+  strangers_words: boolean;
+  /** The bot whose private data it can have: itself, if the rule file says so. */
+  private_data?: BotId;
+  acts_outside: boolean;
+}
+
+/**
+ * What the path check counts a bot as having. It is for telling the owner what
+ * a yes does, never for deciding. `undefined` for a bot the rules do not list,
+ * or an invalid rule file.
+ */
+export const reachOf = (rules: unknown, bot: BotId): Reach | undefined => {
+  try {
+    const compiled = compile(rules);
+    const facts = compiled.bots.get(bot);
+    if (facts === undefined) return undefined;
+    const { words, data } = travelled(compiled);
+    return {
+      strangers_words: words.has(bot),
+      ...(data.has(bot) ? { private_data: sourceOf(data, bot) } : {}),
+      acts_outside: facts.acts_outside,
+    };
+  } catch {
+    return undefined;
   }
 };
 

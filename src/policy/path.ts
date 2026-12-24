@@ -24,6 +24,11 @@
 // data counts as carrying both, here and at every step after it. It carries no
 // words only when the bot that gives it has no private data to pick from.
 //
+// That can go in a circle: a bot has private data to pick from only if a
+// delivery is free, and the delivery is held because of what the bot could then
+// pick. Such a delivery stays held. The reason then says that the words could
+// get there if nothing were held, not that they can: see `onlyIfFree`.
+//
 // Which step of a chain is held, and why that one. The two things that travel
 // are the words and the data. The power to act does not: a bot acts outside
 // through another only by passing something to it. So the step that is held is
@@ -71,7 +76,15 @@ export interface Travelled {
   words: Reached;
   /** The bots that may have private data. */
   data: Reached;
+  /**
+   * The bots in `words` that strangers' words reach only if deliveries that are
+   * now held were free. They count like the others: free those, and the words are there.
+   */
+  onlyIfFree: ReadonlySet<BotId>;
 }
+
+/** What is followed while it is not settled yet. */
+type Reach = Pick<Travelled, 'words' | 'data'>;
 
 /** The rules between each sender and receiver. */
 const byRoute = (rules: readonly CompiledRule[]): Map<BotId, Map<BotId, CompiledRule[]>> => {
@@ -122,6 +135,10 @@ const openSteps = (rules: CompiledRules): Steps => {
         if (strictest(matched) !== 'allow') continue;
         if (waiving(matched) === undefined) open = true;
         else waived = true;
+        // Two rules may ask for shapes that no answer fits both of. It counts as an
+        // answer all the same. The path check leans on every bot that may write to
+        // another also hearing from it: that is why a number a stranger picked is held
+        // on its way to a bot that writes to one with private data that can act.
         if (matched.every((rule) => rule.answer === undefined)) freeAnswer = true;
         else shapedAnswer = true;
       }
@@ -156,7 +173,7 @@ const spread = (sources: readonly BotId[], steps: Steps, passes: (step: Step) =>
 };
 
 /** Whether a delivery needs the owner: the two cases at the top of this file. */
-export const isHeld = (rules: CompiledRules, { words, data }: Travelled, delivery: Delivery): boolean => {
+export const isHeld = (rules: CompiledRules, { words, data }: Reach, delivery: Delivery): boolean => {
   const { from, to } = delivery;
   const [sender, receiver] = [rules.bots.get(from), rules.bots.get(to)];
   const together =
@@ -186,7 +203,7 @@ const having = (rules: CompiledRules, fact: 'reads_untrusted' | 'holds_sensitive
  * same bots. A round can only take bots away from the words, never add one, so
  * it ends.
  */
-const settle = (rules: CompiledRules, steps: Steps, picking: ReadonlySet<BotId>): Travelled => {
+const settle = (rules: CompiledRules, steps: Steps, picking: ReadonlySet<BotId>): Reach => {
   const everyBot: Reached = new Map([...rules.bots.keys()].map((bot) => [bot, undefined]));
   // Into a bot that can act, such a narrow answer is held, so there it carries nothing.
   const carriesWords = (step: Step): boolean =>
@@ -212,6 +229,25 @@ const settle = (rules: CompiledRules, steps: Steps, picking: ReadonlySet<BotId>)
 };
 
 /**
+ * Tells the bots that strangers' words can reach as things stand from those they
+ * reach only if what is held were free. It changes nothing about who is in
+ * `words`, only by which bot the words are said to come.
+ */
+const told = (rules: CompiledRules, steps: Steps, reach: Reach): Travelled => {
+  const { words, data } = reach;
+  const now = spread(
+    having(rules, 'reads_untrusted'),
+    steps,
+    (step) => (step.words || data.has(step.from)) && (step.waived || !isHeld(rules, reach, step)),
+  );
+  return {
+    words: new Map([...words].map(([bot, from]) => [bot, now.has(bot) ? now.get(bot) : from])),
+    data,
+    onlyIfFree: new Set([...words.keys()].filter((bot) => !now.has(bot))),
+  };
+};
+
+/**
  * Where strangers' words and private data can travel with nobody asked.
  *
  * It is followed first as if no narrow answer carried words. If some bots then
@@ -225,13 +261,13 @@ export const travelled = (rules: CompiledRules): Travelled => {
   for (;;) {
     const reach = settle(rules, steps, picking);
     const more = [...reach.words.keys()].filter((bot) => reach.data.has(bot) && !picking.has(bot));
-    if (more.length === 0) return reach;
+    if (more.length === 0) return told(rules, steps, reach);
     for (const bot of more) picking.add(bot);
   }
 };
 
 /** The bot that something set out from, by the rule file, on its way to `bot`. */
-const sourceOf = (reached: Reached, bot: BotId): BotId => {
+export const sourceOf = (reached: Reached, bot: BotId): BotId => {
   let source = bot;
   for (let from = reached.get(source); from !== undefined; from = reached.get(source)) source = from;
   return source;
@@ -242,20 +278,29 @@ const sourceOf = (reached: Reached, bot: BotId): BotId => {
  * can pass it on: from which bot it sets out, and which bot passes it on last.
  * Empty when the rule file itself gives the two all three.
  */
-export const passedOn = ({ words, data }: Travelled, from: BotId, to: BotId): Reason[] => {
+export const passedOn = ({ words, data, onlyIfFree }: Travelled, from: BotId, to: BotId): Reason[] => {
   const reasons: Reason[] = [];
   for (const [what, reached] of [
     ['strangers_words', words],
     ['private_data', data],
   ] as const) {
-    const having = [from, to].filter((bot) => reached.has(bot));
+    const ifFree = (bot: BotId): boolean => what === 'strangers_words' && onlyIfFree.has(bot);
+    // What can be there as things stand says more than what could be there.
+    const having = [from, to].filter((bot) => reached.has(bot)).sort((a, b) => Number(ifFree(a)) - Number(ifFree(b)));
     // One of the two has it by the file: there is nothing to explain.
     if (having.some((bot) => reached.get(bot) === undefined)) continue;
     // Where one of them got it from the other, name the bot it came from before that.
     const receiver = having.find((bot) => !having.includes(reached.get(bot) ?? bot)) ?? having[0];
     const last = receiver === undefined ? undefined : reached.get(receiver);
     if (receiver === undefined || last === undefined) continue;
-    reasons.push({ code: 'passed_on', what, source: sourceOf(reached, last), from: last, to: receiver });
+    reasons.push({
+      code: 'passed_on',
+      what,
+      source: sourceOf(reached, last),
+      from: last,
+      to: receiver,
+      ...(ifFree(receiver) ? { if_free: true } : {}),
+    });
   }
   return reasons;
 };

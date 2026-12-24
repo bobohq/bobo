@@ -192,6 +192,44 @@ describe('hub without_approval: the daily cap', () => {
   });
 });
 
+describe('hub without_approval: questions from before the rule', () => {
+  /** The same team, when everyday read no strangers and its rule had no cap. */
+  const BEFORE = {
+    bots: { ...BOTS, everyday: { ...BOTS.everyday, reads_untrusted: false } },
+    rules: [{ from: 'everyday', to: ['money', 'notes'], topics: ['budget-check'], answer: 'yes-no', decision: 'allow' }],
+  } satisfies RuleFile;
+  const yes = (in_reply_to: string): Submission => ({ kind: 'reply', in_reply_to, text: 'yes' });
+
+  it('holds the answers to questions that passed freely, so they do not get past the cap', async () => {
+    const { store, deps } = await setup();
+    let rules: RuleFile = BEFORE;
+    deps.loadRules = () => rules;
+    const old: string[] = [];
+    for (let asked = 0; asked < 8; asked += 1) {
+      const receipt = await submit(deps, caller('everyday'), question());
+      expect(receipt).toMatchObject({ status: 'delivered', reasons: ['rule'] });
+      old.push(receipt.message_id ?? '');
+    }
+
+    rules = RULES;
+    for (const id of old) {
+      expect(await submit(deps, caller('money'), yes(id))).toMatchObject({ status: 'held', reasons: ['rule', 'path_check'] });
+    }
+    expect(await store.listInbox('everyday', { limit: 10 })).toEqual([]);
+
+    // A question that is counted under the new rule gets its answer, as always.
+    const counted = await submit(deps, caller('everyday'), question());
+    expect((await submit(deps, caller('money'), yes(counted.message_id ?? ''))).status).toBe('delivered');
+  });
+
+  it('holds the answer when the log does not say how its question passed', async () => {
+    const { store, deps } = await setup();
+    const asked = await submit(deps, caller('everyday'), question());
+    store.readLogBackward = () => Promise.resolve([]);
+    expect((await submit(deps, caller('money'), yes(asked.message_id ?? ''))).status).toBe('held');
+  });
+});
+
 describe('hub without_approval: how much of the log is read', () => {
   /** A question from everyday to money that passed without approval at `at`. */
   const passedAt = (at: number): DecisionEvent => ({
@@ -296,9 +334,12 @@ describe('hub without_approval: a question the owner allowed', () => {
     expect(fourth).toMatchObject({ status: 'held', reasons: ['rule', 'path_check', 'daily_cap'] });
     await ownerAllows(store, clock.now);
     expect(await store.listInbox('money', { limit: 10 })).toHaveLength(4);
+    // The owner saw that question, so its yes or no comes back like the others.
+    const reply: Submission = { kind: 'reply', in_reply_to: fourth.message_id ?? '', text: 'yes' };
+    expect((await submit(deps, caller('money'), reply)).status).toBe('delivered');
 
     const log = pipelineOnly(await store.readLog());
-    expect(log.at(-1)?.event).toMatchObject({
+    expect(log.at(-2)?.event).toMatchObject({
       type: 'approval',
       outcome: 'allow',
       reasons: [{ code: 'owner_allowed' }],

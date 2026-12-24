@@ -22,7 +22,7 @@
 import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
 import type { DecisionEvent, LogReason, SaveResult, Store, StoredMessage } from '../store';
 import { expireHeld, isWaiting, MAX_WAITING_PER_BOT } from './approvals';
-import { countPassed, DAY_MS, oneAtATime } from './cap';
+import { countPassed, DAY_MS, oneAtATime, wasCounted } from './cap';
 import { decide, type DecideDeps } from './decide';
 import type { Caller } from './keys';
 import { isBotId, isTopic } from './names';
@@ -163,7 +163,8 @@ interface Route {
 const NOWHERE: Route = { to: null, topic: null };
 
 type Destination =
-  | { to: BotId; topic: Topic; in_reply_to?: string }
+  /** `answered` is the message a reply answers. */
+  | { to: BotId; topic: Topic; in_reply_to?: string; answered?: StoredMessage }
   /** It goes nowhere, for this reason. `route` is as much as may be logged. */
   | { refused: HubReason; route: Route };
 
@@ -187,7 +188,7 @@ async function destination(store: Store, caller: Caller, submission: Submission)
   // Only a message can be answered. A reply runs back along the rule that
   // let the question through, free of its cap, so an answer to a reply
   // would open a line of talk no rule of the owner's covers.
-  return original.kind === 'message' ? route : { refused: { code: 'reply_to_reply' }, route };
+  return original.kind === 'message' ? { ...route, answered: original } : { refused: { code: 'reply_to_reply' }, route };
 }
 
 export async function submit(
@@ -249,7 +250,7 @@ export async function submit(
       ({ route } = going);
       return await block(route, [going.refused]);
     }
-    const { to, topic } = going;
+    const { to, topic, answered } = going;
     route = going;
 
     const { text } = submission;
@@ -331,6 +332,17 @@ export async function submit(
     // Steps 2 to 4. `from` is the caller, whatever the text claims.
     const input = { kind, from: caller.id, to, topic, text };
     const decision = await decide(deps, input);
+    // A yes or no that a rule lets back without the owner answers a question
+    // that was counted, or that the owner allowed. One from before the rule was
+    // written was neither, so its answer is decided again without that rule's leave.
+    if (
+      answered !== undefined &&
+      answered.held === undefined &&
+      decision.reasons.some((reason) => reason.code === 'without_approval') &&
+      !(await wasCounted(deps.store, answered))
+    ) {
+      return await announce(await finish(await decide(deps, { ...input, question_not_counted: true })));
+    }
     if (kind === 'reply' || decision.outcome === 'block') return await announce(await finish(decision));
 
     // Counting, looking for the same message and storing happen one message

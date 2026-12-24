@@ -4,7 +4,7 @@
 // script.
 
 import { PRODUCT_NAME } from './brand';
-import { reasonInWords } from './approval-page';
+import { reasonsInWords } from './approval-page';
 import { called, type BotNames } from './names';
 import { botWords, escapeHtml, foldedFile, page, sign, when, whenLeft } from './page';
 import type { Proposal } from './proposals';
@@ -54,7 +54,7 @@ const decided = (label: string, decision: Decision, names?: BotNames): string =>
   `<div class="card">
 ${sign(decision.outcome)}
 <dl><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(OUTCOME[decision.outcome])}.${
-    decision.reasons.length === 0 ? '' : ` ${escapeHtml(decision.reasons.map((reason) => reasonInWords(reason, decision.outcome, names)).join(' '))}`
+    decision.reasons.length === 0 ? '' : ` ${escapeHtml(reasonsInWords(decision.reasons, decision.outcome, names).join(' '))}`
   }</dd></dl>
 </div>`;
 

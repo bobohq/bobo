@@ -307,17 +307,12 @@ describe('a bot that asked can tell why no answer comes', () => {
     }),
   };
 
-  it.each([
-    ['its question', 'whatsapp'],
-    ['the answer to it', 'calendar'],
-  ] as const)('the owner denied %s, or let its time run out', async (_name, asker) => {
+  it('the owner denied its question, or let its time run out', async () => {
     for (const ending of ['denied', 'expired'] as const) {
       const notices: { deny_path: string }[] = [];
       const world = await talk({ ...holds, onHeld: (notice) => void notices.push(notice) });
-      const { app, clock, finance, send, reply, store } = world;
-      const bot = world[asker];
+      const { app, clock, whatsapp: bot, send, store } = world;
       const asked = await send(bot, 'finance', 'Is there budget left?');
-      if (asker === 'calendar') expect((await reply(finance, asked['message_id'], '4,210'))['status']).toBe('held');
       expect(await wait(bot, asked['message_id'], 20)).toEqual({ status: 'held' });
 
       if (ending === 'denied') {
@@ -331,18 +326,15 @@ describe('a bot that asked can tell why no answer comes', () => {
     }
   });
 
-  it('can work out from its receipt that the answer is what the owner holds, as SECURITY.md says', async () => {
+  it('is not told that an answer to it waits for the owner, as SECURITY.md says', async () => {
     const { calendar, finance, send, reply } = await talk(holds);
     const asked = await send(calendar, 'finance', 'Is there budget left?');
-    expect(asked['status']).toBe('delivered');
-    await reply(finance, asked['message_id'], '4,210');
-    // The status names neither of the two, and carries nothing of the answer.
-    expect(await wait(calendar, asked['message_id'], 20)).toEqual({ status: 'held' });
+    expect((await reply(finance, asked['message_id'], '4,210'))['status']).toBe('held');
+    expect(await wait(calendar, asked['message_id'], 1)).toEqual({ status: 'waiting' });
+    // Asked again, it gets the same answer as if nobody had replied.
+    expect(await send(calendar, 'finance', 'Is there budget left?')).toMatchObject({ status: 'delivered', duplicate: true });
     const security = readFileSync(join(import.meta.dirname, '..', 'SECURITY.md'), 'utf8');
-    expect(security).toContain(
-      'a bot whose receipt said `delivered` can work out that the other bot did answer, and what the owner did with that answer',
-    );
-    expect(security).not.toContain('It does not learn whether the question or the reply');
+    expect(security).toContain('the asking bot gets the same status, as late, as for a question nobody answered');
   });
 
   const QUESTION_RULE = { from: 'calendar', to: 'finance', topics: ['budget-check'], answer: 'number', decision: 'allow' };

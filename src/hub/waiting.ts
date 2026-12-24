@@ -6,6 +6,11 @@
 // "unknown", in the same words, so the tool tells a bot nothing about other
 // bots' messages.
 //
+// It never says that an answer is held, was denied or ran out of time. To the
+// bot that asked, that looks like no answer yet, and takes as long. Otherwise a
+// stranger could have one bot answer or stay silent, and read from another,
+// question by question, what the owner was never asked about.
+//
 // Two bots that ask each other at once would both wait for nothing. So a wait
 // ends early when a message waits in the caller's own inbox, with
 // `inbox_waiting`. A bot may leave a message unanswered on purpose, so for one
@@ -37,11 +42,11 @@ const REMEMBERED = 500;
 type Settled =
   /** The answer arrived. */
   | { status: 'answered'; notice: string; reply: Envelope }
-  /** The question or its answer waits for the owner. */
+  /** The question waits for the owner. */
   | { status: 'held' }
-  /** The owner denied the question or its answer. */
+  /** The owner denied the question. */
   | { status: 'denied' }
-  /** The question or its answer waited for the owner until its time ran out. */
+  /** The question waited for the owner until its time ran out. */
   | { status: 'expired' };
 
 export type ReplyWait =
@@ -49,7 +54,7 @@ export type ReplyWait =
       | Settled
       /** The owner's rules no longer let an answer through, whatever it says. */
       | { status: 'blocked' }
-      /** No answer yet. The bot may call again. */
+      /** No answer was delivered yet. The bot may call again. */
       | { status: 'waiting' }
     ) & {
       /** The caller's own inbox holds a message it has not answered. */
@@ -76,7 +81,7 @@ interface Standing {
   settled?: Settled;
 }
 
-/** How a message that is not delivered stands. The time is compared here: the store learns of it later. */
+/** How a question that is not delivered stands. The time is compared here: the store learns of it later. */
 function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | 'expired' {
   if (message.state === 'denied') return 'denied';
   return isWaiting(message, now) ? 'held' : 'expired';
@@ -86,15 +91,11 @@ function undelivered(message: StoredMessage, now: number): 'held' | 'denied' | '
 async function look({ store, now }: WaitDeps, caller: Caller, messageId: string): Promise<Standing | undefined> {
   const question = await store.getMessage(messageId);
   if (question?.kind !== 'message' || question.from !== caller.id) return undefined;
-  const ended = (message: StoredMessage): Standing => ({
-    question,
-    settled: { status: undelivered(message, now().getTime()) },
-  });
-  if (question.state !== 'delivered') return ended(question);
+  if (question.state !== 'delivered') return { question, settled: { status: undelivered(question, now().getTime()) } };
 
   const reply = await store.findReply(messageId);
-  if (reply === undefined || reply.to !== caller.id) return { question };
-  if (reply.state !== 'delivered') return ended(reply);
+  // One that is not delivered is not told of: see the top of this file.
+  if (reply?.to !== caller.id || reply.state !== 'delivered') return { question };
   return { question, settled: { status: 'answered', notice: INBOX_NOTICE, reply: toEnvelope(reply) } };
 }
 
@@ -156,9 +157,8 @@ function inboxWatch(store: Store, bot: BotId): (question: StoredMessage) => Prom
 /**
  * Waits up to `seconds` for the answer to `messageId` and returns as soon as
  * there is one, or as soon as a message waits in the caller's own inbox that
- * no wait for this question has told of. A question or an answer that waits
- * for the owner returns `held` at once: the owner may take far longer than a
- * call can wait.
+ * no wait for this question has told of. A question that waits for the owner
+ * returns `held` at once: the owner may take far longer than a call can wait.
  */
 export async function waitForReply(
   deps: WaitDeps,

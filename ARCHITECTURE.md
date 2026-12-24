@@ -29,14 +29,14 @@ Every message, reply and note passes the same six steps, in this order:
 
 1. **Identify.** The caller's identity comes from its credential only. A name inside a message is never trusted. A bot that sends too often is blocked here: see [Rate limits](#rate-limits).
 2. **Find rule.** Find the owner's rule that covers the message. No matching rule means block.
-3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content.
+3. **Path check.** Check the route against the three-property combination of the bots' risk facts. A bot that strangers' words can reach through other bots without the owner counts as reading untrusted content, and one that private data can reach that way counts as holding it (`src/policy/path.ts`).
 4. **Content check.** Run the detectors and the `never_leaves` checks on the text.
 5. **Deliver in envelope.** Deliver the message wrapped in an envelope. Bot-supplied text stays untrusted wherever it is shown or stored.
 6. **Log.** Append the outcome to the hash-chained log.
 
 An error during evaluation blocks the message.
 
-A rule may carry `without_approval`, which lets a few yes-or-no questions a day pass the path check without the owner ([docs/policy/rule-file.md](docs/policy/rule-file.md#without-approval)). The policy stays pure: it holds such a question with the reason `daily_cap` until the hub tells it, in `passed_without_approval`, how many have passed from that bot to that bot in the last 24 hours. The hub counts them from its own log (`src/hub/cap.ts`), and counts, decides again and stores one such message at a time, so two that arrive together cannot both take the last place. The count reads the log back from its newest entry and stops at the first entry written more than an hour before the 24 hours began, so its cost grows with the last day's messages and not with the whole log. The hour is room for two requests that overlap, whose entries can be written out of time order by a few seconds; a hub clock that stepped back by more than an hour could make the count miss questions. The one-at-a-time rule holds within one running hub, which is what a Durable Object and the Node entry are.
+A rule may carry `without_approval`, which lets a few yes-or-no questions a day pass the path check without the owner ([docs/policy/rule-file.md](docs/policy/rule-file.md#without-approval)). The policy stays pure: it holds such a question with the reason `daily_cap` until the hub tells it, in `passed_without_approval`, how many have passed from that bot to that bot in the last 24 hours. The hub counts them from its own log (`src/hub/cap.ts`), and counts, decides again and stores one such message at a time, so two that arrive together cannot both take the last place. The count reads the log back from its newest entry and stops at the first entry written more than an hour before the 24 hours began, so its cost grows with the last day's messages and not with the whole log. The hour is room for two requests that overlap, whose entries can be written out of time order by a few seconds; a hub clock that stepped back by more than an hour could make the count miss questions. A yes or no comes back under such a rule only to a question that was counted, or that the owner allowed. The hub finds the question's own log entry, and if it was neither, as when the question passed before the owner wrote the rule, tells the policy so in `question_not_counted`, and the answer is held. The one-at-a-time rule holds within one running hub, which is what a Durable Object and the Node entry are.
 
 The pipeline is one function, `submit()` in `src/hub/pipeline.ts`. `send` and `reply` both call it, and nothing reaches an inbox any other way.
 
@@ -222,12 +222,14 @@ A bot that strangers' words cannot reach also gets `get_rules` and `propose_rule
 | `status` | When |
 | --- | --- |
 | `answered` | The reply was delivered. It comes in the same envelope as in the inbox, with the same notice. |
-| `held` | The message, or its reply, waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
-| `denied` | The owner denied the message or its reply. |
-| `expired` | The message or its reply waited for the owner until its time ran out. The time is compared with the clock, so this is true before the hub has settled it. |
-| `blocked` | The question was delivered, nothing has answered it, and the rules as they are now would block any reply to it. Looked at when the call starts and when it ends. |
-| `waiting` | No reply yet. The bot may call again. |
+| `held` | The message waits for the owner. This comes at once: the owner may take far longer than one call can wait. |
+| `denied` | The owner denied the message. |
+| `expired` | The message waited for the owner until its time ran out. The time is compared with the clock, so this is true before the hub has settled it. |
+| `blocked` | The question was delivered, no answer to it was, and the rules as they are now would block any reply to it. Looked at when the call starts and when it ends. |
+| `waiting` | No reply was delivered yet. The bot may call again. |
 | `unknown` | The id is not a message the caller sent: another bot's message, a reply, or no message at all. All of these get the same answer, so the tool says nothing about other bots' messages. |
+
+A reply that is held for the owner, that the owner denied or whose time ran out shows as `waiting`, and takes as long to come back. If it showed as anything else, whether a bot answered at all would tell the asking bot one yes or no, with the owner asked nothing yet. The owner sees such a reply on the [waiting page](#where-the-owner-finds-what-is-waiting).
 
 Two bots that ask each other at once would both wait for nothing. So `inbox_waiting`, with a fixed sentence in `help`, comes with every status but `unknown` when the caller's own inbox holds a message it has not replied to: one of its newest 20, and either sent no longer than 10 minutes before the question or arrived during the call. Such a message ends a wait early, and each message does that once for one question, because a bot may leave a message unanswered on purpose. The flag comes with an answer too, because a bot that has its answer is about to finish and the other one would go on waiting. What a wait has told of is kept in memory only. If it is lost, a wait ends early once more. With `inbox_waiting` a bot learns nothing its `inbox` would not show it.
 
@@ -309,14 +311,14 @@ What each ending does:
 
 #### The page
 
-`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, then why it waits, and until when the page takes an answer and the message waits. The answers come last, below all of it.
+`src/hub/approval-page.ts` renders the question and the result on the server, with no script. It shows who sent the message, to whom and on what topic, then the text, for a reply the question it answers, then why it waits, what allowing it does, and until when the page takes an answer and the message waits. The answers come last, below all of it.
 
 - **It is made for a phone.** One column, text that wraps, and the two answers as two large buttons, each a form of its own, with Allow always first. The two look alike, so that neither is the one to press without reading. Nothing needs a pointer that hovers or a keyboard. It was checked at 375 px.
 - **It has the frame of every page of the hub** (`src/hub/page.ts`): one style sheet, in the page itself, with the colours of the site's design system in light and in dark (`test/hub-pages.test.ts` compares the two) and the system's font, so nothing is loaded. The content policy names that sheet by its hash, and a test works the hash out again. The approval pages carry the mark alone: whoever has the link sees them, so the ways they offer once there is nothing to decide lead to `/owner`, what still waits, and to `/owner/log`, which ask for the passkey. They never say how many wait.
 - **A link that cannot be used gets one page,** the same for every reason, with status 404. It says that the link may have been used or run out, and never which, and leads to the waiting page, where a new one comes from.
-- **Everything a bot wrote or named is escaped.** Markup in a message is text on the page.
+- **Everything a bot wrote or named is escaped,** the question a reply answers included. Markup in a message is text on the page.
 - **Nothing hides in the text.** Characters that cannot be seen or that turn text around, such as a right-to-left override, are written out by their code, like `[U+202E]`. Left alone are the joiners that some scripts and emoji need (U+200C, U+200D), and a variation selector (U+FE00 to U+FE0F) that follows a character it can act on. The delivered text is unchanged.
-- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0.
+- **Reasons are the hub's own sentences.** A rule is named by its place in the rule file, counting from 1. The log counts from 0. Where the path check holds the message, one more sentence says what a yes does: that the receiver then has the text, or, if private data can be with it already, that a stranger may then speak to it. When other bots are why, another names the rules to set to `ask` to have it come up less.
 - **The headers close the page down:** a content security policy of `default-src 'none'` with `form-action 'self'` and the hash of the one style sheet, no framing, no caching and no referrer. The signed-in owner's pages and the first-run page send the address only to the hub itself (`same-origin`): without it a browser hides the page's origin, and the hub could not take their forms.
 
 #### Where the owner finds what is waiting

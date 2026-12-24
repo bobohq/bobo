@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from '../src/hub/approvals';
+import { approvalLinks, DEFAULT_LINK_MS, expireHeld, linkPair, listWaiting } from '../src/hub/approvals';
 import { INBOX_NOTICE, MAX_WAIT_SECONDS, registerBot } from '../src/hub/index';
 import { POLL_MS, waitForReply } from '../src/hub/waiting';
 import type { Decision, Evaluation } from '../src/policy/index';
@@ -76,17 +76,45 @@ describe('wait_for_reply', () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
-  it('says "held" while the answer waits for the owner, and never shows its text', async () => {
+  /** A hub where questions pass and every answer is held, one answered question, and one that nobody answered. */
+  async function heldAnswer() {
     const evaluate = (_rules: unknown, input: Evaluation): Decision => ({
       outcome: input.kind === 'reply' ? 'ask' : 'allow',
       reasons: [{ code: 'rule', rule: 0 }],
       text: input.text,
     });
-    const { calendar, finance, ask, wait } = await world({ evaluate });
-    const id = await ask(calendar);
-    await call(finance, 'reply', { message_id: id, text: 'The balance is 4,210.' });
-    const result = await wait(calendar, id);
-    expect(result).toEqual({ status: 'held' });
+    const hub = await world({ evaluate });
+    const [answered, open] = [await hub.ask(hub.calendar), await hub.ask(hub.calendar)];
+    expect((await call(hub.finance, 'reply', { message_id: answered, text: 'The balance is 4,210.' }))['status']).toBe('held');
+    const links = approvalLinks(SECRET);
+    const [reply] = await listWaiting(hub.store, Date.now());
+    if (links === undefined || reply === undefined) throw new Error('not held');
+    return { ...hub, answered, open, reply, links: await linkPair(links, reply, Date.now(), DEFAULT_LINK_MS) };
+  }
+
+  it('never says that an answer waits for the owner: it looks like no answer at all, and takes as long', async () => {
+    const { calendar, wait, answered, open } = await heldAnswer();
+    for (const id of [answered, open]) {
+      const started = Date.now();
+      expect(await wait(calendar, id)).toEqual({ status: 'waiting' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+    }
+  });
+
+  it('still looks like no answer once the owner denies it, or its time runs out', async () => {
+    const denied = await heldAnswer();
+    expect((await denied.app.fetch(new Request(`http://hub.test${denied.links.deny_path}`, { method: 'POST' }))).status).toBe(200);
+    expect(await denied.wait(denied.calendar, denied.answered)).toEqual({ status: 'waiting' });
+
+    const late = await heldAnswer();
+    expect(await expireHeld(late.store, new Date(Date.parse(late.reply.held.expires_at) + 1))).toBe(1);
+    expect(await late.wait(late.calendar, late.answered)).toEqual({ status: 'waiting' });
+  });
+
+  it('returns a held answer once the owner allows it', async () => {
+    const { app, calendar, wait, answered, links } = await heldAnswer();
+    expect((await app.fetch(new Request(`http://hub.test${links.allow_path}`, { method: 'POST' }))).status).toBe(200);
+    expect(await wait(calendar, answered)).toMatchObject({ status: 'answered', reply: { text: 'The balance is 4,210.' } });
   });
 
   it('says "denied" once the owner denies the question', async () => {

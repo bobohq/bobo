@@ -313,7 +313,8 @@ export async function showApproval(deps: ApprovalDeps, link: string): Promise<Re
         : `${APPROVALS_PATH}/${await links.issue({ messageId: message.id, answer, until: claim.until })}`;
     const until = new Date(claim.until).toISOString();
     const actions = { allow: await path('allow'), deny: await path('deny') };
-    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime())));
+    const question = message.in_reply_to === undefined ? undefined : await deps.store.getMessage(message.in_reply_to);
+    return page(askPage(message, actions, until, now, await keptNames(deps.store, now.getTime()), question));
   } catch {
     return failed();
   }

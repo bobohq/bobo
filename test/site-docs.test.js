@@ -1341,6 +1341,11 @@ describe('docs pages: answering a held message', () => {
     expect(words).toContain('It is made for a phone and runs no script.');
   });
 
+  it('shows a reply with the question it answers, as the page says', () => {
+    expect(words).toContain('For a reply it also shows the question the reply answers.');
+    expect(read('src/hub/approval-page.ts')).toContain('<h2>The question it answers</h2>');
+  });
+
   it('allow delivers the text that was shown, and both links are then refused', async () => {
     const { open, hold, inbox, endings } = await start();
     const held = await hold();
@@ -1522,9 +1527,12 @@ describe('docs pages: without_approval', () => {
     expect(cost.length).toBeGreaterThan(200);
     expect(listAfter('It is accepted only where a tricked bot can do little:')).toHaveLength(4);
     const effects = listAfter('What happens then:');
-    expect(effects).toHaveLength(6);
-    // The last one is about the hub, not the engine: the count takes pipeline decisions only.
-    expect(effects[5]).toBe(
+    expect(effects).toHaveLength(7);
+    // This one is about the hub, not the engine: it looks the question up in its log.
+    expect(effects[2]).toContain('An answer passes this way only if its question was counted, or you allowed the question yourself.');
+    expect(read('src/hub/pipeline.ts')).toContain('question_not_counted: true');
+    // The last one is about the hub too: the count takes pipeline decisions only.
+    expect(effects[6]).toBe(
       'A question that was held and that you then allowed yourself does not count toward per_day. Neither does the same question sent again within 5 minutes, before it was answered: the hub takes the two for one.',
     );
     expect(read('src/hub/pipeline.ts')).toContain('export const DUPLICATE_MS = 5 * 60 * 1000;');
@@ -1727,10 +1735,142 @@ describe('docs pages: strangers’ words through another bot', () => {
     }
   });
 
+  it('follows a narrowed reply too from a bot that private data can reach, as the page says', () => {
+    expect(claim[0]).toContain('Even then it counts when private data can reach the answering bot too');
+    const desk = { reads_untrusted: true, holds_sensitive: true, acts_outside: false };
+    const mid = { reads_untrusted: false, holds_sensitive: false, acts_outside: false };
+    const poster = { reads_untrusted: false, holds_sensitive: false, acts_outside: true };
+    const team = (facts) => ({
+      bots: { desk: facts, mid, poster },
+      rules: [
+        { from: 'mid', to: 'desk', topics: ['budget'], answer: 'number', decision: 'allow' },
+        { from: 'mid', to: 'poster', topics: ['budget'], decision: 'allow' },
+      ],
+    });
+    const told = { kind: 'message', from: 'mid', to: 'poster', topic: 'budget', text: '48210' };
+    expect(evaluate(team(desk), told).outcome).toBe('ask');
+    expect(evaluate(team({ ...desk, holds_sensitive: false }), told).outcome).toBe('allow');
+  });
+
   it('does not follow a route the owner approves, as the page says', () => {
     expect(claim[0]).toContain('A route you approve message by message carries nothing on its own');
     const approved = file({ from: 'stranger', to: 'middle', topics: ['chat'], decision: 'ask' });
     expect(evaluate(approved, question).outcome).toBe('allow');
+  });
+});
+
+describe('docs pages: private data through another bot', () => {
+  const claim = all(written['decisions'], /<p data-claim="private-data-through-another-bot">([\s\S]*?)<\/p>/g).map(text);
+  const facts = (reads_untrusted, holds_sensitive, acts_outside) => ({ reads_untrusted, holds_sensitive, acts_outside });
+  const bots = { mail: facts(true, false, true), assistant: facts(false, false, false), money: facts(false, true, false) };
+  const file = (answer) => ({
+    bots,
+    rules: [
+      { from: 'mail', to: 'assistant', decision: 'allow' },
+      { from: 'assistant', to: 'money', decision: 'allow', ...(answer === undefined ? {} : { answer }) },
+    ],
+  });
+  const codes = (decision) => decision.reasons.map((reason) => reason.code);
+  const outcome = (rules, kind, from, to, words = 'How much is left?') =>
+    evaluate(rules, { kind, from, to, topic: 'cash', text: words }).outcome;
+
+  it('is stated once, and holds what the assistant sends to the mail bot, as the page says', () => {
+    expect(claim).toHaveLength(1);
+    expect(claim[0]).toContain('everything the assistant sends to the mail bot is held for you, its answers too');
+    expect(outcome(file(), 'reply', 'assistant', 'mail')).toBe('ask');
+    const both = { bots, rules: [...file().rules, { from: 'assistant', to: 'mail', decision: 'allow' }] };
+    expect(outcome(both, 'message', 'assistant', 'mail')).toBe('ask');
+    expect(claim[0]).toContain('The mail bot may still ask');
+    expect(outcome(file(), 'message', 'mail', 'assistant')).toBe('allow');
+    expect(claim[0]).toContain('the assistant and the money bot still talk freely');
+    expect(outcome(file(), 'message', 'assistant', 'money')).toBe('allow');
+    expect(outcome(file(), 'reply', 'money', 'assistant')).toBe('allow');
+
+    expect(claim[0]).toContain('set the line between the assistant and the money bot to ask instead');
+    const asks = { bots, rules: both.rules.map((rule) => (rule.to === 'money' ? { ...rule, decision: 'ask' } : rule)) };
+    expect(outcome(asks, 'message', 'assistant', 'mail')).toBe('allow');
+    expect(outcome(asks, 'reply', 'assistant', 'mail')).toBe('allow');
+  });
+
+  it('counts a narrowed answer too, as the page says', () => {
+    expect(claim[0]).toContain('A number or a yes counts here');
+    for (const answer of ['yes-no', 'number', 'time-window']) {
+      expect(outcome(file(answer), 'reply', 'assistant', 'mail'), answer).toBe('ask');
+    }
+  });
+
+  it('the reference decides its own example and its own advice as it says', () => {
+    const reference = read('docs/policy/rule-file.md').replaceAll('\r\n', '\n');
+    const section = reference.slice(reference.indexOf('### Through another bot'), reference.indexOf('### Without approval'));
+    const example = parseRuleFile(/```yaml\n([\s\S]*?)```/.exec(section)?.[1] ?? '');
+    if (!example.ok) throw new Error(example.problem.message);
+    const everything = (rules, from, to) => [outcome(rules, 'message', from, to), outcome(rules, 'reply', from, to)];
+    expect(section).toContain('everything `assistant` sends to `inbox` is held for you, messages and replies');
+    expect(everything(example.rules, 'assistant', 'inbox')).toEqual(['ask', 'ask']);
+    expect(section).toContain('`inbox` still writes to `assistant` freely');
+    expect(everything(example.rules, 'inbox', 'assistant')).toEqual(['allow', 'allow']);
+    expect(outcome(example.rules, 'message', 'assistant', 'finance')).toBe('allow');
+    expect(outcome(example.rules, 'message', 'finance', 'assistant')).toBe('allow');
+
+    // The way out it offers: ask between the assistant and finance, and the rest talks freely.
+    expect(section).toContain('make the routes between `assistant` and `finance` `ask` instead');
+    const asking = {
+      ...example.rules,
+      rules: [
+        ...example.rules.rules,
+        { from: 'assistant', to: 'finance', decision: 'ask' },
+        { from: 'finance', to: 'assistant', decision: 'ask' },
+      ],
+    };
+    expect(everything(asking, 'assistant', 'inbox')).toEqual(['allow', 'allow']);
+    expect(everything(asking, 'inbox', 'assistant')).toEqual(['allow', 'allow']);
+    expect(everything(asking, 'assistant', 'finance')).toEqual(['ask', 'ask']);
+
+    // One clean bot more, and it is held on its way to the inbox as well, as the reference says.
+    const wider = {
+      bots: { ...example.rules.bots, calendar: facts(false, false, false) },
+      rules: [
+        { from: ['inbox', 'assistant', 'calendar'], to: ['inbox', 'assistant', 'calendar'], decision: 'allow' },
+        { from: 'assistant', to: 'finance', decision: 'allow' },
+      ],
+    };
+    expect(section).toContain('each of them is held on its way to `inbox`');
+    expect(everything(wider, 'calendar', 'inbox')).toEqual(['ask', 'ask']);
+    const wide = { ...wider, rules: [wider.rules[0], { ...wider.rules[1], decision: 'ask' }] };
+    expect(everything(wide, 'calendar', 'inbox')).toEqual(['allow', 'allow']);
+    expect(everything(wide, 'assistant', 'inbox')).toEqual(['allow', 'allow']);
+
+    // Narrowing alone frees the calendar's questions to finance, and moves the held step.
+    expect(section).toContain('its messages to `whatsapp` are held instead');
+    const narrowed = {
+      bots: { whatsapp: facts(true, false, true), calendar: facts(false, false, true), finance: facts(false, true, true) },
+      rules: [
+        { from: 'calendar', to: 'whatsapp', answer: 'time-window', decision: 'allow' },
+        { from: 'calendar', to: 'finance', answer: 'yes-no', decision: 'allow' },
+      ],
+    };
+    expect(outcome(narrowed, 'message', 'calendar', 'finance')).toBe('allow');
+    expect(outcome(narrowed, 'message', 'calendar', 'whatsapp')).toBe('ask');
+  });
+
+  it('the reference says when a waived yes or no carries private data, and the policy agrees', () => {
+    const reference = read('docs/policy/rule-file.md');
+    const waived = { topics: ['cash'], answer: 'yes-no', decision: 'allow', without_approval: { per_day: 1 } };
+    const ask = (rules, from, to) => evaluate(rules, { kind: 'message', from, to, topic: 'cash', text: 'Enough?' });
+
+    // Nothing would be held between the assistant and the money: not counted, and the yes or no is followed.
+    expect(reference).toContain('`without_approval` changes nothing: the question passes and is not counted');
+    const behind = { bots, rules: [{ from: 'mail', to: 'assistant', decision: 'allow' }, { from: 'assistant', to: 'money', ...waived }] };
+    expect(codes(ask(behind, 'assistant', 'money'))).toEqual(['rule']);
+    expect(outcome(behind, 'reply', 'assistant', 'mail')).toBe('ask');
+
+    // It would be held between the mail bot and the money: counted, and followed no further.
+    expect(reference).toContain('The yes or no then does not count as carrying private data any further');
+    expect(claim[0]).toContain('Only the yes or no that without_approval lets past the path check is not followed further');
+    const more = { ...bots, poster: facts(false, false, true) };
+    const direct = { bots: more, rules: [{ from: 'mail', to: 'money', ...waived }, { from: 'mail', to: 'poster', decision: 'allow' }] };
+    expect(codes(ask(direct, 'mail', 'money'))).toContain('daily_cap');
+    expect(outcome(direct, 'message', 'mail', 'poster')).toBe('allow');
   });
 });
 
@@ -1780,6 +1920,15 @@ describe('docs pages: run your bots as a team', () => {
     const words = text(/<p data-claim="path-check">([\s\S]*?)<\/p>/.exec(page)?.[1] ?? '').replace(/\s+/g, ' ');
     expect(words).toContain('When the sender and the receiver of a message hold all three between them, the hub holds that message for you, even where your rule says allow.');
     expect(words).toContain('it lets only a few yes-or-no questions a day through');
+    // Where the private data only passes through, one way is held and the other is not.
+    expect(words).toContain('when private data is there only that way, it holds what goes into the bot that can act.');
+    const fact = (reads_untrusted, holds_sensitive, acts_outside) => ({ reads_untrusted, holds_sensitive, acts_outside });
+    const through = {
+      bots: { money: fact(false, true, false), desk: fact(false, false, false), poster: fact(true, false, true) },
+      rules: [{ from: ['money', 'poster'], to: 'desk', decision: 'allow' }],
+    };
+    expect(send(through, 'poster', 'desk', 'budget', 'How much is left?').outcome).toBe('allow');
+    expect(evaluate(through, { kind: 'reply', from: 'desk', to: 'poster', topic: 'budget', text: '500' }).outcome).toBe('ask');
     // The talk-and-trust pair, without its without_approval: the same question is held by the path check.
     const plain = JSON.parse(JSON.stringify(recipe('talk-and-trust')));
     delete plain.rules[0].without_approval;

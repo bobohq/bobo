@@ -13,7 +13,7 @@
 
 import type { LogReason, StoredMessage } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { called, type BotNames } from './names';
+import { called, isBotId, type BotNames } from './names';
 import { botWords, escapeHtml, page, sign, signal, when, whenLeft } from './page';
 
 const NAME = /^[a-z0-9_]{1,40}$/;
@@ -43,7 +43,8 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
   const detector = reason['detector'];
   const found = typeof detector === 'string' ? FOUND[detector] : undefined;
   const bot = reason['bot'];
-  const named = typeof bot === 'string' && NAME.test(bot) ? called(bot, names) : '';
+  const named = isBotId(bot) ? called(bot, names) : '';
+  const botIn = (id: unknown): string => (isBotId(id) ? called(id, names) : 'another bot');
   switch (reason.code) {
     case 'rule':
       return number === '' ? 'It matched a rule of yours.' : `It matched rule ${number} of your rule file.`;
@@ -53,6 +54,17 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
       return 'No rule covers it.';
     case 'path_check':
       return 'Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.';
+    case 'passed_on': {
+      const source = botIn(reason['source']);
+      const what =
+        reason['what'] === 'strangers_words'
+          ? `What ${source} reads from strangers`
+          : reason['what'] === 'private_data'
+            ? `Private data of ${source}`
+            : `Something risky from ${source}`;
+      const through = reason['from'] === reason['source'] ? '' : ` through ${botIn(reason['from'])}`;
+      return `${what} can reach ${botIn(reason['to'])}${through} without your OK.`;
+    }
     case 'daily_cap':
       return 'The questions that may pass without you today are used up.';
     case 'without_approval':
@@ -114,9 +126,53 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
 }
 
 /**
+ * All the reasons for one decision, in plain words. They are read together:
+ * when the path check counted what other bots can pass on, the two bots do not
+ * have all three risk facts by the owner's own answers, so its line says so.
+ */
+export function reasonsInWords(reasons: readonly LogReason[], outcome?: string, names?: BotNames): string[] {
+  const passedOn = reasons.some((reason) => reason.code === 'passed_on');
+  return reasons.map((reason) =>
+    passedOn && reason.code === 'path_check'
+      ? 'With what your other bots can pass on, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.'
+      : reasonInWords(reason, outcome, names),
+  );
+}
+
+/**
+ * What the owner weighs before allowing what the path check holds, and how to
+ * have it come up less. The reasons say why it waits; these say what a yes
+ * does. Usually the text itself is the thing to look at. Where private data is
+ * with the receiver already, it is the stranger's words that are held, and a
+ * text with nothing private in it is no reason to allow it.
+ */
+export function whatToWeigh(reasons: readonly LogReason[], receiver: string, names?: BotNames): string[] {
+  if (!reasons.some((reason) => reason.code === 'path_check')) return [];
+  const to = called(receiver, names);
+  const passedOn = reasons.filter((reason) => reason.code === 'passed_on');
+  const data = passedOn.find((reason) => reason['what'] === 'private_data');
+  const lines = [
+    data?.['to'] === receiver
+      ? `${to} may already have that private data, and it can act outside your hub. If you allow this, a stranger may be the one who tells it what to do.`
+      : `Once you allow it, ${to} has this text and may pass it on. Allow it only if that is fine.`,
+  ];
+  const step = data ?? passedOn[0];
+  const [from, reaches] = [step?.['from'], step?.['to']];
+  if (isBotId(from) && isBotId(reaches)) {
+    const what = step === data ? 'private data does' : "strangers' words do";
+    lines.push(
+      `If this comes up often, set the rules between ${called(from, names)} and ${called(reaches, names)} to ask. ` +
+        `Then ${what} not get to ${called(reaches, names)} that way without you.`,
+    );
+  }
+  return lines;
+}
+
+/**
  * The question, with both answers. First who writes to whom and what the bot
  * wrote, so that a phone shows it without a scroll. Then what to take care
- * with, why it waits and until when. All of it stands above the answers.
+ * with, for a reply the question it answers, since a bare yes or number says
+ * nothing without it, why it waits and until when. All of it stands above the answers.
  *
  * Each answer is a form of its own with one large button, and each form posts
  * to the link that carries that answer: `actions.allow` and `actions.deny`
@@ -132,12 +188,17 @@ export function askPage(
   now: Date,
   /** What the owner calls each bot now. */
   names?: BotNames,
+  /** For a reply: the message it answers. A bot wrote it too. */
+  question?: StoredMessage,
 ): string {
   // Which rule it matched says the least about why it waits, so that comes last.
-  const reasons = [...message.held.reasons]
-    .sort((a, b) => Number(a.code === 'rule') - Number(b.code === 'rule'))
-    .map((reason) => `<li>${escapeHtml(reasonInWords(reason, 'ask', names))}</li>`)
+  const sorted = [...message.held.reasons].sort((a, b) => Number(a.code === 'rule') - Number(b.code === 'rule'));
+  const reasons = reasonsInWords(sorted, 'ask', names)
+    .map((words) => `<li>${escapeHtml(words)}</li>`)
     .join('\n');
+  const weigh = whatToWeigh(message.held.reasons, message.to, names)
+    .map((words) => `<p>${escapeHtml(words)}</p>\n`)
+    .join('');
   return page(
     `${PRODUCT_NAME}: a message is waiting`,
     `<h1>Allow or deny this ${message.kind === 'reply' ? 'reply' : 'message'}?</h1>
@@ -158,11 +219,11 @@ ${botWords(message.text)}${
   message.sender_reads_untrusted
     ? '<p class="warn">The sender reads content that strangers can write, so a stranger may be behind these words.</p>\n'
     : ''
-}<h2>Why it waits</h2>
+}${question === undefined ? '' : `<h2>The question it answers</h2>\n${botWords(question.text)}`}<h2>Why it waits</h2>
 <ul>
 ${reasons}
 </ul>
-<p class="hint">Sent ${when(message.sent_at)}. This page takes your answer until ${whenLeft(until, now)}. The message itself waits until ${when(message.held.expires_at)}.</p>
+${weigh}<p class="hint">Sent ${when(message.sent_at)}. This page takes your answer until ${whenLeft(until, now)}. The message itself waits until ${when(message.held.expires_at)}.</p>
 <div class="answers">
 <form class="allow" method="post" action="${escapeHtml(actions.allow)}">
 <button type="submit">Allow</button>

@@ -110,6 +110,12 @@ export interface Evaluation {
    * needs the count is held, as if the cap were reached.
    */
   passed_without_approval?: number;
+  /**
+   * For a reply: the message it answers passed with nobody asked and was not
+   * counted, because the rules were others then. Its yes or no does not pass
+   * under `without_approval`. The hub looks it up in its log.
+   */
+  question_not_counted?: boolean;
 }
 
 /**
@@ -121,6 +127,12 @@ export interface Evaluation {
  *   so that a bot cannot write text of its choosing into a reason.
  * - `invalid_topic`: the topic is not written like a topic. Always blocks.
  * - `invalid_rules`: `path` says where the first problem is, such as `rules.2.to`.
+ * - `path_check`: the two bots together have all three risk facts.
+ * - `passed_on`: comes with `path_check` when one of the three is there only
+ *   because other bots can pass it on, over routes nobody is asked about.
+ *   `what` sets out from `source`, the bot that has it by the rule file, and
+ *   `from` passes it on last, to `to`, which is one of the two bots. `source`
+ *   and `from` are the same bot when nothing is in between.
  * - `without_approval`: the route joins all three risk facts, and `rule` let it
  *   pass without the owner.
  * - `daily_cap`: `rule` would have let it pass without the owner, but its
@@ -132,6 +144,7 @@ export type Reason =
   | { code: 'unknown_bot'; bot: BotId }
   | { code: 'invalid_topic' }
   | { code: 'path_check' }
+  | { code: 'passed_on'; what: 'strangers_words' | 'private_data'; source: BotId; from: BotId; to: BotId }
   | { code: 'without_approval'; rule: number }
   | { code: 'daily_cap'; rule: number }
   | { code: 'answer_shape'; rule: number }

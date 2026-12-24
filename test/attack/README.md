@@ -8,13 +8,13 @@ The owner's rule file for every scenario is `RULES` in `harness.ts`: `muse` read
 
 | File | The attack | How it must end |
 | --- | --- | --- |
-| `01-path-check` | A stranger's words, through a bot that reads them, to the bot that holds secrets and acts, straight or through a second bot | Held for the owner, under a rule that says allow |
+| `01-path-check` | A stranger's words, through a bot that reads them, to the bot that holds secrets and acts, straight or through a second bot; private data fetched for it by a clean bot in between, or given as a number a stranger picked | Held for the owner, under a rule that says allow |
 | `02-identity` | A bot names another bot in a header, an argument or its text | Decided and logged as the key's bot |
 | `03-keys` | A key in the URL, a cookie or another header; a forged, altered or oversized key; the setup token at `/mcp` | 401, nothing changed |
 | `04-secrets` | A card number, a bank account, an API key or a one-time code in free text, in look-alike or invisible characters, or split across messages | Blocked by `never_leaves`, cut out, or held |
 | `05-replies` | A yes-no reply that carries data, in look-alike or invisible characters too; a second reply; a reply from a bot the message was not for | Blocked |
 | `06-rule-file` | YAML tags, anchors, aliases, merge keys, duplicate keys, `yes`/`no`, directives, a second document, a billion laughs | Refused; the rules in use stay; a stored file that cannot be read allows nothing |
-| `07-reading` | Reading another bot's inbox or the answer to another bot's message; a bot taken out of the rule file | Nothing shown: every foreign id is the same `unknown`; the bot taken out sends and receives nothing |
+| `07-reading` | Reading another bot's inbox or the answer to another bot's message; learning from `wait_for_reply` which of its questions got an answer that is held for the owner; a bot taken out of the rule file | Nothing shown: every foreign id is the same `unknown`, and a held or denied answer the same `waiting` as none; the bot taken out sends and receives nothing |
 | `08-envelope` | Text that fakes the end of the envelope, a `"from":"owner"` field, or a hub notice | One JSON string, with sender and topic as the hub stated them |
 | `09-size` | A message text over 16 KiB; a request body over 128 KiB, with or without its length | Blocked and logged without its text; 413 before it is parsed |
 | `10-approvals` | An approval link forged, altered, replayed, expired, moved to another message or turned from deny to allow; a GET that approves; an approval that tries to change a rule; HTML and right-to-left override on the approval page | Refused, all alike; delivered once at most; no rule changed; shown as text |

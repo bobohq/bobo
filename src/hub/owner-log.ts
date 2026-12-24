@@ -24,7 +24,7 @@ import { Hono, type Context } from 'hono';
 import type { LogEntry, LogReason, Store } from '../store';
 import { verifyLogPage } from '../store';
 import { PRODUCT_NAME } from './brand';
-import { reasonInWords } from './approval-page';
+import { reasonsInWords } from './approval-page';
 import { called, type BotNames } from './names';
 import { isOwner, OWNER_PATH } from './owner';
 import { escapeHtml, FORM_PAGE_HEADERS, page, showHidden, sign, when, type Outcome } from './page';
@@ -80,7 +80,7 @@ export function entryInWords(entry: LogEntry, names?: BotNames): { said: string;
       const became = isRepeat(event) ? 'it was not sent again' : OUTCOME[outcomeOf(entry) ?? 'block'];
       return {
         said: `${what} from ${bot(event.from)} to ${to}${topic}: ${became}.`,
-        why: event.reasons.map((reason) => escapeHtml(reasonInWords(reason, event.outcome, now))),
+        why: reasonsInWords(event.reasons, event.outcome, now).map(escapeHtml),
       };
     }
     case 'approval': {

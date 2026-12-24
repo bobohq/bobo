@@ -22,7 +22,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { Chrome } from './chrome.js';
-import { call, startHub, stop, until } from './hub.js';
+import { call, failed, startHub, stop, until } from './hub.js';
 import { block, root } from './page.js';
 
 const address = 'http://localhost:8787';
@@ -151,6 +151,8 @@ try {
   const { messages } = await call(address, answerer, 'inbox');
   assert.deepEqual(messages.map((message) => message.text), [text]);
   tell('a held message was opened and allowed on the phone, and it arrived');
+} catch (error) {
+  failed(error);
 } finally {
   chrome.close();
   stop(hub);

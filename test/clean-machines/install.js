@@ -11,17 +11,18 @@
 //
 // A step that does not work ends the run. Something the page says that is not
 // quite what happened is a note: it is printed as a warning, and the run goes on.
+// A block of commands that is neither typed nor listed in NOT_TYPED fails it too.
 
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
-import { call, start, startHub, stop, until } from './hub.js';
-import { block, notSeen, page, root } from './page.js';
+import { call, failed, prints, start, startHub, stop, until } from './hub.js';
+import { block, notSeen, notTaken, page, root } from './page.js';
 import { Terminal, windows } from './terminal.js';
 
 const port = Number(process.env['PORT'] ?? '8787');
@@ -30,6 +31,9 @@ const kind = windows ? 'powershell' : 'sh';
 const home = process.argv[2] ?? mkdtempSync(path.join(tmpdir(), 'stranger-'));
 mkdirSync(home, { recursive: true });
 const folder = path.join(home, 'bobo');
+
+/** Blocks that need an account, a Telegram bot or another program. CONTRIBUTING.md says so too. */
+const NOT_TYPED = ['secret put TELEGRAM_BOT_TOKEN', '/setup/telegram/start"', 'wrangler delete', 'claude mcp add', 'cline mcp add', 'openclaw mcp set'];
 
 const lines = [];
 const tell = (line) => {
@@ -89,9 +93,11 @@ const policy = process.env['POWERSHELL_POLICY'] || 'Restricted';
 const terminal = new Terminal(home, env, policy);
 const running = [];
 let refused = false;
-/** Types a block. Where PowerShell refuses npm.ps1, the way the page says to. */
+/** Where PowerShell refuses npm.ps1, a command the way the page says to type it then. */
+const allowed = (text) => (refused ? text.replace(/\b(npm|npx) /g, '$1.cmd ') : text);
+/** Types a block. */
 const type = async (text, seconds) => {
-  const result = await terminal.run(refused ? text.replace(/\b(npm|npx) /g, '$1.cmd ') : text, seconds);
+  const result = await terminal.run(allowed(text), seconds);
   assert.equal(result.code, 0, `it failed: ${text}`);
   return result;
 };
@@ -107,7 +113,7 @@ try {
     const first = await terminal.run(get);
     if (/running\s+scripts\s+is\s+disabled/.test(first.printed)) {
       refused = true;
-      install = await type('npm ci');
+      install = await type(get.split('\n').at(-1));
       const before = page.slice(0, page.indexOf('id="cloudflare-deploy"'));
       if (!before.includes('npm.cmd')) {
         note('A new Windows PC refuses npm ci in PowerShell: "running scripts is disabled". The page says to type npm.cmd only under Troubleshooting. The note after npm ci names npx.cmd alone.');
@@ -122,7 +128,7 @@ try {
   const done = block('output', 'added 241 packages').split('\n');
   must(done[0], install);
   for (const line of notSeen(done.slice(1).join('\n'), install.printed)) note(`After npm ci the page shows "${line}". That line did not appear.`);
-  tell(`npm ci took ${install.seconds} s${refused ? '' : ' with the clone'}, and printed nothing for ${install.silent} s of it`);
+  tell(`npm ci took ${install.seconds} s${refused ? '' : ' with the clone'}`);
   const warned = install.printed.split('\n').filter((line) => /npm warn/i.test(line));
   tell(`npm printed ${warned.length} warning lines${warned.length === 0 ? '' : `, the first: ${warned[0].trim()}`}`);
 
@@ -145,8 +151,10 @@ try {
     const token = secrets.SETUP_TOKEN;
     const line = block(kind, 'secret put SETUP_TOKEN').split('\n').find((each) => each.includes('SETUP_TOKEN'));
     await type(`[Console]::InputEncoding = [Text.Encoding]::UTF8\n${line}\n[Console]::InputEncoding = [Text.Encoding]::GetEncoding(437)`);
-    if (secrets.SETUP_TOKEN !== token) {
+    if (secrets.SETUP_TOKEN === `\uFEFF${token}`) {
       note('In a Windows console set to UTF-8, PowerShell puts a byte order mark before the setup token. The hub then has another token than $T, and refuses $T.');
+    } else {
+      assert.equal(secrets.SETUP_TOKEN, token);
     }
     secrets.SETUP_TOKEN = token;
   }
@@ -177,8 +185,8 @@ try {
 
   // Check a key, as the page does.
   await type(windows ? `$KEY = "${keys.codex}"` : `KEY=${keys.codex}`);
-  const who = await type(filled(block(kind, '"whoami"')));
-  if (!who.printed.includes('reads_untrusted')) note('"Check a key": the page says the answer names the bot and its three risk facts. In this shell they were not readable in the answer.');
+  const who = json(await type(filled(block(kind, '"whoami"')))).result.structuredContent;
+  assert.deepEqual([who.id, who.facts], ['codex', { reads_untrusted: true, holds_sensitive: false, acts_outside: true }]);
 
   // Step 7: a message, its answer, and one on a topic no rule lists.
   const question = await call(address, keys['claude-code'], 'send', { to: 'codex', topic: 'second-opinion', text: 'Does it handle an empty list?' });
@@ -193,7 +201,7 @@ try {
   tell('two bots talked: one message and its answer delivered, one blocked, and the log holds together');
 
   // Step 8: nothing waits. Allowing a held message is for the phone checks.
-  json(await type(block(kind, '/setup/held')));
+  assert.deepEqual(json(await type(block(kind, '/setup/held'))), { waiting: 0, links: true, held: [] });
 
   // Step 9.
   await type(block('sh', 'secret delete SETUP_TOKEN'));
@@ -202,15 +210,22 @@ try {
 
   // Try it on your machine.
   await until('the port to be free', () => globalThis.fetch(address).then(() => false, () => true));
-  const dev = start(process.execPath, [path.join(folder, 'node_modules/tsx/dist/cli.mjs'), 'node/serve.ts'], { cwd: folder, env: { ...env, PORT: String(port) } });
+  const [again, serve] = block('sh', 'npm run dev').split('\n');
+  assert.ok(get.endsWith(again), `the page installs with "${again}" here, and in another way at the top`);
+  const [shell, ...args] = windows ? ['powershell.exe', '-NoProfile', '-ExecutionPolicy', policy, '-Command'] : ['sh', '-c'];
+  const dev = start(shell, [...args, allowed(serve)], { cwd: folder, env: { ...env, PORT: String(port) } });
   running.push(dev);
-  assert.equal(JSON.parse(readFileSync(path.join(folder, 'package.json'), 'utf8')).scripts.dev, 'tsx node/serve.ts');
-  await until('npm run dev to say its address', () => dev.printed.includes('MCP endpoint'));
+  await prints(dev, 'MCP endpoint');
   must(filled(block('output', 'Keys for this run')), dev);
   const local = Object.fromEntries([...dev.printed.matchAll(/^ {2}(calendar|finance) +(bobo_\S+)/gm)].map((match) => [match[1], match[2]]));
   assert.equal((await call(address, local.calendar, 'send', { to: 'finance', topic: 'budget-check', text: 'Is 40 fine?' })).status, 'delivered');
   assert.equal((await call(address, local.finance, 'inbox')).messages.length, 1);
-  tell('npm run dev prints what the page shows, and its two bots talked');
+  tell(`${serve} prints what the page shows, and its two bots talked`);
+
+  const left = notTaken(kind).filter((text) => !NOT_TYPED.some((words) => text.includes(words)));
+  assert.deepEqual(left, [], 'the page has commands that this check does not type');
+} catch (error) {
+  failed(error);
 } finally {
   for (const child of running) stop(child);
   terminal.close();

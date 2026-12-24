@@ -17,18 +17,32 @@ const plain = (markup) =>
     .replaceAll('&#39;', "'")
     .replaceAll('&amp;', '&');
 
+const blocks = [...page.matchAll(/<pre tabindex="0" data-code="([a-z]+)"[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/g)].map((match) => ({
+  kind: match[1],
+  text: plain(match[2]),
+}));
+const taken = new Set();
+
 /** The block of one kind that is `words`, or else the one that holds them. There must be exactly one. */
 export function block(kind, words) {
-  const blocks = [...page.matchAll(/<pre tabindex="0" data-code="([a-z]+)"[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/g)]
-    .filter((match) => match[1] === kind)
-    .map((match) => plain(match[2]));
-  if (blocks.includes(words)) return words;
-  const found = blocks.filter((text) => text.includes(words));
+  const ofKind = blocks.filter((each) => each.kind === kind).map((each) => each.text);
+  const found = ofKind.includes(words) ? [words] : ofKind.filter((text) => text.includes(words));
   if (found.length !== 1) {
     throw new Error(`the page has ${found.length} ${kind} blocks with "${words}", and this check needs one`);
   }
+  taken.add(found[0]);
   return found[0];
 }
+
+/**
+ * The blocks of commands that a reader with this shell would type and `block`
+ * never gave. A block for sh stands for every shell, unless one for PowerShell follows it.
+ */
+export const notTaken = (kind) =>
+  blocks
+    .filter((each, at) => each.kind === kind || (each.kind === 'sh' && blocks[at + 1]?.kind !== 'powershell'))
+    .map((each) => each.text)
+    .filter((text) => !taken.has(text));
 
 /**
  * The lines the page shows that did not appear. A number or a time stands

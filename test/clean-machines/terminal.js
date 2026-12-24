@@ -9,7 +9,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { start, stop } from './hub.js';
+import { covered, start, stop } from './hub.js';
 
 export const windows = process.platform === 'win32';
 
@@ -26,9 +26,6 @@ const SH = `bobo_n=1; while :; do
   . "$BOBO_TYPED/$bobo_n"; echo "<<done $bobo_n $?>>"; bobo_n=$((bobo_n + 1))
 done`;
 
-/** Keys and tokens cut short. They end with this run, but a log is no place for one. */
-const covered = (text) => text.replace(/(bobo_|\b)([\w-]{6})[\w-]{26,}/g, '$1$2...');
-
 export class Terminal {
   count = 0;
 
@@ -44,19 +41,12 @@ export class Terminal {
     this.shell = start(shell, args, { cwd, env: { ...env, BOBO_TYPED: this.typed } });
   }
 
-  /** Runs one block. Gives what it printed, how it ended, and how long it took and was silent for. */
+  /** Runs one block. Gives what it printed, how it ended, and how long it took. */
   async run(text, seconds = 300) {
     const n = String((this.count += 1));
     const from = this.shell.printed.length;
     const began = Date.now();
-    let last = began;
-    let silent = 0;
-    const heard = () => {
-      silent = Math.max(silent, Date.now() - last);
-      last = Date.now();
-    };
     process.stdout.write(covered(`\n> ${text.replaceAll('\n', '\n> ')}\n`));
-    this.shell.on('printed', heard);
     writeFileSync(path.join(this.typed, `${n}.new`), `${text}\n`);
     renameSync(path.join(this.typed, `${n}.new`), path.join(this.typed, n));
     try {
@@ -70,7 +60,6 @@ export class Terminal {
             printed: this.shell.printed.slice(from).replace(done[0], ''),
             code: Number(done[1]),
             seconds: Math.round((Date.now() - began) / 1000),
-            silent: Math.round(silent / 1000),
           };
         }
         if (this.shell.exitCode !== null) throw new Error(`the terminal closed during: ${text}`);
@@ -78,7 +67,6 @@ export class Terminal {
         await sleep(100);
       }
     } finally {
-      this.shell.off('printed', heard);
       process.stdout.write(covered(this.shell.printed.slice(from)));
     }
   }

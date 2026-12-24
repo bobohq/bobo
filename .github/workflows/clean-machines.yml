@@ -23,14 +23,15 @@ on:
       - wrangler.jsonc
       - node/**
       - worker/**
-      - src/hub/approval-page.ts
-      - src/hub/first-run.ts
-      - src/hub/owner-page.ts
-      - src/hub/page.ts
-      - src/hub/setup.ts
+      - src/**
 
 permissions:
   contents: read
+
+# Of two changes soon after each other, the later one counts.
+concurrency:
+  group: clean-machines-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   install:
@@ -83,7 +84,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The owner has accepted the Android SDK licence for these machines.
+      # The image comes with the Android SDK licence accepted. Nothing here
+      # accepts another: a package that needs one is not installed, and the job fails.
       - name: get an Android phone
         run: |
           sudo chmod 666 /dev/kvm
@@ -94,8 +96,8 @@ jobs:
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          (yes || true) | sdkmanager --licenses > /dev/null
-          sdkmanager emulator "$IMAGE" > /dev/null
+          sdkmanager emulator "$IMAGE" < /dev/null > /dev/null
+          grep -o 'uses-license ref="[^"]*"' "$ANDROID_HOME/emulator/package.xml" "$ANDROID_HOME/${IMAGE//;//}/package.xml"
           echo no | avdmanager create avd -n phone -d pixel_7 -k "$IMAGE" > /dev/null
       # The emulator now and then stops by itself. Then, and only then, a new one gets one more try.
       - name: walk the pages on it

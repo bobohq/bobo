@@ -7,8 +7,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { inspect } from 'node:util';
 
 const { fetch } = globalThis;
+
+/** Keys and tokens cut short. They end with this run, but a log is no place for one. */
+export const covered = (text) => text.replace(/(bobo_|\b)([\w-]{6})[\w-]{26,}/g, '$1$2...');
+
+/** Fails the check, and says why. An error can hold a key or a link too. */
+export function failed(error) {
+  process.stdout.write(`\n${covered(inspect(error))}\n`);
+  process.exitCode = 1;
+}
 
 /** Stops a program and what it started. */
 export function stop(child) {
@@ -22,10 +32,7 @@ export function start(command, args, options) {
   const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', ...options });
   child.printed = '';
   for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding('utf8').on('data', (text) => {
-      child.printed += text;
-      child.emit('printed', text);
-    });
+    stream.setEncoding('utf8').on('data', (text) => (child.printed += text));
   }
   return child;
 }
@@ -47,6 +54,12 @@ export async function until(what, ready, seconds = 60) {
   }
 }
 
+/** Waits until a program that keeps running prints `words`. */
+export async function prints(child, words) {
+  await until(`"${words}"`, () => child.printed.includes(words) || child.exitCode !== null, 120).catch(() => undefined);
+  if (!child.printed.includes(words)) throw new Error(`"${words}" did not appear. What did:\n${child.printed}`);
+}
+
 /** Runs the hub in `folder`, a copy of this repository with `npm ci` done. */
 export async function startHub(folder, port, { setupToken, approvalSecret }, more = []) {
   const kept = mkdtempSync(path.join(tmpdir(), 'bobo-hub-'));
@@ -58,9 +71,7 @@ export async function startHub(folder, port, { setupToken, approvalSecret }, mor
     env: { ...process.env, CLOUDFLARE_CF_FETCH_ENABLED: 'false' },
   });
   // Wrangler says it is ready before the hub answers.
-  await until('the hub to start', () => /Ready on/.test(hub.printed), 120).catch((error) => {
-    throw new Error(`${error.message}\n${hub.printed}`);
-  });
+  await prints(hub, 'Ready on');
   return hub;
 }
 

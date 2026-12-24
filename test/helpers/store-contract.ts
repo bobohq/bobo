@@ -367,6 +367,58 @@ export function storeContract(name: string, open: () => Store): void {
       expect(await store.listUnanswered('nobody', 10)).toEqual([]);
     });
 
+    it('marks what arrived after another message, even one in another inbox, and what the owner allowed since', async () => {
+      const store = open();
+      const before = message();
+      const held = heldMessage();
+      const question = message({ from: 'finance', to: 'calendar' });
+      const after = message();
+      for (const stored of [before, held, question, after]) await save(store, stored);
+      const plain = ({ id, sent_at }: StoredMessage) => ({ id, sent_at });
+      expect(await store.listUnanswered('finance', 10, question.id)).toEqual([plain(before), { ...plain(after), later: true }]);
+      await settle(store, held, 'owner_allowed');
+      expect(await store.listUnanswered('finance', 10, question.id)).toEqual([
+        plain(before),
+        { ...plain(after), later: true },
+        { ...plain(held), later: true },
+      ]);
+      for (const than of ['unknown', 'odd\u0000id']) {
+        expect(await store.listUnanswered('finance', 1, than)).toEqual([plain(held)]);
+      }
+    });
+
+    it('knows whether the receiver has written back: delivered, on the topic, and after it', async () => {
+      const store = open();
+      const back = (extra: Partial<StoredMessage> = {}) => message({ from: 'finance', to: 'calendar', ...extra });
+      await save(store, back());
+      const asked = message();
+      await save(store, asked);
+      const held = heldMessage({ from: 'finance', to: 'calendar' });
+      for (const other of [
+        back({ topic: 'other' }),
+        back({ to: 'assistant' }),
+        message({ from: 'assistant', to: 'calendar' }),
+        message(),
+        back({ state: 'denied' }),
+        back({ state: 'expired' }),
+        held,
+      ]) {
+        await save(store, other);
+      }
+      expect(await store.heardBack(asked.id)).toBe(false);
+      // It was sent before other things, and it arrives when the owner allows it.
+      await settle(store, held, 'owner_allowed');
+      expect(await store.heardBack(asked.id)).toBe(true);
+
+      const waits = heldMessage({ topic: 'dinner' });
+      await save(store, waits);
+      expect(await store.heardBack(waits.id)).toBe(false);
+      await save(store, back({ kind: 'reply', in_reply_to: 'some-id', topic: 'dinner' }));
+      expect(await store.heardBack(waits.id)).toBe(true);
+      expect(await store.heardBack('unknown')).toBe(false);
+      expect(await store.heardBack('odd\u0000id')).toBe(false);
+    });
+
     it('finds the reply to a message, in whatever state, and nothing for others', async () => {
       const store = open();
       const question = message();
@@ -619,6 +671,20 @@ export function storeContract(name: string, open: () => Store): void {
         for (const to of ['finance', 'notes', 'finance']) expect(await hold(store, { to })).toMatchObject({ saved: true });
         expect(await hold(store, { to: 'planner' })).toMatchObject({ saved: false });
         expect(await hold(store, { from: 'whatsapp' })).toMatchObject({ saved: true });
+      });
+
+      it('counts answers for each bot they go to, so none of them uses up the places of the others', async () => {
+        const store = open();
+        const answer = (to: string) => hold(store, { kind: 'reply', to, in_reply_to: `asked-${String(Math.random())}` });
+        for (let n = 0; n < 3; n += 1) expect(await answer('inbox')).toMatchObject({ saved: true });
+        expect(await answer('inbox')).toEqual({ saved: false, why: 'too_many_waiting' });
+        expect(await answer('mail')).toMatchObject({ saved: true });
+        // Its own messages have their places still. They count for its answers, whoever those go to.
+        for (let n = 0; n < 2; n += 1) expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await answer('mail')).toEqual({ saved: false, why: 'too_many_waiting' });
+        expect(await answer('notes')).toMatchObject({ saved: true });
+        expect(await hold(store)).toMatchObject({ saved: true });
+        expect(await hold(store)).toEqual({ saved: false, why: 'too_many_waiting' });
       });
 
       it('lets a delivered message through, and counts none', async () => {

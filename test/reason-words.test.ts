@@ -58,6 +58,21 @@ describe('reasons in words', () => {
     );
   });
 
+  it('does not say that words can reach a bot where they only could, if nothing were held', () => {
+    const passed = { code: 'passed_on', what: 'strangers_words', source: 'web', from: 'web', to: 'hub', if_free: true };
+    expect(reasonInWords(passed)).toBe('Without holds like this one, what web reads from strangers could reach hub.');
+    expect(reasonInWords({ ...passed, from: 'clerk' })).toBe(
+      'Without holds like this one, what web reads from strangers could reach hub through clerk.',
+    );
+  });
+
+  it('says for whom the answers were, when a bot has no place left for more of them', () => {
+    expect(reasonInWords({ code: 'too_many_waiting', limit: 20, answers_to: 'inbox' })).toBe(
+      'The bot already had 20 messages of its own and answers to inbox waiting for you, the most it may have.',
+    );
+    expect(reasonInWords({ code: 'too_many_waiting', limit: 20, answers_to: '<b>' })).not.toContain('<b>');
+  });
+
   it('does not tell the owner that two bots have what only others can pass on to them', () => {
     const together = 'Together, these two bots read what strangers write, hold sensitive data and can act outside your hub, so it waits for your yes.';
     expect(reasonsInWords([{ code: 'path_check' }])).toEqual([together]);
@@ -103,6 +118,26 @@ describe('what the owner weighs, for a message the path check holds', () => {
     expect(whatToWeigh([path, { ...data, to: 'poster' }], 'poster')[0]).toBe(
       'poster may already have that private data, and it can act outside your hub. If you allow this, a stranger may be the one who tells it what to do.',
     );
+  });
+
+  it('goes by what the receiver can have, not by the one bot a reason names', () => {
+    const stranger = 'If you allow this, a stranger may be the one who tells it what to do.';
+    const leaves = 'Once you allow it, poster has this text and may pass it on. Allow it only if that is fine.';
+    const kept = { ...path, sender_strangers: true, receiver_data: 'health', receiver_acts: true };
+    expect(whatToWeigh([kept], 'poster')).toEqual([
+      `poster may already have private data of health, and it can act outside your hub. ${stranger}`,
+    ]);
+    // The reason names the sender, and the text may hold that data: both are said.
+    expect(whatToWeigh([{ ...kept, sender_data: 'money-bot' }, data], 'poster').slice(0, 2)).toEqual([
+      `poster may already have private data of health, and it can act outside your hub. ${stranger}`,
+      leaves,
+    ]);
+    expect(whatToWeigh([{ ...path, sender_strangers: true, receiver_data: 'poster' }], 'poster')).toEqual([
+      `poster holds private data. ${stranger}`,
+    ]);
+    // No stranger's words with the sender: the text is what counts.
+    expect(whatToWeigh([{ ...path, receiver_data: 'poster', receiver_acts: true }], 'poster')).toEqual([leaves]);
+    expect(whatToWeigh([{ ...kept, receiver_data: '<b>' }], 'poster')).toEqual([leaves]);
   });
 
   it('says which rules to set to ask, so that it comes up less', () => {

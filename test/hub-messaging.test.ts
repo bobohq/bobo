@@ -414,7 +414,11 @@ describe('the real policy', () => {
       message_id: sent['message_id'],
       text: 'Yes, the balance is 4,210',
     });
-    expect(answer).toEqual({ status: 'blocked', reasons: ['answer_shape'] });
+    expect(answer).toEqual({
+      status: 'blocked',
+      reasons: ['answer_shape'],
+      help: expect.stringContaining('allow only a short form') as unknown,
+    });
     expect((await inbox(calendar)).messages).toEqual([]);
     expect(JSON.stringify(pipelineOnly(await store.readLog()))).not.toContain('4,210');
   });

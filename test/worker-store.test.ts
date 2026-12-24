@@ -23,6 +23,7 @@ import {
   type SettleResult,
   type Store,
   type StoredMessage,
+  type Unanswered,
   type WaitingLimit,
 } from '../src/store/index';
 import { blocked, bot, message, save, storeContract } from './helpers/store-contract';
@@ -102,8 +103,9 @@ class RemoteStore implements Store {
   listInbox = (id: string, page: InboxPage) =>
     this.#call('listInbox', id, page) as Promise<StoredMessage[]>;
   countInbox = (id: string, side: InboxSide) => this.#call('countInbox', id, side) as Promise<number>;
-  listUnanswered = (id: string, among: number) =>
-    this.#call('listUnanswered', id, among) as Promise<{ id: string; sent_at: string }[]>;
+  listUnanswered = (id: string, among: number, ...than: string[]) =>
+    this.#call('listUnanswered', id, among, ...than) as Promise<Unanswered[]>;
+  heardBack = (id: string) => this.#call('heardBack', id) as Promise<boolean>;
   findSent = (same: SentAs, since: string) => this.#call('findSent', same, since) as Promise<StoredMessage[]>;
   listPending = () => this.#call('listPending') as Promise<StoredMessage[]>;
   countWaiting = (at: string) => this.#call('countWaiting', at) as Promise<number>;

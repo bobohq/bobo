@@ -1029,7 +1029,7 @@ describe('docs pages: honest about what exists', () => {
 
   it('the limits page says for how long the same message is one message, as the code has it', () => {
     expect(read('src/hub/pipeline.ts')).toContain('export const DUPLICATE_MS = 5 * 60 * 1000;');
-    expect(text(written['limits'])).toContain('The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once the other bot has answered it, or you have allowed or denied it, the same words are a new message.');
+    expect(text(written['limits'])).toContain('The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once something the other bot wrote back on that topic is delivered, or you have allowed or denied the message, the same words are a new message. An answer that waits for you, or that you denied, does not count.');
   });
 
   it('the limits page keeps the three limits of the landing page', () => {
@@ -1420,6 +1420,8 @@ describe('docs pages: answering a held message', () => {
     // The same on the other pages, and no page says any more that there is no such page.
     expect(text(written['getting-started'])).toContain('At most 20 messages of one bot can wait: the next one is blocked until you answer some.');
     expect(text(written['limits'])).toContain('At most 20 messages of one bot can wait for you, even if it sends many at once.');
+    // test/hub-teams.test.ts holds the hub to this.
+    expect(words).toContain("So a bot that asks a lot uses up only the places for answers to itself, never another bot's 20.");
     for (const [slug, html] of Object.entries(written)) {
       expect(text(html), slug).not.toMatch(/no page yet that lists|listed only by the setup routes|no screen for[^.]*messages that wait/i);
     }
@@ -1533,7 +1535,7 @@ describe('docs pages: without_approval', () => {
     expect(read('src/hub/pipeline.ts')).toContain('question_not_counted: true');
     // The last one is about the hub too: the count takes pipeline decisions only.
     expect(effects[6]).toBe(
-      'A question that was held and that you then allowed yourself does not count toward per_day. Neither does the same question sent again within 5 minutes, before it was answered: the hub takes the two for one.',
+      'A question that was held and that you then allowed yourself does not count toward per_day. Neither does the same question sent again within 5 minutes, before the other bot wrote back: the hub takes the two for one.',
     );
     expect(read('src/hub/pipeline.ts')).toContain('export const DUPLICATE_MS = 5 * 60 * 1000;');
     expect(read('src/hub/cap.ts')).toContain("if (event.type !== 'decision') continue;");

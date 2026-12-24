@@ -45,7 +45,10 @@ export const DEFAULT_LINK_MS = 15 * 60 * 1000;
 
 /**
  * How many held messages of one bot may wait at a time. One more is blocked,
- * so a bot can neither bury the owner nor use up another bot's places.
+ * so a bot can neither bury the owner nor use up another bot's places. Held
+ * answers are counted for each bot they go to, beside the bot's own messages:
+ * who gets an answer held is the one who asked, and must not cost a bot the
+ * places for what it writes to others. See `WaitingLimit` in the store.
  */
 export const MAX_WAITING_PER_BOT = 20;
 

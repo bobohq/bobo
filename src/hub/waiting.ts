@@ -31,7 +31,7 @@ export const MAX_WAIT_SECONDS = 25;
 export const DEFAULT_WAIT_SECONDS = 20;
 /** How often the store is read while waiting. */
 export const POLL_MS = 500;
-/** An unanswered message counts as waiting if it was sent at most this long before the question. */
+/** An unanswered message counts as waiting if it was sent at most this long before the question, or came after it. */
 export const RECENT_MS = 10 * 60 * 1000;
 /** How many of the newest messages of the inbox are looked at. */
 const AMONG = 20;
@@ -140,18 +140,13 @@ function told(store: Store, question: string): Set<string> {
 const waits = (mail: readonly string[]): { inbox_waiting?: true } => (mail.length === 0 ? {} : { inbox_waiting: true });
 
 /** Finds what waits in the caller's inbox, beside the wait for one question. */
-function inboxWatch(store: Store, bot: BotId): (question: StoredMessage) => Promise<string[]> {
-  let atStart: ReadonlySet<string> | undefined;
-  return async (question) => {
-    const unanswered = await store.listUnanswered(bot, AMONG);
-    atStart ??= new Set(unanswered.map(({ id }) => id));
-    const since = Date.parse(question.sent_at) - RECENT_MS;
-    // One that came during this call counts too, however long ago it was
-    // sent: the owner may have just allowed it.
-    return unanswered
-      .filter(({ id, sent_at }) => atStart?.has(id) !== true || Date.parse(sent_at) >= since)
-      .map(({ id }) => id);
-  };
+async function inboxMail(store: Store, bot: BotId, question: StoredMessage): Promise<string[]> {
+  const since = Date.parse(question.sent_at) - RECENT_MS;
+  // One that arrived after the question counts too, however long ago it was
+  // sent: the owner may have allowed it only now, between two waits.
+  return (await store.listUnanswered(bot, AMONG, question.id))
+    .filter(({ sent_at, later }) => later === true || Date.parse(sent_at) >= since)
+    .map(({ id }) => id);
 }
 
 /**
@@ -169,7 +164,6 @@ export async function waitForReply(
   const sleep = deps.sleep ?? pause;
   const wait = Math.min(Math.max(0, Math.floor(seconds)), MAX_WAIT_SECONDS) * 1000;
   const until = deps.now().getTime() + wait;
-  const inbox = inboxWatch(deps.store, caller.id);
   // Bounded by count as well as by the clock, so a clock that stands still
   // cannot keep a call open.
   const most = Math.ceil(wait / POLL_MS);
@@ -177,7 +171,7 @@ export async function waitForReply(
     const standing = await look(deps, caller, messageId);
     if (standing === undefined) return { status: 'unknown' };
     const { question, settled } = standing;
-    const mail = await inbox(question);
+    const mail = await inboxMail(deps.store, caller.id, question);
     if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();
     const last = left <= 0 || looks <= 0;

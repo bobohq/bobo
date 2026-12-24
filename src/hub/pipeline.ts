@@ -19,7 +19,7 @@
 // was held and until when the owner can answer. It reaches an inbox only if
 // the owner allows it in that time: see approvals.ts.
 
-import { exposedOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
+import { exposedOf, reachOf, type BotId, type Decision, type Reason, type Topic } from '../policy';
 import type { DecisionEvent, LogReason, SaveResult, Store, StoredMessage } from '../store';
 import { expireHeld, isWaiting, MAX_WAITING_PER_BOT } from './approvals';
 import { countPassed, DAY_MS, oneAtATime, wasCounted } from './cap';
@@ -32,8 +32,8 @@ import { DEFAULT_RATE_LIMITS, take, type RateLimits } from './rate';
 export const DEFAULT_MAX_TEXT_BYTES = 16 * 1024;
 
 /**
- * The same message sent again within this time, while the first one has no
- * answer yet, is the same message: a bot that got no receipt can send it
+ * The same message sent again within this time, before the other bot has
+ * written back, is the same message: a bot that got no receipt can send it
  * again and it is delivered once.
  */
 export const DUPLICATE_MS = 5 * 60 * 1000;
@@ -68,12 +68,6 @@ const SWEEP_EVERY_MS = 60 * 1000;
 const lastSweep = new WeakMap<Store, number>();
 
 /**
- * Ends the held messages whose time is up, so that the log says so even if
- * the owner never looks. It is housekeeping: it runs at most once a minute
- * for a store, and a failure here changes nothing for the message at hand. An
- * expired message can never be allowed, whether or not this has run.
- */
-/**
  * Whether the sender may carry what strangers wrote: the rule file says it
  * reads untrusted content, or such words reach it through other bots without
  * the owner. If the rules cannot be read, the answer is yes.
@@ -87,6 +81,37 @@ async function senderReadsUntrusted(deps: PipelineDeps, caller: Caller): Promise
   }
 }
 
+/**
+ * What is kept with a held message of why it waits. With `path_check` goes what
+ * each of the two bots can have, by the rules of now, because the same reasons
+ * can mean two things: that the text would carry something out, or that a
+ * stranger would speak to a bot that has private data. The approval page says
+ * which: see `whatToWeigh`. Only the owner sees it.
+ */
+async function reasonsToKeep(deps: PipelineDeps, reasons: readonly Reason[], from: BotId, to: BotId): Promise<LogReason[]> {
+  if (!reasons.some((reason) => reason.code === 'path_check')) return [...reasons];
+  let more: Record<string, string | boolean> = {};
+  try {
+    const rules = await deps.loadRules();
+    const [sender, receiver] = [reachOf(rules, from), reachOf(rules, to)];
+    more = {
+      ...(sender?.strangers_words === true ? { sender_strangers: true } : {}),
+      ...(sender?.private_data === undefined ? {} : { sender_data: sender.private_data }),
+      ...(receiver?.private_data === undefined ? {} : { receiver_data: receiver.private_data }),
+      ...(receiver?.acts_outside === true ? { receiver_acts: true } : {}),
+    };
+  } catch {
+    // The message waits either way, and the page says what it can.
+  }
+  return reasons.map((reason) => (reason.code === 'path_check' ? { ...reason, ...more } : reason));
+}
+
+/**
+ * Ends the held messages whose time is up, so that the log says so even if
+ * the owner never looks. It is housekeeping: it runs at most once a minute
+ * for a store, and a failure here changes nothing for the message at hand. An
+ * expired message can never be allowed, whether or not this has run.
+ */
 async function sweepExpired(deps: PipelineDeps): Promise<void> {
   const now = deps.now();
   const last = lastSweep.get(deps.store);
@@ -123,11 +148,13 @@ export type HubReason =
   | { code: 'already_replied' }
   /** The same message again, soon after the first. The first one stands. */
   | { code: 'duplicate' }
-  /** The sender already has `limit` messages waiting for the owner. */
-  | { code: 'too_many_waiting'; limit: number };
+  /** The sender already has `limit` messages waiting for the owner. For a reply, its replies to `answers_to` count too. */
+  | { code: 'too_many_waiting'; limit: number; answers_to?: BotId };
 
-const notSaved = (why: Extract<SaveResult, { saved: false }>['why']): HubReason =>
-  why === 'too_many_waiting' ? { code: 'too_many_waiting', limit: MAX_WAITING_PER_BOT } : { code: 'already_replied' };
+const notSaved = (why: Extract<SaveResult, { saved: false }>['why'], { kind, to }: StoredMessage): HubReason =>
+  why === 'too_many_waiting'
+    ? { code: 'too_many_waiting', limit: MAX_WAITING_PER_BOT, ...(kind === 'reply' ? { answers_to: to } : {}) }
+    : { code: 'already_replied' };
 
 /** What the sender is told. Reason codes only: which rule or which detector stays with the owner. */
 export interface Receipt {
@@ -289,7 +316,7 @@ export async function submit(
           ? {}
           : {
               held: {
-                reasons: decision.reasons,
+                reasons: await reasonsToKeep(deps, decision.reasons, caller.id, to),
                 expires_at: new Date(Date.parse(at) + deps.holdMs).toISOString(),
               },
             }),
@@ -299,7 +326,7 @@ export async function submit(
         { ...event(route, decision.outcome, decision.reasons), message_id: message.id },
         { waiting: MAX_WAITING_PER_BOT },
       );
-      if (!saved.saved) return { receipt: await block(route, [notSaved(saved.why)]) };
+      if (!saved.saved) return { receipt: await block(route, [notSaved(saved.why, message)]) };
       return {
         receipt: {
           status: delivered ? 'delivered' : 'held',
@@ -359,19 +386,25 @@ export async function submit(
 
       // The same message again, if the rules of now decide it as they did the
       // first time. One the owner has allowed is not looked at: an approval is
-      // for one message, so the next one like it is held again. One whose
-      // answer was delivered is over: the same words now ask anew, or answer
-      // something else. One that took a place under the cap does not count
-      // against itself.
+      // for one message, so the next one like it is held again. Once the other
+      // bot has written back on the topic, the first one is over: the same words
+      // now ask anew, or answer something else, as a second "yes" does. Only
+      // what was delivered counts, so this tells the sender nothing of an answer
+      // that is held. One that took a place under the cap does not count against
+      // itself.
       if (decision.text !== undefined) {
         const since = new Date(Date.parse(at) - DUPLICATE_MS).toISOString();
         for (const first of await deps.store.findSent({ from: caller.id, to, topic, text: decision.text }, since)) {
           const held = isWaiting(first, Date.parse(at));
           const passedAlone = first.state === 'delivered' && first.held === undefined;
           if (!held && !passedAlone) continue;
-          if ((await deps.store.findReply(first.id))?.state === 'delivered') continue;
+          if (await deps.store.heardBack(first.id)) continue;
           const again = await decideAfter(held ? passed : Math.max(0, passed - 1));
           if (again.outcome !== (held ? 'ask' : 'allow') || again.text !== first.text) continue;
+          // The rules count it now and did not then: it is a new question, which
+          // takes a place, so that its yes or no can come back.
+          const counts = again.reasons.some((reason) => reason.code === 'without_approval');
+          if (counts && !(await wasCounted(deps.store, first))) continue;
           await deps.store.appendLog({ ...event(route, 'block', [{ code: 'duplicate' }]), message_id: first.id });
           return {
             receipt: {

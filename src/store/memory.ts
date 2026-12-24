@@ -17,6 +17,7 @@ import type {
   SettleResult,
   Store,
   StoredMessage,
+  Unanswered,
   WaitingLimit,
 } from './types';
 
@@ -76,7 +77,12 @@ export class MemoryStore implements Store {
         return { saved: false, why: 'already_replied' };
       }
       if (most !== undefined && message.state === 'pending') {
-        const waiting = this.#messages.filter((m) => m.from === message.from && waitsAt(m, message.sent_at));
+        const waiting = this.#messages.filter(
+          (m) =>
+            m.from === message.from &&
+            waitsAt(m, message.sent_at) &&
+            (m.kind === 'message' || (message.kind === 'reply' && m.to === message.to)),
+        );
         if (waiting.length >= most.waiting) return { saved: false, why: 'too_many_waiting' };
       }
       // The entry first: if it cannot be written, the message is not stored.
@@ -112,11 +118,13 @@ export class MemoryStore implements Store {
     return Promise.resolve('before' in side ? at : inbox.length - at - 1);
   }
 
-  async listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]> {
+  async listUnanswered(bot: BotId, among: number, than?: string): Promise<Unanswered[]> {
     const answered = new Set(this.#messages.map((m) => m.in_reply_to));
+    const place = this.#messages.findIndex((m) => m.id === than);
+    const later = new Set(place === -1 ? [] : this.#messages.slice(place + 1).map((m) => m.id));
     return (await this.listInbox(bot, { limit: among }))
       .filter((m) => m.kind === 'message' && !answered.has(m.id))
-      .map(({ id, sent_at }) => ({ id, sent_at }));
+      .map(({ id, sent_at }) => ({ id, sent_at, ...(later.has(id) ? { later: true as const } : {}) }));
   }
 
   findSent(same: SentAs, since: string): Promise<StoredMessage[]> {
@@ -131,6 +139,17 @@ export class MemoryStore implements Store {
         (m.state === 'delivered' || m.state === 'pending'),
     );
     return Promise.resolve(structuredClone(found.reverse()));
+  }
+
+  heardBack(messageId: string): Promise<boolean> {
+    const place = this.#messages.findIndex((m) => m.id === messageId);
+    const first = this.#messages[place];
+    return Promise.resolve(
+      first !== undefined &&
+        this.#messages
+          .slice(place + 1)
+          .some((m) => m.state === 'delivered' && m.from === first.to && m.to === first.from && m.topic === first.topic),
+    );
   }
 
   #inbox(bot: BotId): StoredMessage[] {

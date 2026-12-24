@@ -150,7 +150,12 @@ export type SaveResult =
    */
   | { saved: false; why: 'already_replied' | 'too_many_waiting' };
 
-/** How many held messages of one sender may wait for the owner at a time. */
+/**
+ * How many held messages of one sender may wait for the owner at a time. A
+ * message counts with the sender's other messages. A reply counts with those
+ * messages and with the sender's replies to the same bot, never with its replies
+ * to others: who asks a lot uses up the places for answers to itself only.
+ */
 export interface WaitingLimit {
   waiting: number;
 }
@@ -173,6 +178,13 @@ export interface InboxPage {
 
 /** What makes two messages the same: who wrote what to whom, on which topic. The text is the stored one. */
 export type SentAs = Pick<StoredMessage, 'from' | 'to' | 'topic' | 'text'>;
+
+/** A message a bot has stored no reply to. */
+export interface Unanswered {
+  id: string;
+  sent_at: string;
+  later?: true;
+}
 
 /** One side of a message in an inbox: what arrived before it, or after it. */
 export type InboxSide = { before: string } | { after: string };
@@ -210,7 +222,7 @@ export interface Store {
    * most one stored reply; a second one is refused.
    *
    * With `most`, a pending message is refused while that many of its sender's
-   * still wait. They are counted in the same step that stores the message, so
+   * still wait: see `WaitingLimit` for which count. They are counted in the same step that stores the message, so
    * messages that arrive together cannot pass the limit. One waits while it is
    * pending and its time was not up when the new one was sent.
    */
@@ -229,13 +241,21 @@ export interface Store {
    * Of the newest `among` messages in `bot`'s inbox, those it has stored no
    * reply to, in the order they arrived. A reply cannot be answered, so none is
    * listed. It leaves out the text, because it is asked for again and again.
+   * `later` marks those that arrived after the message with the id `than`,
+   * whoever's inbox that one is in. One the owner allows arrives then.
    */
-  listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]>;
+  listUnanswered(bot: BotId, among: number, than?: string): Promise<Unanswered[]>;
   /**
    * The messages, not replies, that are the same as this one, were sent at
    * `since` (ISO 8601) or later, and are delivered or pending. Newest first.
    */
   findSent(same: SentAs, since: string): Promise<StoredMessage[]>;
+  /**
+   * Whether the receiver of the message with this id has written back: a message
+   * or a reply from it to the sender, on the same topic, was delivered and
+   * arrived after this one. One that is held, denied or expired never counts.
+   */
+  heardBack(messageId: string): Promise<boolean>;
   /** Every pending message, oldest first. */
   listPending(): Promise<StoredMessage[]>;
   /** How many pending messages still wait at `at` (ISO 8601): those whose time is not up. */

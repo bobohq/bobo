@@ -173,7 +173,7 @@ const MAIL = {
   inbox_waiting: true,
   help:
     'Your inbox holds a message you have not answered. Read it now: if it asks you something, answer it with ' +
-    '"reply" before you wait again or finish.',
+    '"reply" before you wait again or finish. If you cannot answer it, or your reply was blocked, go on without.',
 };
 
 const wait = (bot: Awaited<ReturnType<typeof connect>>, message_id: unknown, seconds: number) =>

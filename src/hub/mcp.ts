@@ -92,6 +92,10 @@ const HELP: Readonly<Record<string, string>> = {
   rate_limited:
     'Not sent: you sent too many in a short time. Wait "retry_after_seconds", then send it again. ' +
     'If you cannot wait, tell your person what was not sent.',
+  answer_shape:
+    "Not sent: the owner's rules allow only a short form as the answer to this message. It is one of these, with " +
+    'nothing around it: yes or no, a plain number like 12 or 4.5, or a time like 14:00-15:30. If one of them answers ' +
+    'it, reply with that. If none does, do not reply, and go on with your own work.',
   reply_to_reply:
     'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
   already_replied:
@@ -117,7 +121,7 @@ function unknownBotHelp(to: string, peers: readonly string[]): string {
 /** Goes with `inbox_waiting`. The flag alone is easy to pass over. */
 const INBOX_HELP =
   'Your inbox holds a message you have not answered. Read it now: if it asks you something, answer it with ' +
-  '"reply" before you wait again or finish.';
+  '"reply" before you wait again or finish. If you cannot answer it, or your reply was blocked, go on without.';
 
 const receiptResult = (receipt: Receipt): CallToolResult => {
   const help =

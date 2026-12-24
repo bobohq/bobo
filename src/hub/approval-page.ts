@@ -63,6 +63,9 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
             ? `Private data of ${source}`
             : `Something risky from ${source}`;
       const through = reason['from'] === reason['source'] ? '' : ` through ${botIn(reason['from'])}`;
+      if (reason['if_free'] === true) {
+        return `Without holds like this one, ${what.charAt(0).toLowerCase()}${what.slice(1)} could reach ${botIn(reason['to'])}${through}.`;
+      }
       return `${what} can reach ${botIn(reason['to'])}${through} without your OK.`;
     }
     case 'daily_cap':
@@ -114,6 +117,9 @@ export function reasonInWords(reason: LogReason, outcome?: string, names?: BotNa
       return 'The bot sent the same message again within 5 minutes. It was not delivered twice.';
     case 'too_many_waiting': {
       const limit = count(reason['limit']);
+      if (limit !== '' && isBotId(reason['answers_to'])) {
+        return `The bot already had ${limit} messages of its own and answers to ${botIn(reason['answers_to'])} waiting for you, the most it may have.`;
+      }
       return limit === ''
         ? 'The bot already had too many messages waiting for you.'
         : `The bot already had ${limit} messages waiting for you, the most one bot may have.`;
@@ -142,20 +148,38 @@ export function reasonsInWords(reasons: readonly LogReason[], outcome?: string, 
 /**
  * What the owner weighs before allowing what the path check holds, and how to
  * have it come up less. The reasons say why it waits; these say what a yes
- * does. Usually the text itself is the thing to look at. Where private data is
- * with the receiver already, it is the stranger's words that are held, and a
- * text with nothing private in it is no reason to allow it.
+ * does. Usually the text itself is the thing to look at. Where the receiver has
+ * private data, its own or what others can pass on, and the sender can carry a
+ * stranger's words, it is those words that are held, and a text with nothing
+ * private in it is no reason to allow it. Where the sender can have private data
+ * too, both are said.
+ *
+ * What the two bots can have is kept with `path_check` (`reasonsToKeep` in
+ * pipeline.ts). `passed_on` names one bot only, so it is not enough. A message
+ * held by an older version of the hub has nothing else.
  */
 export function whatToWeigh(reasons: readonly LogReason[], receiver: string, names?: BotNames): string[] {
   if (!reasons.some((reason) => reason.code === 'path_check')) return [];
   const to = called(receiver, names);
   const passedOn = reasons.filter((reason) => reason.code === 'passed_on');
   const data = passedOn.find((reason) => reason['what'] === 'private_data');
-  const lines = [
-    data?.['to'] === receiver
-      ? `${to} may already have that private data, and it can act outside your hub. If you allow this, a stranger may be the one who tells it what to do.`
-      : `Once you allow it, ${to} has this text and may pass it on. Allow it only if that is fine.`,
-  ];
+  const path = reasons.find((reason) => reason.code === 'path_check');
+  const owns = path?.['receiver_data'];
+  const acts = path?.['receiver_acts'] === true;
+  const lines: string[] = [];
+  if (data?.['to'] === receiver) {
+    lines.push(
+      `${to} may already have that private data, and it can act outside your hub. If you allow this, a stranger may be the one who tells it what to do.`,
+    );
+  } else if (path?.['sender_strangers'] === true && isBotId(owns)) {
+    const has = owns === receiver ? `${to} holds private data` : `${to} may already have private data of ${called(owns, names)}`;
+    lines.push(
+      `${has}${acts ? ', and it can act outside your hub' : ''}. If you allow this, a stranger may be the one who tells it what to do.`,
+    );
+  }
+  if (lines.length === 0 || isBotId(path?.['sender_data'])) {
+    lines.push(`Once you allow it, ${to} has this text and may pass it on. Allow it only if that is fine.`);
+  }
   const step = data ?? passedOn[0];
   const [from, reaches] = [step?.['from'], step?.['to']];
   if (isBotId(from) && isBotId(reaches)) {

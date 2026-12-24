@@ -312,6 +312,22 @@ describe('waiting for you: what the page shows', () => {
     expect((await hub.page()).html).toContain('has 21 waiting, more than the 20 one bot may have. Until you answer some');
   });
 
+  it('says for whom a bot has no place left for answers, when only those are used up', async () => {
+    const hub = await world();
+    const answer = (n: number) => hub.put({ from: 'whatsapp', to: 'finance', kind: 'reply', in_reply_to: `asked-${String(n)}` });
+    for (let n = 0; n < MAX_WAITING_PER_BOT - 1; n += 1) await answer(n);
+    expect((await hub.page()).html).not.toContain('no place left');
+    await answer(MAX_WAITING_PER_BOT);
+    const { html } = await hub.page();
+    expect(html).toContain(
+      '<p>whatsapp has no place left for answers to finance. Until you answer some, new ones are blocked. ' +
+        '<a href="#stop-whatsapp">Deny all from whatsapp</a></p>',
+    );
+    // Its own messages still have theirs, so the page does not say that they are used up.
+    expect(html).not.toContain('the most one bot may have');
+    expect(await hub.send('whatsapp', 'finance')).toMatchObject({ status: 'held' });
+  });
+
   it('changes nothing by being read', async () => {
     const hub = await world();
     await hub.put({ from: 'whatsapp' });

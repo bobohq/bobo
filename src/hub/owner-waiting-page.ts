@@ -27,7 +27,10 @@ export interface WaitingRow {
 /** A bot with more than one message waiting, and which of them its button denies. */
 export interface WaitingBot {
   id: string;
+  /** How many wait in all: messages of its own, and its answers to each bot. The hub limits them apart. */
   waiting: number;
+  own: number;
+  answers: readonly { to: string; count: number }[];
   ids: readonly string[];
 }
 
@@ -133,14 +136,23 @@ const SHORT_LIST = 3;
  */
 function tooMany(view: WaitingView): string {
   if (view.unfold !== undefined) return '';
-  const full = view.bots.filter((bot) => bot.waiting >= MAX_WAITING_PER_BOT);
+  const isFull = (bot: WaitingBot): boolean => bot.own >= MAX_WAITING_PER_BOT;
+  // Answers to one bot, while messages of its own still have a place.
+  const noAnswers = (bot: WaitingBot) =>
+    isFull(bot) ? [] : bot.answers.filter(({ count }) => bot.own + count >= MAX_WAITING_PER_BOT);
+  const full = view.bots.filter((bot) => isFull(bot) || noAnswers(bot).length > 0);
   if (full.length > 0) {
     const most = String(MAX_WAITING_PER_BOT);
     return `<div class="warn">${full
       .map((bot) => {
         const name = escapeHtml(called(bot.id, view.names));
-        const has = bot.waiting === MAX_WAITING_PER_BOT ? `${most} waiting, the most` : `${String(bot.waiting)} waiting, more than the ${most}`;
-        return `<p>${name} has ${has} one bot may have. Until you answer some, new ones are blocked. <a href="#${stopId(bot.id)}">Deny all from ${name}</a></p>`;
+        const down = `<a href="#${stopId(bot.id)}">Deny all from ${name}</a>`;
+        if (!isFull(bot)) {
+          const askers = noAnswers(bot).map(({ to }) => escapeHtml(called(to, view.names))).join(', ');
+          return `<p>${name} has no place left for answers to ${askers}. Until you answer some, new ones are blocked. ${down}</p>`;
+        }
+        const has = bot.own === MAX_WAITING_PER_BOT ? `${most} waiting, the most` : `${String(bot.own)} waiting, more than the ${most}`;
+        return `<p>${name} has ${has} one bot may have. Until you answer some, new ones are blocked. ${down}</p>`;
       })
       .join('')}</div>\n`;
   }

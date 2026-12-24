@@ -32,6 +32,7 @@ import type {
   SettleResult,
   Store,
   StoredMessage,
+  Unanswered,
   WaitingLimit,
 } from './types';
 
@@ -420,7 +421,7 @@ export class SqlStore implements Store {
       // and anything that cannot be stored exactly throws here.
       const values = messageValues(message);
       const held = heldValues(message);
-      const { id, in_reply_to: answers, from, sent_at: at } = message;
+      const { id, in_reply_to: answers, kind, from, to, sent_at: at } = message;
       const limit = message.state === 'pending' ? most?.waiting : undefined;
 
       const result = await this.#commit(event, () => {
@@ -433,8 +434,12 @@ export class SqlStore implements Store {
         ) {
           return 'already_replied';
         }
-        if (limit !== undefined && this.#count(`${COUNT_WAITING} AND m.from_bot = ?`, [at, from]) >= limit) {
-          return 'too_many_waiting';
+        if (limit !== undefined) {
+          const waiting =
+            kind === 'message'
+              ? this.#count(`${COUNT_WAITING} AND m.from_bot = ? AND m.kind = 'message'`, [at, from])
+              : this.#count(`${COUNT_WAITING} AND m.from_bot = ? AND (m.kind = 'message' OR m.to_bot = ?)`, [at, from, to]);
+          if (waiting >= limit) return 'too_many_waiting';
         }
         this.#db.query(INSERT_MESSAGE, values);
         if (held !== undefined) {
@@ -523,21 +528,25 @@ export class SqlStore implements Store {
     });
   }
 
-  listUnanswered(bot: BotId, among: number): Promise<{ id: string; sent_at: string }[]> {
+  listUnanswered(bot: BotId, among: number, than?: string): Promise<Unanswered[]> {
     return this.#answer(() => {
       if (!isExact(bot)) return [];
       return this.#db
         .query(
-          `SELECT m.id, m.sent_at
+          `SELECT m.id, m.sent_at, COALESCE(m.arrival > (SELECT arrival FROM messages WHERE id = ?), 0) AS later
            FROM (SELECT id, kind, sent_at, arrival FROM messages
                  WHERE to_bot = ? AND state = 'delivered'
                  ORDER BY arrival DESC LIMIT ?) m
            WHERE m.kind = 'message'
              AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.in_reply_to = m.id)
            ORDER BY m.arrival`,
-          [bot, wholeLimit(among)],
+          [than !== undefined && isExact(than) ? than : null, bot, wholeLimit(among)],
         )
-        .map((row) => ({ id: textIn(row, 'id'), sent_at: textIn(row, 'sent_at') }));
+        .map((row) => ({
+          id: textIn(row, 'id'),
+          sent_at: textIn(row, 'sent_at'),
+          ...(flagIn(row, 'later') ? { later: true as const } : {}),
+        }));
     });
   }
 
@@ -554,6 +563,20 @@ export class SqlStore implements Store {
         )
         .map(messageIn);
     });
+  }
+
+  heardBack(messageId: string): Promise<boolean> {
+    return this.#answer(
+      () =>
+        isExact(messageId) &&
+        this.#exists(
+          `SELECT 1 FROM messages sent JOIN messages back
+             ON back.to_bot = sent.from_bot AND back.state = 'delivered' AND back.arrival > sent.arrival
+           WHERE sent.id = ? AND back.from_bot = sent.to_bot AND back.topic = sent.topic
+           LIMIT 1`,
+          messageId,
+        ),
+    );
   }
 
   listPending(): Promise<StoredMessage[]> {

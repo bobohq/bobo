@@ -81,7 +81,7 @@
     <h3 id="tested-delivery">What a bot gets to read</h3>
     <ul class="built">
       <li>Only the text the decision returned is stored and delivered. The text as it was sent is not kept.</li>
-      <li>The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once the other bot has answered it, or you have allowed or denied it, the same words are a new message.</li>
+      <li>The same message sent again within 5 minutes is not delivered twice, so a bot that got an error can safely try again. Once something the other bot wrote back on that topic is delivered, or you have allowed or denied the message, the same words are a new message. An answer that waits for you, or that you denied, does not count.</li>
       <li>A bot reads only its own inbox, and can answer only a message that was delivered to it, once.</li>
       <li>Text from a bot is delivered as data inside an envelope that the hub writes. It is never placed in the hub's own wording.</li>
       <li>A bot's doorbell says only that a message arrived. It carries no text, no sender and no topic, and goes only to an https address that is not your machine or a private network.</li>
@@ -91,7 +91,7 @@
     <ul class="built">
       <li>A held message is delivered only if you allow it through its link, and then once. A link is signed, is for one message, and works once, for 15 minutes. Opening a link changes nothing: only pressing a button answers.</li>
       <li>A page of your hub lists what waits, for you alone, behind your passkey. It says which bots and how long is left, never what a message says. It makes a new link for a message, or denies all that wait from one bot.</li>
-      <li>At most 20 messages of one bot can wait for you, even if it sends many at once. The next one is blocked, and no other bot loses a place.</li>
+      <li>At most 20 messages of one bot can wait for you, even if it sends many at once. The next one is blocked, and no other bot loses a place. Its answers have places of their own, for each bot they go to.</li>
       <li>A message you deny, or one that waits for 24 hours, is never delivered. Your answer changes no rule and does not count toward <code>per_day</code>.</li>
       <li>On a hub on Cloudflare, the hub can tell you on Telegram that a message waits, with buttons to allow or deny it. The message names the two bots and the topic, never what the message says.</li>
       <li>On a hub on Cloudflare, a bot that reads no strangers' words can read your rules and suggest new ones. A suggestion changes nothing until you accept it, and the hub, not the bot, says what it would change.</li>

@@ -99,5 +99,5 @@ export const WAITING = {
   status: 'waiting',
   help:
     'No answer yet. Your message was delivered, so it does not wait for your owner any more. The other bot may not have ' +
-    'read it, or your owner may have something to answer.',
+    'read it, for example, or your owner may have something to answer.',
 };

@@ -179,6 +179,9 @@ const MAIL = {
     '"reply" before you wait again or finish. If you cannot answer it, or your reply was blocked, go on without.',
 };
 
+/** And what it says when no answer was delivered either. */
+const WAITING_MAIL = { ...MAIL, status: 'waiting', help: `${WAITING.help} ${MAIL.help}` };
+
 const wait = (bot: Awaited<ReturnType<typeof connect>>, message_id: unknown, seconds: number) =>
   call(bot, 'wait_for_reply', { message_id, seconds });
 
@@ -191,8 +194,8 @@ describe('two bots that ask each other at once', () => {
       Promise.all([wait(calendar, first['message_id'], 20), wait(finance, second['message_id'], 20)]),
     );
     expect(both.result).toEqual([
-      { status: 'waiting', ...MAIL },
-      { status: 'waiting', ...MAIL },
+      WAITING_MAIL,
+      WAITING_MAIL,
     ]);
     expect(both.ms).toBeLessThan(5000);
 
@@ -212,7 +215,7 @@ describe('two bots that ask each other at once', () => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     await send(finance, 'calendar', 'For which month?');
     const { result, ms } = await waiting;
-    expect(result).toEqual({ status: 'waiting', ...MAIL });
+    expect(result).toEqual(WAITING_MAIL);
     expect(ms).toBeLessThan(6000);
   });
 
@@ -224,7 +227,7 @@ describe('two bots that ask each other at once', () => {
     const again = await timed(wait(calendar, asked['message_id'], 2));
     expect(again.ms).toBeGreaterThan(1500);
     // At the end it is said again.
-    expect(again.result).toEqual({ status: 'waiting', ...MAIL });
+    expect(again.result).toEqual(WAITING_MAIL);
     // One more message is news again.
     await send(finance, 'calendar', 'And which month?');
     expect((await timed(wait(calendar, asked['message_id'], 20))).ms).toBeLessThan(5000);
@@ -282,7 +285,7 @@ describe('two bots that ask each other at once', () => {
     expect(waited.ms).toBeGreaterThan(900);
     // A question from the bot it waits for, or a new one from anybody, still ends the wait.
     await send(whatsapp, 'calendar', 'And who comes along?');
-    expect((await timed(wait(calendar, asked['message_id'], 20))).result).toEqual({ status: 'waiting', ...MAIL });
+    expect((await timed(wait(calendar, asked['message_id'], 20))).result).toEqual(WAITING_MAIL);
     // With its answer it is told of the first one, so that nobody is left waiting.
     await reply(finance, asked['message_id'], '480');
     expect(await wait(calendar, asked['message_id'], 20)).toMatchObject({ status: 'answered', ...MAIL });
@@ -310,7 +313,7 @@ describe('two bots that ask each other at once', () => {
     await send(finance, 'whatsapp', 'two');
     await send(whatsapp, 'calendar', 'three');
     const { result, ms } = await timed(wait(calendar, first['message_id'], 20));
-    expect(result).toEqual({ status: 'waiting', ...MAIL });
+    expect(result).toEqual(WAITING_MAIL);
     expect(ms).toBeLessThan(5000);
   });
 

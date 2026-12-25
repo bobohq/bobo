@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { approvalLinks, DEFAULT_LINK_MS, linkPair, listWaiting } from '../src/hub/approvals';
 import { deliveryRinger, doorbellRinger, REPLY_RING_MS, RING_TIMEOUT_MS, type Doorbell } from '../src/hub/doorbell';
-import { isDoorbellUrl, parseDoorbells, QUIET_MS, RING_HINT } from '../src/hub/index';
+import { isDoorbellUrl, parseDoorbells, QUIET_MS, RING_HINT, type Evaluate } from '../src/hub/index';
 import { call, connect, startHub, tablePolicy } from './helpers/hub';
 
 const SECRET = 'approval-secret-0123456789abcdef-0123456789';
@@ -324,11 +324,11 @@ describe('deliveryRinger', () => {
 describe('doorbells in the hub', () => {
   const POLICY = tablePolicy({ 'calendar>finance': 'allow', 'whatsapp>finance': 'ask', 'calendar>whatsapp': 'block' });
 
-  async function world(fail = false) {
+  async function world(fail = false, evaluate: Evaluate = POLICY) {
     const { rings, fetch } = recorder(fail);
     const work: Promise<unknown>[] = [];
     const hub = await startHub({
-      evaluate: POLICY,
+      evaluate,
       approvalSecret: SECRET,
       doorbells: new Map([
         ['finance', BELL],
@@ -383,6 +383,45 @@ describe('doorbells in the hub', () => {
     await call(hub.calendar, 'wait_for_reply', { message_id: first, seconds: 1 });
     await settle(hub.work);
     expect(hub.rings.filter((rung) => rung.url === bell)).toHaveLength(1);
+  }, 15_000);
+
+  it('rings for an answer that came after the bot gave up its wait: nobody was there to get it', async () => {
+    const hub = await world();
+    const args = { to: 'finance', topic: 'budget-check', text: 'one' };
+    const id = (await call(hub.calendar, 'send', args))['message_id'];
+    const stop = new AbortController();
+    const waiting = hub.calendar.callTool(
+      { name: 'wait_for_reply', arguments: { message_id: id, seconds: 20 } },
+      { signal: stop.signal },
+    );
+    const gone = expect(waiting).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    stop.abort();
+    await gone;
+    await call(hub.finance, 'reply', { message_id: id, text: 'yes' });
+    await settle(hub.work);
+    expect(hub.rings.map((rung) => rung.url)).toContain('https://bots.example/calendar');
+  }, 15_000);
+
+  it('rings the bot that asked when the owner allows an answer that was held', async () => {
+    const links = approvalLinks(SECRET);
+    if (links === undefined) throw new Error('the test secret is not usable');
+    const hub = await world(false, (_rules, input) => ({
+      outcome: input.kind === 'reply' ? 'ask' : 'allow',
+      reasons: [{ code: 'rule', rule: 0 }],
+      text: input.text,
+    }));
+    const id = (await call(hub.calendar, 'send', { to: 'finance', topic: 'budget-check', text: 'one' }))['message_id'];
+    expect((await call(hub.finance, 'reply', { message_id: id, text: 'yes' }))['status']).toBe('held');
+    await settle(hub.work);
+    const bell = 'https://bots.example/calendar';
+    expect(hub.rings.map((rung) => rung.url)).not.toContain(bell);
+    const [held] = await listWaiting(hub.store, Date.now());
+    if (held === undefined) throw new Error('nothing waits');
+    const pair = await linkPair(links, held, Date.now(), DEFAULT_LINK_MS);
+    await hub.app.fetch(new Request(`http://hub.test${pair.allow_path}`, { method: 'POST' }));
+    await settle(hub.work);
+    expect(hub.rings.map((rung) => rung.url)).toContain(bell);
   }, 15_000);
 
   it('rings nobody for a message that is held or blocked', async () => {

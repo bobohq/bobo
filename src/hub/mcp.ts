@@ -131,7 +131,7 @@ const INBOX_HELP =
  */
 const WAITING_HELP =
   'No answer yet. Your message was delivered, so it does not wait for your owner any more. The other bot may not have ' +
-  'read it, or your owner may have something to answer.';
+  'read it, for example, or your owner may have something to answer.';
 
 /**
  * Goes with a message that waits for the owner. Its inbox tells a bot nothing
@@ -139,12 +139,15 @@ const WAITING_HELP =
  * saying that it waits. Never with a held reply: `wait_for_reply` knows none.
  */
 const HELD_HELP =
-  'This waits for your owner, so tell them. Your inbox will not show what became of it. Before you tell your person ' +
-  'how it stands, call "wait_for_reply" with this "message_id".';
+  'This waits for the yes of your owner, so tell them now. Later, your inbox will not show what became of it: before ' +
+  'you tell them how it stands, call "wait_for_reply" with this "message_id".';
 
 function waitHelp(result: ReplyWait): { help?: string } {
-  if ('inbox_waiting' in result) return { help: INBOX_HELP };
-  return result.status === 'waiting' ? { help: WAITING_HELP } : {};
+  const words = [
+    ...(result.status === 'waiting' ? [WAITING_HELP] : []),
+    ...('inbox_waiting' in result ? [INBOX_HELP] : []),
+  ];
+  return words.length === 0 ? {} : { help: words.join(' ') };
 }
 
 const receiptResult = (receipt: Receipt, kind: 'message' | 'reply'): CallToolResult => {
@@ -344,9 +347,9 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       }),
       annotations: READ_ONLY,
     },
-    ({ message_id, seconds }) =>
+    ({ message_id, seconds }, { mcpReq }) =>
       guarded(async () => {
-        const result = await waitForReply(deps, caller, message_id, seconds);
+        const result = await waitForReply(deps, caller, message_id, seconds, mcpReq.signal);
         return jsonResult({ ...result, ...waitHelp(result) });
       }),
   );

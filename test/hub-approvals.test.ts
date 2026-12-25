@@ -865,8 +865,8 @@ describe('approvals: the link is the only credential', () => {
     expect(Object.keys(receipt).sort()).toEqual(['help', 'message_id', 'reasons', 'status']);
     // `help` is the hub's own fixed sentence, the same for every message.
     expect(receipt['help']).toBe(
-      'This waits for your owner, so tell them. Your inbox will not show what became of it. Before you tell your person ' +
-        'how it stands, call "wait_for_reply" with this "message_id".',
+      'This waits for the yes of your owner, so tell them now. Later, your inbox will not show what became of it: before ' +
+        'you tell them how it stands, call "wait_for_reply" with this "message_id".',
     );
   });
 });

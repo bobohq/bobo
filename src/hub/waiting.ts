@@ -185,12 +185,17 @@ async function inboxMail(store: Store, bot: BotId, question: StoredMessage, open
  * there is one, or as soon as a message waits in the caller's own inbox that
  * no wait for this question has told of. A question that waits for the owner
  * returns `held` at once: the owner may take far longer than a call can wait.
+ *
+ * `signal` says that the caller has gone. The wait then ends, and nothing it
+ * found counts as told or handed over: a bot that did not get its answer still
+ * has to be woken for it.
  */
 export async function waitForReply(
   deps: WaitDeps,
   caller: Caller,
   messageId: string,
   seconds: number = DEFAULT_WAIT_SECONDS,
+  signal?: AbortSignal,
 ): Promise<ReplyWait> {
   const sleep = deps.sleep ?? pause;
   const wait = Math.min(Math.max(0, Math.floor(seconds)), MAX_WAIT_SECONDS) * 1000;
@@ -204,6 +209,7 @@ export async function waitForReply(
     const { question, settled } = standing;
     // `held` is not open here: it returns at once, so the caller may finish, and has to hear of everything.
     const mail = await inboxMail(deps.store, caller.id, question, settled === undefined);
+    if (signal?.aborted === true) return { status: 'waiting' };
     if (settled?.status === 'answered') handOver(deps.store, settled.reply.id);
     if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();

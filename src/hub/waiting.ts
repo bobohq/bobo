@@ -18,6 +18,13 @@
 // kept in memory only: if that is lost, a wait ends early once more. The flag
 // comes with an answer too: a bot that has its answer is about to finish, and
 // the other one would go on waiting.
+//
+// A bot in the middle is asked something, and asks a third bot to be able to
+// answer. The message it is working on waits in its inbox all that time. If it
+// were told of that one, it would answer before it has the answer. So while an
+// answer may still come, a message from before the question counts only if the
+// bot that is waited for sent it. Of three bots that ask each other in a
+// circle, the one that asked first still hears of the last question.
 
 import type { BotId } from '../policy';
 import type { Store, StoredMessage } from '../store';
@@ -139,13 +146,17 @@ function told(store: Store, question: string): Set<string> {
 
 const waits = (mail: readonly string[]): { inbox_waiting?: true } => (mail.length === 0 ? {} : { inbox_waiting: true });
 
-/** Finds what waits in the caller's inbox, beside the wait for one question. */
-async function inboxMail(store: Store, bot: BotId, question: StoredMessage): Promise<string[]> {
+/**
+ * Finds what waits in the caller's inbox, beside the wait for one question.
+ * While that one is `open`, a message from before it that another bot sent is
+ * most likely what the caller asks for, so it is left out.
+ */
+async function inboxMail(store: Store, bot: BotId, question: StoredMessage, open: boolean): Promise<string[]> {
   const since = Date.parse(question.sent_at) - RECENT_MS;
   // One that arrived after the question counts too, however long ago it was
   // sent: the owner may have allowed it only now, between two waits.
   return (await store.listUnanswered(bot, AMONG, question.id))
-    .filter(({ sent_at, later }) => later === true || Date.parse(sent_at) >= since)
+    .filter(({ from, sent_at, later }) => later === true || (Date.parse(sent_at) >= since && (!open || from === question.to)))
     .map(({ id }) => id);
 }
 
@@ -171,12 +182,16 @@ export async function waitForReply(
     const standing = await look(deps, caller, messageId);
     if (standing === undefined) return { status: 'unknown' };
     const { question, settled } = standing;
-    const mail = await inboxMail(deps.store, caller.id, question);
+    // One that waits for the owner may still be answered. The others here are over.
+    const open = settled === undefined || settled.status === 'held';
+    const mail = await inboxMail(deps.store, caller.id, question, open);
     if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();
     const last = left <= 0 || looks <= 0;
     // Reading the rules costs more than reading the store: at the start and at the end is enough.
-    if ((looks === most || last) && (await closed(deps, question))) return { status: 'blocked', ...waits(mail) };
+    if ((looks === most || last) && (await closed(deps, question))) {
+      return { status: 'blocked', ...waits(await inboxMail(deps.store, caller.id, question, false)) };
+    }
 
     const known = told(deps.store, messageId);
     const news = mail.some((id) => !known.has(id));

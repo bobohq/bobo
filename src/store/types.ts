@@ -182,6 +182,7 @@ export type SentAs = Pick<StoredMessage, 'from' | 'to' | 'topic' | 'text'>;
 /** A message a bot has stored no reply to. */
 export interface Unanswered {
   id: string;
+  from: BotId;
   sent_at: string;
   later?: true;
 }

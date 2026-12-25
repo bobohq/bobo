@@ -173,7 +173,8 @@ const MAIL = {
   inbox_waiting: true,
   help:
     'Your inbox holds a message you have not answered. Read it now: if it asks you something, answer it with ' +
-    '"reply" before you wait again or finish. If you cannot answer it, or your reply was blocked, go on without.',
+    '"reply" before you wait again or finish. If you need the answer you are waiting for first, wait for that, and ' +
+    'then reply. If you cannot answer it, or your reply was blocked, go on without.',
 };
 
 const wait = (bot: Awaited<ReturnType<typeof connect>>, message_id: unknown, seconds: number) =>
@@ -266,6 +267,49 @@ describe('two bots that ask each other at once', () => {
     expect(await wait(calendar, second['message_id'], 20)).toMatchObject({ status: 'blocked', inbox_waiting: true });
     // An id that is not its own question tells it nothing at all.
     expect(await wait(calendar, 'no-such-id', 1)).toEqual({ status: 'unknown' });
+  });
+
+  it('a bot in the middle is not told of the message it asks for, until it has its answer', async () => {
+    const all = tablePolicy({ 'whatsapp>calendar': 'allow', 'calendar>finance': 'allow', 'finance>calendar': 'allow' });
+    const { calendar, finance, whatsapp, send, reply } = await talk({ evaluate: all });
+    const first = await send(whatsapp, 'calendar', 'How much is left for the trip?');
+    const asked = await send(calendar, 'finance', 'How much is left for the trip?');
+    // The wait runs its time, and says nothing that would make it answer with nothing in hand.
+    const waited = await timed(wait(calendar, asked['message_id'], 1));
+    expect(waited.result).toEqual({ status: 'waiting' });
+    expect(waited.ms).toBeGreaterThan(900);
+    // A question from the bot it waits for, or a new one from anybody, still ends the wait.
+    await send(whatsapp, 'calendar', 'And who comes along?');
+    expect((await timed(wait(calendar, asked['message_id'], 20))).result).toEqual({ status: 'waiting', ...MAIL });
+    // With its answer it is told of the first one, so that nobody is left waiting.
+    await reply(finance, asked['message_id'], '480');
+    expect(await wait(calendar, asked['message_id'], 20)).toMatchObject({ status: 'answered', ...MAIL });
+    expect((await reply(calendar, first['message_id'], '480 are left'))['status']).toBe('delivered');
+  });
+
+  it('a bot in the middle is told of it when its own question waits for the owner no more, or no answer can come', async () => {
+    const table: Record<string, 'allow' | 'ask' | 'block'> = { 'whatsapp>calendar': 'allow', 'calendar>finance': 'ask' };
+    const { calendar, whatsapp, send, clock } = await talk({ evaluate: (rules, input) => tablePolicy(table)(rules, input) });
+    await send(whatsapp, 'calendar', 'How much is left for the trip?');
+    const held = await send(calendar, 'finance', 'How much is left for the trip?');
+    expect(await wait(calendar, held['message_id'], 1)).toEqual({ status: 'held' });
+    table['calendar>finance'] = 'allow';
+    const open = await send(calendar, 'finance', 'And for the summer?');
+    table['calendar>finance'] = 'block';
+    expect(await wait(calendar, open['message_id'], 1)).toEqual({ status: 'blocked', ...MAIL });
+    clock.now += 25 * 60 * 60_000;
+    expect(await wait(calendar, held['message_id'], 1)).toEqual({ status: 'expired', ...MAIL });
+  });
+
+  it('three bots that ask each other in a circle do not all wait for nothing', async () => {
+    const all = tablePolicy({ 'calendar>finance': 'allow', 'finance>whatsapp': 'allow', 'whatsapp>calendar': 'allow' });
+    const { calendar, finance, whatsapp, send } = await talk({ evaluate: all });
+    const first = await send(calendar, 'finance', 'one');
+    await send(finance, 'whatsapp', 'two');
+    await send(whatsapp, 'calendar', 'three');
+    const { result, ms } = await timed(wait(calendar, first['message_id'], 20));
+    expect(result).toEqual({ status: 'waiting', ...MAIL });
+    expect(ms).toBeLessThan(5000);
   });
 
   it('says nothing of a message answered, one from long before the question, a reply, or one that is held', async () => {

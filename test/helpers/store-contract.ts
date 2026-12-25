@@ -358,11 +358,11 @@ export function storeContract(name: string, open: () => Store): void {
       await save(store, reply(answered, 'delivered'));
       await save(store, reply(heldAnswer, 'pending'));
       expect(await store.listUnanswered('finance', 10)).toEqual([
-        { id: old.id, sent_at: old.sent_at },
-        { id: open1.id, sent_at: open1.sent_at },
+        { id: old.id, from: old.from, sent_at: old.sent_at },
+        { id: open1.id, from: open1.from, sent_at: open1.sent_at },
       ]);
       // Only among the newest: a reply and an answered message take their places too.
-      expect(await store.listUnanswered('finance', 4)).toEqual([{ id: open1.id, sent_at: open1.sent_at }]);
+      expect(await store.listUnanswered('finance', 4)).toEqual([{ id: open1.id, from: open1.from, sent_at: open1.sent_at }]);
       expect(await store.listUnanswered('finance', 0)).toEqual([]);
       expect(await store.listUnanswered('nobody', 10)).toEqual([]);
     });
@@ -374,7 +374,7 @@ export function storeContract(name: string, open: () => Store): void {
       const question = message({ from: 'finance', to: 'calendar' });
       const after = message();
       for (const stored of [before, held, question, after]) await save(store, stored);
-      const plain = ({ id, sent_at }: StoredMessage) => ({ id, sent_at });
+      const plain = ({ id, from, sent_at }: StoredMessage) => ({ id, from, sent_at });
       expect(await store.listUnanswered('finance', 10, question.id)).toEqual([plain(before), { ...plain(after), later: true }]);
       await settle(store, held, 'owner_allowed');
       expect(await store.listUnanswered('finance', 10, question.id)).toEqual([

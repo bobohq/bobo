@@ -1845,6 +1845,9 @@ describe('docs pages: private data through another bot', () => {
     expect(everything(wide, 'calendar', 'inbox')).toEqual(['allow', 'allow']);
     expect(everything(wide, 'assistant', 'inbox')).toEqual(['allow', 'allow']);
 
+    // Asking earlier frees the calendar's questions to finance too, and the reference says its price.
+    expect(section).toContain("a stranger's words in it can decide what `calendar` asks `finance`, and you are not asked again");
+
     // Narrowing alone frees the calendar's questions to finance, and moves the held step.
     expect(section).toContain('its messages to `whatsapp` are held instead');
     const narrowed = {

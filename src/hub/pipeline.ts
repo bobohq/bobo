@@ -54,10 +54,10 @@ export interface PipelineDeps extends DecideDeps {
    */
   onHeld?: (message: StoredMessage) => void | Promise<void>;
   /**
-   * Told the id of the bot a message was just delivered to, so its doorbell
-   * can ring. Must return at once; what it does changes nothing here.
+   * Told of each message right after it was delivered, so the doorbell of the
+   * bot it is for can ring. Must return at once; what it does changes nothing here.
    */
-  onDelivered?: (bot: BotId) => void;
+  onDelivered?: (message: StoredMessage) => void;
   /** How often a bot may send. The defaults in rate.ts if absent. */
   rateLimits?: RateLimits;
 }
@@ -341,7 +341,7 @@ export async function submit(
     const announce = async ({ receipt, stored }: Finished): Promise<Receipt> => {
       if (stored?.state === 'delivered' && deps.onDelivered !== undefined) {
         try {
-          deps.onDelivered(stored.to);
+          deps.onDelivered(stored);
         } catch {
           // The message is delivered and logged. Ringing is not part of the decision.
         }

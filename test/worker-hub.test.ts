@@ -413,3 +413,19 @@ describe('the hub on the Workers runtime, without a setup token', () => {
     }, 120_000);
   }
 });
+
+describe('the hub on the Workers runtime, with a setup token that came with a byte order mark', () => {
+  let hub: Running | undefined;
+  beforeAll(async () => {
+    hub = await start(`\uFEFF${TOKEN}`);
+  }, 120_000);
+  afterAll(async () => {
+    await hub?.workers.close();
+  });
+
+  // Windows PowerShell can put the mark before what it pipes to wrangler.
+  it('takes the token as the owner has it, and no other', async () => {
+    expect((await hub?.owner('/setup/rules'))?.status).not.toBe(401);
+    expect((await hub?.owner('/setup/rules', { token: `${TOKEN}x` }))?.status).toBe(401);
+  });
+});

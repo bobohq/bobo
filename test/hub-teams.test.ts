@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { createHub, registerBot } from '../src/hub/index';
 import { evaluate, type Rule, type RuleFile } from '../src/policy/index';
 import { MemoryStore } from '../src/store/index';
-import { call, connect } from './helpers/hub';
+import { call, connect, WAITING } from './helpers/hub';
 
 const MINUTE = 60_000;
 const facts = (what: string) => ({
@@ -97,7 +97,15 @@ describe('what the owner weighs, on the page of a held message', () => {
   it('keeps what the two bots can have for the owner: neither the bot nor the log is told', async () => {
     const hub = await team({ mail: 'reads', money: 'holds acts' }, [line('mail', 'money')]);
     const receipt = await hub.send('mail', 'money', 'Please pay invoice 7.');
-    expect(receipt).toEqual({ status: 'held', reasons: ['rule', 'path_check'], message_id: receipt['message_id'] });
+    expect(receipt).toEqual({
+      status: 'held',
+      reasons: ['rule', 'path_check'],
+      message_id: receipt['message_id'],
+      // Fixed words, with every message that is held, whatever the reason.
+      help:
+        'This waits for the yes of your owner, so tell them now. Later, your inbox will not show what became of it: before ' +
+        'you tell them how it stands, call "wait_for_reply" with this "message_id".',
+    });
     const [held] = await hub.store.listPending();
     expect(held?.held?.reasons).toEqual([
       { code: 'rule', rule: 0 },
@@ -137,7 +145,7 @@ describe('whose places the held answers take', () => {
     for (let n = 0; n < 21; n += 1) {
       const asked = await hub.send('inbox', 'assistant', `question ${String(n)}`);
       await hub.reply('assistant', asked['message_id'], 'answer');
-      if (n === 20) expect(await hub.wait('inbox', asked['message_id'])).toEqual({ status: 'waiting' });
+      if (n === 20) expect(await hub.wait('inbox', asked['message_id'])).toEqual(WAITING);
     }
     expect((await hub.send('inbox', 'finance', 'How much is left?'))['status']).toBe('held');
   });
@@ -218,9 +226,30 @@ describe('mail that needs an answer', () => {
     await hub.send('b', 'a', 'Which month do you mean?');
     hub.clock.now += 11 * MINUTE;
     const asked = await hub.send('a', 'b', 'Is there budget left?');
-    expect(await hub.wait('a', asked['message_id'])).toEqual({ status: 'waiting' });
+    expect(await hub.wait('a', asked['message_id'])).toEqual(WAITING);
     await hub.press(hub.waiting[0]?.allow_path);
     expect(await hub.wait('a', asked['message_id'])).toMatchObject({ status: 'waiting', inbox_waiting: true });
+  });
+
+  it('is told of when it came while the question waited for the owner, who then allowed the question', async () => {
+    const hub = await team({ a: '', b: '', c: '' }, [
+      { from: 'a', to: 'b', decision: 'ask' },
+      { from: 'c', to: 'a', decision: 'allow' },
+    ]);
+    await hub.send('c', 'a', 'From before the question.');
+    hub.clock.now += MINUTE;
+    const asked = await hub.send('a', 'b', 'Is there budget left?');
+    hub.clock.now += MINUTE;
+    const allow = hub.waiting[0]?.allow_path;
+    await hub.press(allow);
+    // The one from before is most likely what a asks for, so the wait says nothing of it.
+    expect(await hub.wait('a', asked['message_id'])).toEqual(WAITING);
+
+    const next = await hub.send('a', 'b', 'And next month?');
+    hub.clock.now += MINUTE;
+    await hub.send('c', 'a', 'Something new.');
+    await hub.press(hub.waiting[1]?.allow_path);
+    expect(await hub.wait('a', next['message_id'])).toMatchObject({ status: 'waiting', inbox_waiting: true });
   });
 
   it('comes with what to do when the rules allow only a short answer, or none fits', async () => {

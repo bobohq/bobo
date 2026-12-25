@@ -938,6 +938,12 @@ describe('docs pages: honest about what exists', () => {
       }
     });
 
+    it('says what to type on a Windows PC that refuses npm and npx, before the first step', () => {
+      const start = html.slice(html.indexOf('npm ci</code></pre>'), html.indexOf('id="cloudflare-deploy"'));
+      expect(start).toContain('running scripts is disabled, type <code>npm.cmd ci</code>');
+      expect(start).toContain('type <code>npx.cmd</code> where a step says <code>npx</code>, and <code>npm.cmd</code> where it says <code>npm</code>');
+    });
+
     it('step 3 says how the token gets onto the phone before the picture that pastes it', () => {
       const step = html.slice(html.indexOf('<h3 id="cloudflare-passkey">'), html.indexOf('<h3 id="cloudflare-rules">'));
       const order = ['First get the setup token onto your phone', 'echo "$T"', '/setup/start</code>', '/steps/step-3-passkey.png'].map((words) => step.indexOf(words));
@@ -1788,7 +1794,9 @@ describe('docs pages: private data through another bot', () => {
     expect(outcome(file(), 'message', 'assistant', 'money')).toBe('allow');
     expect(outcome(file(), 'reply', 'money', 'assistant')).toBe('allow');
 
-    expect(claim[0]).toContain('set the line between the assistant and the money bot to ask instead');
+    // Asking earlier opens this step: the page must warn of that, and never offer it as a way to be asked less.
+    expect(claim[0]).toContain('Do not set the line between the assistant and the money bot to ask just to be asked less often here');
+    expect(claim[0]).toContain('this last step may then no longer be held for you');
     const asks = { bots, rules: both.rules.map((rule) => (rule.to === 'money' ? { ...rule, decision: 'ask' } : rule)) };
     expect(outcome(asks, 'message', 'assistant', 'mail')).toBe('allow');
     expect(outcome(asks, 'reply', 'assistant', 'mail')).toBe('allow');
@@ -1814,8 +1822,9 @@ describe('docs pages: private data through another bot', () => {
     expect(outcome(example.rules, 'message', 'assistant', 'finance')).toBe('allow');
     expect(outcome(example.rules, 'message', 'finance', 'assistant')).toBe('allow');
 
-    // The way out it offers: ask between the assistant and finance, and the rest talks freely.
+    // The way out it names: ask between the assistant and finance, and the rest talks freely, which is its price.
     expect(section).toContain('make the routes between `assistant` and `finance` `ask` instead');
+    expect(section).toContain('`assistant` may pass it on to `inbox`, and you are not asked again');
     const asking = {
       ...example.rules,
       rules: [
@@ -1841,6 +1850,9 @@ describe('docs pages: private data through another bot', () => {
     const wide = { ...wider, rules: [wider.rules[0], { ...wider.rules[1], decision: 'ask' }] };
     expect(everything(wide, 'calendar', 'inbox')).toEqual(['allow', 'allow']);
     expect(everything(wide, 'assistant', 'inbox')).toEqual(['allow', 'allow']);
+
+    // Asking earlier frees the calendar's questions to finance too, and the reference says its price.
+    expect(section).toContain("a stranger's words in it can decide what `calendar` asks `finance`, and you are not asked again");
 
     // Narrowing alone frees the calendar's questions to finance, and moves the held step.
     expect(section).toContain('its messages to `whatsapp` are held instead');

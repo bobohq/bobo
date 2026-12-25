@@ -64,7 +64,8 @@ export async function prints(child, words) {
 export async function startHub(folder, port, { setupToken, approvalSecret }, more = []) {
   const kept = mkdtempSync(path.join(tmpdir(), 'bobo-hub-'));
   const secrets = path.join(kept, 'secrets.env');
-  writeFileSync(secrets, `SETUP_TOKEN=${setupToken}\nAPPROVAL_SECRET=${approvalSecret}\n`);
+  // In quotes, or a byte order mark before the token is trimmed away.
+  writeFileSync(secrets, `SETUP_TOKEN="${setupToken}"\nAPPROVAL_SECRET=${approvalSecret}\n`);
   const args = ['dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', kept, '--env-file', secrets, '--show-interactive-dev-session=false', ...more];
   const hub = start(process.execPath, [path.join(folder, 'node_modules/wrangler/bin/wrangler.js'), ...args], {
     cwd: folder,

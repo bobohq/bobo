@@ -43,6 +43,7 @@
     <pre tabindex="0" data-code="sh"><code>git clone https://github.com/bobohq/bobo
 cd bobo
 npm ci</code></pre>
+    <p>If PowerShell says that running scripts is disabled, type <code>npm.cmd ci</code> in place of the last line.</p>
     <p>The last line takes a minute or two, and can look stuck while it works. It is done when it says <code>added</code> and a number of packages, and you can type again:</p>
     <pre tabindex="0" data-code="output" data-name="What npm prints when it is done"><code>added 241 packages, and audited 242 packages in 1m
 
@@ -50,7 +51,7 @@ npm ci</code></pre>
     <p>Your numbers can differ. You can go on past the warnings, also one about <code>install scripts</code>. The vulnerabilities it counts are in the tools that build and deploy bobo, not in the hub you put online. Do not run <code>npm audit fix</code>: it swaps those tools for versions we have not tested.</p>
     <div class="callout" data-kind="note">
       <strong>Keep the same terminal open from step 2 to the end.</strong>
-      <p>It holds your hub's address and your setup token. Where a command differs, there is one for macOS and Linux and one for Windows PowerShell. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>.</p>
+      <p>It holds your hub's address and your setup token. Where a command differs, there is one for macOS and Linux and one for Windows PowerShell. If PowerShell says that running scripts is disabled, type <code>npx.cmd</code> where a step says <code>npx</code>, and <code>npm.cmd</code> where it says <code>npm</code>.</p>
     </div>
 
     <p>Most steps have a picture of the real screen. Press <strong>Play</strong> under one to watch the step being done, without sound. Names and addresses in the pictures are placeholders, and the waits are cut short.</p>

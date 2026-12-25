@@ -18,6 +18,15 @@
 // kept in memory only: if that is lost, a wait ends early once more. The flag
 // comes with an answer too: a bot that has its answer is about to finish, and
 // the other one would go on waiting.
+//
+// A bot in the middle is asked something, and asks a third bot to be able to
+// answer. The message it is working on waits in its inbox all that time. If it
+// were told of that one, it would answer before it has the answer. So while the
+// wait goes on, a message from before the question counts only if the bot that
+// is waited for sent it. A wait that is over at once, as for a question that
+// waits for the owner, tells of all of them, since the bot may finish then. Of
+// three bots that ask each other in a circle, the one that asked first still
+// hears of the last question.
 
 import type { BotId } from '../policy';
 import type { Store, StoredMessage } from '../store';
@@ -35,7 +44,7 @@ export const POLL_MS = 500;
 export const RECENT_MS = 10 * 60 * 1000;
 /** How many of the newest messages of the inbox are looked at. */
 const AMONG = 20;
-/** For how many questions of one store it is remembered what a wait has told of. */
+/** For how many questions of one store it is remembered what a wait has told of, and how many answers it gave. */
 const REMEMBERED = 500;
 
 /** What the stored messages say of a question that is not open any more, or waits for the owner. */
@@ -137,15 +146,37 @@ function told(store: Store, question: string): Set<string> {
   return messages;
 }
 
+const handed = new WeakMap<Store, Set<string>>();
+
+/** Remembers that a wait gave this answer to the bot that asked. In memory only, and the newest ones only. */
+function handOver(store: Store, reply: string): void {
+  const replies = handed.get(store) ?? new Set<string>();
+  handed.set(store, replies);
+  replies.add(reply);
+  const [oldest] = replies;
+  if (replies.size > REMEMBERED && oldest !== undefined) replies.delete(oldest);
+}
+
+/** Whether a wait gave this answer to the bot that asked, so that nothing has to wake it for that. */
+export const wasHandedOver = (store: Store, reply: string): boolean => handed.get(store)?.has(reply) === true;
+
 const waits = (mail: readonly string[]): { inbox_waiting?: true } => (mail.length === 0 ? {} : { inbox_waiting: true });
 
-/** Finds what waits in the caller's inbox, beside the wait for one question. */
-async function inboxMail(store: Store, bot: BotId, question: StoredMessage): Promise<string[]> {
-  const since = Date.parse(question.sent_at) - RECENT_MS;
+/**
+ * Finds what waits in the caller's inbox, beside the wait for one question.
+ * While that one is `open`, a message from before it that another bot sent is
+ * most likely what the caller asks for, so it is left out.
+ */
+async function inboxMail(store: Store, bot: BotId, question: StoredMessage, open: boolean): Promise<string[]> {
+  const asked = Date.parse(question.sent_at);
   // One that arrived after the question counts too, however long ago it was
   // sent: the owner may have allowed it only now, between two waits.
   return (await store.listUnanswered(bot, AMONG, question.id))
-    .filter(({ sent_at, later }) => later === true || Date.parse(sent_at) >= since)
+    .filter(({ from, sent_at, later }) => {
+      const sent = Date.parse(sent_at);
+      // By the time it was sent, too: a question the owner allowed late arrived after mail that is newer than it.
+      return later === true || sent > asked || (sent >= asked - RECENT_MS && (!open || from === question.to));
+    })
     .map(({ id }) => id);
 }
 
@@ -154,14 +185,20 @@ async function inboxMail(store: Store, bot: BotId, question: StoredMessage): Pro
  * there is one, or as soon as a message waits in the caller's own inbox that
  * no wait for this question has told of. A question that waits for the owner
  * returns `held` at once: the owner may take far longer than a call can wait.
+ *
+ * `signal` says that the caller has gone. The wait then ends, and nothing it
+ * found counts as told or handed over: a bot that did not get its answer still
+ * has to be woken for it.
  */
 export async function waitForReply(
   deps: WaitDeps,
   caller: Caller,
   messageId: string,
   seconds: number = DEFAULT_WAIT_SECONDS,
+  signal?: AbortSignal,
 ): Promise<ReplyWait> {
   const sleep = deps.sleep ?? pause;
+  const gone = (): boolean => signal?.aborted === true;
   const wait = Math.min(Math.max(0, Math.floor(seconds)), MAX_WAIT_SECONDS) * 1000;
   const until = deps.now().getTime() + wait;
   // Bounded by count as well as by the clock, so a clock that stands still
@@ -171,13 +208,20 @@ export async function waitForReply(
     const standing = await look(deps, caller, messageId);
     if (standing === undefined) return { status: 'unknown' };
     const { question, settled } = standing;
-    const mail = await inboxMail(deps.store, caller.id, question);
+    // `held` is not open here: it returns at once, so the caller may finish, and has to hear of everything.
+    const mail = await inboxMail(deps.store, caller.id, question, settled === undefined);
+    if (gone()) return { status: 'waiting' };
+    if (settled?.status === 'answered') handOver(deps.store, settled.reply.id);
     if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();
     const last = left <= 0 || looks <= 0;
     // Reading the rules costs more than reading the store: at the start and at the end is enough.
-    if ((looks === most || last) && (await closed(deps, question))) return { status: 'blocked', ...waits(mail) };
+    if ((looks === most || last) && (await closed(deps, question))) {
+      return { status: 'blocked', ...waits(await inboxMail(deps.store, caller.id, question, false)) };
+    }
 
+    // Again, because reading the rules takes a while. What nobody heard is not marked as told.
+    if (gone()) return { status: 'waiting' };
     const known = told(deps.store, messageId);
     const news = mail.some((id) => !known.has(id));
     for (const id of mail) known.add(id);

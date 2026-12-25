@@ -265,7 +265,7 @@ export interface ApprovalDeps {
   /** `undefined` when the hub has no usable secret: every link is then refused. */
   links: ApprovalLinks | undefined;
   /** Told the id of the bot an allowed message was delivered to. Must return at once. */
-  onDelivered?: (bot: string) => void;
+  onDelivered?: (message: StoredMessage) => void;
 }
 
 const page = (html: string, status = 200): Response =>
@@ -350,7 +350,7 @@ export async function takeAnswer(deps: ApprovalDeps, link: string): Promise<Resp
     if (!result.settled) return refusedLink();
     if (allowed) {
       try {
-        deps.onDelivered?.(message.to);
+        deps.onDelivered?.(message);
       } catch {
         // Delivered and logged. Ringing is not part of the answer.
       }

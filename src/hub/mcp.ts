@@ -15,7 +15,7 @@ import { submit, type PipelineDeps, type Receipt } from './pipeline';
 import { MAX_NOTE_BYTES, maySuggest, propose, readProposal, type ProposalNotice } from './proposals';
 import { MAX_RULE_FILE_BYTES } from './rules';
 import { DEFAULT_RATE_LIMITS, take } from './rate';
-import { MAX_WAIT_SECONDS, waitForReply } from './waiting';
+import { MAX_WAIT_SECONDS, waitForReply, type ReplyWait } from './waiting';
 
 export type McpDeps = PipelineDeps & {
   /** The rule file in use, as the owner wrote it. `get_rules` returns it when there is one. */
@@ -97,7 +97,8 @@ const HELP: Readonly<Record<string, string>> = {
     'nothing around it: yes or no, a plain number like 12 or 4.5, or a time like 14:00-15:30. If one of them answers ' +
     'it, reply with that. If none does, do not reply, and go on with your own work.',
   reply_to_reply:
-    'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
+    'Not sent: that is a reply, and a reply cannot be answered. If only your owner can know or decide what it ' +
+    'asks, ask your owner, and do not answer for them. Otherwise, to go on, use "send" to the same bot on the same topic.',
   already_replied:
     'Not sent: you have already answered this message, and it takes one answer. The owner may still hold or deny ' +
     'that answer. To say something else, use "send".',
@@ -123,11 +124,39 @@ const INBOX_HELP =
   'Your inbox holds a message you have not answered. Read it now: if it asks you something, answer it with ' +
   '"reply" before you wait again or finish. If you cannot answer it, or your reply was blocked, go on without.';
 
-const receiptResult = (receipt: Receipt): CallToolResult => {
+/**
+ * Goes with every `waiting`, in the same words whether an answer is held, was
+ * denied or was never given. A bot whose message the owner had allowed read
+ * "waiting" as waiting for the owner, and told them so.
+ */
+const WAITING_HELP =
+  'No answer yet. Your message was delivered, so it does not wait for your owner any more. The other bot may not have ' +
+  'read it, for example, or your owner may have something to answer.';
+
+/**
+ * Goes with a message that waits for the owner. Its inbox tells a bot nothing
+ * of its own messages, and a no rings nobody, so without this some bots went on
+ * saying that it waits. Never with a held reply: `wait_for_reply` knows none.
+ */
+const HELD_HELP =
+  'This waits for the yes of your owner, so tell them now. Later, your inbox will not show what became of it: before ' +
+  'you tell them how it stands, call "wait_for_reply" with this "message_id".';
+
+function waitHelp(result: ReplyWait): { help?: string } {
+  const words = [
+    ...(result.status === 'waiting' ? [WAITING_HELP] : []),
+    ...('inbox_waiting' in result ? [INBOX_HELP] : []),
+  ];
+  return words.length === 0 ? {} : { help: words.join(' ') };
+}
+
+const receiptResult = (receipt: Receipt, kind: 'message' | 'reply'): CallToolResult => {
   const help =
     receipt.duplicate === true
       ? DUPLICATE_HELP
-      : receipt.reasons.map((code) => HELP[code]).find((words) => words !== undefined);
+      : kind === 'message' && receipt.status === 'held'
+        ? HELD_HELP
+        : receipt.reasons.map((code) => HELP[code]).find((words) => words !== undefined);
   return jsonResult({ ...receipt, ...(help === undefined ? {} : { help }) });
 };
 
@@ -242,7 +271,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
     ({ to, topic, text }) =>
       guarded(async () => {
         const receipt = await submit(deps, caller, { kind: 'message', to, topic, text });
-        if (!receipt.reasons.includes('unknown_bot')) return receiptResult(receipt);
+        if (!receipt.reasons.includes('unknown_bot')) return receiptResult(receipt, 'message');
         // The ids list_peers shows this bot, and no other.
         const peers = (await listPeers(deps, caller)).map((peer) => peer.bot);
         return jsonResult({ ...receipt, peers, help: unknownBotHelp(to, peers) });
@@ -318,10 +347,10 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
       }),
       annotations: READ_ONLY,
     },
-    ({ message_id, seconds }) =>
+    ({ message_id, seconds }, { mcpReq }) =>
       guarded(async () => {
-        const result = await waitForReply(deps, caller, message_id, seconds);
-        return jsonResult({ ...result, ...('inbox_waiting' in result ? { help: INBOX_HELP } : {}) });
+        const result = await waitForReply(deps, caller, message_id, seconds, mcpReq.signal);
+        return jsonResult({ ...result, ...waitHelp(result) });
       }),
   );
 
@@ -344,7 +373,7 @@ export function buildMcpServer(deps: McpDeps, caller: Caller, offer: { rulesHelp
     },
     ({ message_id, text }) =>
       guarded(async () =>
-        receiptResult(await submit(deps, caller, { kind: 'reply', in_reply_to: message_id, text })),
+        receiptResult(await submit(deps, caller, { kind: 'reply', in_reply_to: message_id, text }), 'reply'),
       ),
   );
 

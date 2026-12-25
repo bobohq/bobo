@@ -533,8 +533,8 @@ export class SqlStore implements Store {
       if (!isExact(bot)) return [];
       return this.#db
         .query(
-          `SELECT m.id, m.sent_at, COALESCE(m.arrival > (SELECT arrival FROM messages WHERE id = ?), 0) AS later
-           FROM (SELECT id, kind, sent_at, arrival FROM messages
+          `SELECT m.id, m.from_bot, m.sent_at, COALESCE(m.arrival > (SELECT arrival FROM messages WHERE id = ?), 0) AS later
+           FROM (SELECT id, kind, from_bot, sent_at, arrival FROM messages
                  WHERE to_bot = ? AND state = 'delivered'
                  ORDER BY arrival DESC LIMIT ?) m
            WHERE m.kind = 'message'
@@ -544,6 +544,7 @@ export class SqlStore implements Store {
         )
         .map((row) => ({
           id: textIn(row, 'id'),
+          from: textIn(row, 'from_bot'),
           sent_at: textIn(row, 'sent_at'),
           ...(flagIn(row, 'later') ? { later: true as const } : {}),
         }));

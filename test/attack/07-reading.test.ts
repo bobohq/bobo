@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { call } from '../helpers/hub';
+import { call, WAITING } from '../helpers/hub';
 import { startAttackHub } from './harness';
 
 /** The scenario's rule file with muse taken out. */
@@ -87,10 +87,10 @@ rules:
 
     const muse = await hub.bot('muse');
     const look = () => Promise.all(guesses.map((id) => call(muse, 'wait_for_reply', { message_id: id, seconds: 1 })));
-    for (const answer of await look()) expect(answer).toEqual({ status: 'waiting' });
+    for (const answer of await look()) expect(answer).toEqual(WAITING);
     // Nor does the owner's no give it away.
     expect((await hub.open(hub.held[0]?.deny_path ?? '', { method: 'POST' })).status).toBe(200);
-    for (const answer of await look()) expect(answer).toEqual({ status: 'waiting' });
+    for (const answer of await look()) expect(answer).toEqual(WAITING);
     expect(await hub.inbox('muse')).toEqual([]);
   });
 

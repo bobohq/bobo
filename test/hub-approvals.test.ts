@@ -862,7 +862,12 @@ describe('approvals: the link is the only credential', () => {
     expect(tools).toEqual(['whoami', 'list_peers', 'send', 'inbox', 'wait_for_reply', 'reply']);
     // The receipt names the message, and nothing in it is a link or part of one.
     const receipt = await call(bot, 'send', { to: 'finance', topic: 'spending', text: 'Pay?' });
-    expect(Object.keys(receipt).sort()).toEqual(['message_id', 'reasons', 'status']);
+    expect(Object.keys(receipt).sort()).toEqual(['help', 'message_id', 'reasons', 'status']);
+    // `help` is the hub's own fixed sentence, the same for every message.
+    expect(receipt['help']).toBe(
+      'This waits for the yes of your owner, so tell them now. Later, your inbox will not show what became of it: before ' +
+        'you tell them how it stands, call "wait_for_reply" with this "message_id".',
+    );
   });
 });
 

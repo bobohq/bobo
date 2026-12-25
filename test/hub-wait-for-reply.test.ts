@@ -9,7 +9,7 @@ import { INBOX_NOTICE, MAX_WAIT_SECONDS, registerBot } from '../src/hub/index';
 import { POLL_MS, waitForReply } from '../src/hub/waiting';
 import type { Decision, Evaluation } from '../src/policy/index';
 import { MemoryStore } from '../src/store/index';
-import { BOTS, call, connect, startHub, tablePolicy } from './helpers/hub';
+import { BOTS, call, connect, startHub, tablePolicy, WAITING } from './helpers/hub';
 
 const SECRET = 'approval-secret-0123456789abcdef-0123456789';
 
@@ -65,7 +65,7 @@ describe('wait_for_reply', () => {
   it('says "waiting" when no answer came in time, even with a clock that stands still', async () => {
     const { calendar, ask, wait } = await world({ now: () => new Date('2026-12-04T09:00:00.000Z') });
     const id = await ask(calendar);
-    expect(await wait(calendar, id, 1)).toEqual({ status: 'waiting' });
+    expect(await wait(calendar, id, 1)).toEqual(WAITING);
   });
 
   it('says "held" at once while the question waits for the owner', async () => {
@@ -96,7 +96,7 @@ describe('wait_for_reply', () => {
     const { calendar, wait, answered, open } = await heldAnswer();
     for (const id of [answered, open]) {
       const started = Date.now();
-      expect(await wait(calendar, id)).toEqual({ status: 'waiting' });
+      expect(await wait(calendar, id)).toEqual(WAITING);
       expect(Date.now() - started).toBeGreaterThanOrEqual(900);
     }
   });
@@ -104,11 +104,11 @@ describe('wait_for_reply', () => {
   it('still looks like no answer once the owner denies it, or its time runs out', async () => {
     const denied = await heldAnswer();
     expect((await denied.app.fetch(new Request(`http://hub.test${denied.links.deny_path}`, { method: 'POST' }))).status).toBe(200);
-    expect(await denied.wait(denied.calendar, denied.answered)).toEqual({ status: 'waiting' });
+    expect(await denied.wait(denied.calendar, denied.answered)).toEqual(WAITING);
 
     const late = await heldAnswer();
     expect(await expireHeld(late.store, new Date(Date.parse(late.reply.held.expires_at) + 1))).toBe(1);
-    expect(await late.wait(late.calendar, late.answered)).toEqual({ status: 'waiting' });
+    expect(await late.wait(late.calendar, late.answered)).toEqual(WAITING);
   });
 
   it('returns a held answer once the owner allows it', async () => {

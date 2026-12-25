@@ -89,3 +89,15 @@ export async function call(
   }
   return structured as Record<string, unknown>;
 }
+
+/**
+ * All that wait_for_reply says while no answer was delivered. The same words
+ * whether one is held, was denied or was never given: a bot must not be able to
+ * tell these apart, so tests compare with the whole of it.
+ */
+export const WAITING = {
+  status: 'waiting',
+  help:
+    'No answer yet. Your message was delivered, so it does not wait for your owner any more. The other bot may not have ' +
+    'read it, or your owner may have something to answer.',
+};

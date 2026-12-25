@@ -97,7 +97,15 @@ describe('what the owner weighs, on the page of a held message', () => {
   it('keeps what the two bots can have for the owner: neither the bot nor the log is told', async () => {
     const hub = await team({ mail: 'reads', money: 'holds acts' }, [line('mail', 'money')]);
     const receipt = await hub.send('mail', 'money', 'Please pay invoice 7.');
-    expect(receipt).toEqual({ status: 'held', reasons: ['rule', 'path_check'], message_id: receipt['message_id'] });
+    expect(receipt).toEqual({
+      status: 'held',
+      reasons: ['rule', 'path_check'],
+      message_id: receipt['message_id'],
+      // Fixed words, with every message that is held, whatever the reason.
+      help:
+        'This waits for your owner, so tell them. Your inbox will not show what became of it. Before you tell your ' +
+        'person how it stands, call "wait_for_reply" with this "message_id".',
+    });
     const [held] = await hub.store.listPending();
     expect(held?.held?.reasons).toEqual([
       { code: 'rule', rule: 0 },

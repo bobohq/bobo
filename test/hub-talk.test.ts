@@ -57,8 +57,9 @@ async function toolText(name: string): Promise<string> {
 describe('a bot that was woken answers with the reply tool', () => {
   it('is told so by the ring', () => {
     expect(RING_HINT).toBe(
-      'You have a new message in bobo. Read it with the "inbox" tool on your bobo connector. If it asks you ' +
-        'something, answer with the "reply" tool: what you write here does not reach the bot that asked.',
+      'You have a new message in bobo. Read it with the "inbox" tool on your bobo connector. If only your ' +
+        'owner can know or decide what it asks, ask your owner, and do not answer for them. If it asks you something ' +
+        'else, answer with the "reply" tool: what you write here does not reach the bot that asked.',
     );
   });
 
@@ -339,6 +340,26 @@ describe('two bots that ask each other at once', () => {
   });
 });
 
+describe('a bot whose words wait for the owner', () => {
+  it('is told where to look for a message, and never for a reply, which wait_for_reply does not know', async () => {
+    const { calendar, finance, whatsapp, send, reply } = await talk({
+      evaluate: (_rules, input) => ({
+        outcome: input.kind === 'reply' || input.from === 'whatsapp' ? 'ask' : 'allow',
+        reasons: [{ code: 'rule', rule: 0 }],
+        text: input.text,
+      }),
+    });
+    const held = await send(whatsapp, 'finance', 'Is there budget left?');
+    expect(held['status']).toBe('held');
+    expect(held['help']).toContain('call "wait_for_reply" with this "message_id"');
+    const asked = await send(calendar, 'finance', 'Is there budget left?');
+    expect(asked).not.toHaveProperty('help');
+    const answer = await reply(finance, asked['message_id'], 'yes');
+    expect(answer['status']).toBe('held');
+    expect(answer).not.toHaveProperty('help');
+  });
+});
+
 describe('a bot that asked can tell why no answer comes', () => {
   const SECRET = 'approval-secret-0123456789abcdef-0123456789';
   /** calendar's questions pass, and finance's answers are held; whatsapp's questions are held. */
@@ -443,7 +464,8 @@ describe('a bot that answers a reply', () => {
     expect(refused).toEqual({
       status: 'blocked',
       reasons: ['reply_to_reply'],
-      help: 'Not sent: that is a reply, and a reply cannot be answered. To go on, use "send" to the same bot on the same topic.',
+      help: 'Not sent: that is a reply, and a reply cannot be answered. If only your owner can know or decide what it ' +
+        'asks, ask your owner, and do not answer for them. Otherwise, to go on, use "send" to the same bot on the same topic.',
     });
     expect((await send(calendar, 'finance', 'thanks'))['status']).toBe('delivered');
 
@@ -538,7 +560,7 @@ describe('a message sent again because its receipt was lost', () => {
     const { whatsapp, finance, send, inbox, asked, press, store } = await retry();
     const first = await send(whatsapp, 'finance', 'Is there budget left?');
     expect(first['status']).toBe('held');
-    expect(await send(whatsapp, 'finance', 'Is there budget left?')).toMatchObject({ ...first, duplicate: true });
+    expect(await send(whatsapp, 'finance', 'Is there budget left?')).toMatchObject({ ...first, duplicate: true, help: expect.stringContaining('not sent twice') as unknown });
     expect(asked).toHaveLength(1);
     expect(await store.listPending()).toHaveLength(1);
 
@@ -640,7 +662,7 @@ describe('a message sent again because its receipt was lost', () => {
     // The cap itself still holds, for a new question and for that one sent again.
     const next = await send(calendar, 'finance', 'Is there any left?');
     expect(next).toMatchObject({ status: 'held', reasons: expect.arrayContaining(['daily_cap']) as unknown });
-    expect(await send(calendar, 'finance', 'Is there any left?')).toMatchObject({ ...next, duplicate: true });
+    expect(await send(calendar, 'finance', 'Is there any left?')).toMatchObject({ ...next, duplicate: true, help: expect.stringContaining('not sent twice') as unknown });
     expect(await store.listPending()).toHaveLength(1);
     expect(asked).toHaveLength(1);
 

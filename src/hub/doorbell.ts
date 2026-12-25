@@ -47,11 +47,13 @@ export const REPLY_RING_MS = 2000;
  * What a ring says, besides the bot and the time. Fixed text of the hub's,
  * never a bot's. For a hosted bot this is often its whole prompt. A bot told
  * only to read its inbox reads the question and answers in its own window, so
- * the hint says where an answer has to go.
+ * the hint says where an answer has to go. A ring starts a new conversation, so
+ * the bot does not know what it has just asked its owner: without a word on it,
+ * some bots said yes in the owner's name.
  */
 export const RING_HINT =
-  'You have a new message in bobo. Read it with the "inbox" tool on your bobo connector. If it asks you ' +
-  'something, answer with the "reply" tool: what you write here does not reach the bot that asked.';
+  'You have a new message in bobo. Read it with the "inbox" tool on your bobo connector. If only your owner can know or decide what it asks, ask your owner, and do not answer for them. ' +
+  'If it asks you something else, answer with the "reply" tool: what you write here does not reach the bot that asked.';
 
 /** IPv4 ranges that are not public: [first octets, prefix length]. */
 const PRIVATE_V4: readonly [number, number, number][] = [

@@ -1790,7 +1790,7 @@ describe('docs pages: private data through another bot', () => {
 
     // Asking earlier opens this step: the page must warn of that, and never offer it as a way to be asked less.
     expect(claim[0]).toContain('Do not set the line between the assistant and the money bot to ask just to be asked less often here');
-    expect(claim[0]).toContain('this last step is then no longer held for you');
+    expect(claim[0]).toContain('this last step may then no longer be held for you');
     const asks = { bots, rules: both.rules.map((rule) => (rule.to === 'money' ? { ...rule, decision: 'ask' } : rule)) };
     expect(outcome(asks, 'message', 'assistant', 'mail')).toBe('allow');
     expect(outcome(asks, 'reply', 'assistant', 'mail')).toBe('allow');

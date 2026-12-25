@@ -251,7 +251,7 @@ Most often the text you read there is the text that would leave. It is not when 
 
 In the example, `whatsapp` writes to `calendar` freely on `scheduling`, and `calendar` writes to `whatsapp` and gets free-text answers back. So `calendar` counts as reading untrusted content. Its questions to `finance` join all three risk facts and are held for you, and so are `finance`'s answers, even though each rule on its own says `allow`. Without this, a stranger could tell `whatsapp` to tell `calendar` what to ask `finance`, and the answers would flow back with nobody seeing them.
 
-To let `calendar` ask `finance` freely, make the routes between `whatsapp` and `calendar` `ask`. Taking away `whatsapp`'s own rule and narrowing its answers to `calendar` with an `answer` shape also frees those questions, but it moves the held step: `calendar` may then have what `finance` told it, so its messages to `whatsapp` are held instead, and so are `whatsapp`'s narrowed answers.
+To let `calendar` ask `finance` freely, make the routes between `whatsapp` and `calendar` `ask`. This has a price: once you allow one message from `whatsapp`, a stranger's words in it can decide what `calendar` asks `finance`, and you are not asked again. If you would not trust that, leave the questions held. Taking away `whatsapp`'s own rule and narrowing its answers to `calendar` with an `answer` shape also frees those questions, but it moves the held step: `calendar` may then have what `finance` told it, so its messages to `whatsapp` are held instead, and so are `whatsapp`'s narrowed answers.
 
 Private data is followed in the same way. Here no two bots have all three risk facts:
 
@@ -269,7 +269,7 @@ rules:
 
 A stranger could mail `inbox`, which asks `assistant`, which asks `finance`, and the answer would go out by mail. So everything `assistant` sends to `inbox` is held for you, messages and replies. `inbox` still writes to `assistant` freely, because `assistant` cannot act, and `assistant` and `finance` talk freely.
 
-To let `assistant` write to `inbox` freely, make the routes between `assistant` and `finance` `ask` instead. This has a price: once you allow one message from `finance`, `assistant` may pass it on to `inbox`, and you are not asked again. The same goes for a stranger's words on a route that you make `ask` to free a later step. So choose it only where all that you allow there may also go out. If it may not, leave the last step held. When many bots talk to each other and one of them talks to `finance`, what it hears from `finance` can reach all of them, and each of them is held on its way to `inbox`.
+To let `assistant` write to `inbox` freely, make the routes between `assistant` and `finance` `ask` instead. This has a price: once you allow one message from `finance`, `assistant` may pass it on to `inbox`, and you are not asked again. So choose it only where all that you allow there may also go out. If it may not, leave the last step held. When many bots talk to each other and one of them talks to `finance`, what it hears from `finance` can reach all of them, and each of them is held on its way to `inbox`.
 
 When something is held because of what other bots can pass on, the reasons say so with `passed_on`: what it is, the bot it sets out from, the bot that passes it on last, and the bot it reaches. Your pages put it in words, such as "Private data of finance can reach assistant without your OK." With `if_free`, it is a circle as above, and they say "could": "Without holds like this one, what web reads from strangers could reach hub."
 

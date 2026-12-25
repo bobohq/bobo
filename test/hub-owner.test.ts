@@ -8,6 +8,7 @@
 // failure looks the same; and nothing the store keeps can sign anyone in.
 
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 
 import { describe, expect, it } from 'vitest';
 
@@ -343,5 +344,55 @@ describe('owner: what is kept, and what the pages allow', () => {
       expect(safeNext(bad), String(bad)).toBe(OWNER_PATH);
     }
     expect(safeNext('/oauth/authorize?x=1')).toBe('/oauth/authorize?x=1');
+  });
+});
+
+describe('what the passkey page says when it fails', () => {
+  type Answer = { ok: boolean; error?: string; options?: unknown };
+  const named = (name: string, message = 'words for the makers of the browser') => Object.assign(new Error(message), { name });
+
+  /** Runs the script of the page in a page that has only what it uses, presses the button, and returns what it says. */
+  async function press(mode: 'enroll' | 'sign-in', answer: Answer | 'nothing', failure?: Error): Promise<string> {
+    let click: () => Promise<void> = () => Promise.reject(new Error('nothing listens'));
+    const status = { textContent: '' };
+    const button = {
+      dataset: { mode, options: '/o', submit: '/s', next: '' },
+      disabled: false,
+      addEventListener: (_: string, run: () => Promise<void>) => {
+        click = run;
+      },
+    };
+    const fail = () => Promise.reject(failure ?? new Error('not asked'));
+    runInNewContext(OWNER_SCRIPT, {
+      window: { PublicKeyCredential: {} },
+      navigator: { credentials: { create: fail, get: fail } },
+      document: { getElementById: (id: string) => (id === 'go' ? button : status) },
+      fetch: () => (answer === 'nothing' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve({ json: () => Promise.resolve(answer) })),
+      atob,
+      btoa,
+    });
+    await click();
+    expect(button.disabled).toBe(false);
+    return status.textContent;
+  }
+  const asked: Answer = { ok: true, options: { challenge: 'AAAA', user: { id: 'AAAA' } } };
+
+  it('shows no words of the browser, and says what a passkey needs', async () => {
+    for (const mode of ['enroll', 'sign-in'] as const) {
+      for (const name of ['UnknownError', 'NotReadableError', 'NotAllowedError', 'InvalidStateError']) {
+        const said = await press(mode, asked, named(name));
+        expect(said, name).not.toContain('makers');
+        expect(said, name).toMatch(/screen lock|Sign in with it/);
+      }
+    }
+    expect(await press('enroll', asked, named('UnknownError'))).toContain('Google Account');
+    expect(await press('enroll', asked, named('NotAllowedError'))).toMatch(/^The passkey was not used\. Try again\./);
+    expect(await press('enroll', asked, named('InvalidStateError'))).toBe('This hub already has a passkey here. Sign in with it.');
+  });
+
+  it("shows the hub's own words as they are, and says so when the hub is not reached", async () => {
+    expect(await press('enroll', { ok: false, error: 'This link does not work.' })).toBe('This link does not work.');
+    expect(await press('sign-in', { ok: false })).toBe('That did not work. Try again.');
+    expect(await press('sign-in', 'nothing')).toBe('The hub did not answer. Check your connection and try again.');
   });
 });

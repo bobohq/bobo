@@ -18,6 +18,19 @@ export const OWNER_SCRIPT = `(() => {
   const status = document.getElementById('status');
   if (button === null || status === null) return;
   const say = (words) => { status.textContent = words; };
+  const enrolling = button.dataset.mode === 'enroll';
+  const again = 'That did not work. Try again.';
+  // The hub's own words are shown as they are. A browser's are not: they are for its makers.
+  const refused = (words) => Object.assign(new Error(), { hub: words || again });
+  const explain = (error) => {
+    if (error && error.hub) return error.hub;
+    const name = error && error.name;
+    if (enrolling && name === 'InvalidStateError') return 'This hub already has a passkey here. Sign in with it.';
+    const used = name === 'NotAllowedError' ? 'The passkey was not used. Try again.' : again;
+    return used + (enrolling
+      ? ' If it fails again, check that this phone or computer has a screen lock, and a place to keep passkeys, such as a Google Account or iCloud Keychain.'
+      : ' If it fails again, use the phone or computer where you added the passkey, and check that its screen lock is on.');
+  };
   if (!window.PublicKeyCredential || !navigator.credentials) {
     say('This browser cannot use passkeys. Open the link in Safari or Chrome.');
     button.disabled = true;
@@ -27,16 +40,17 @@ export const OWNER_SCRIPT = `(() => {
   const text = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
   const ids = (list) => (list || []).map((item) => ({ ...item, id: bytes(item.id) }));
   const post = async (url, body) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
-    return response.json();
+    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' })
+      .then((answer) => answer.json())
+      .catch(() => { throw refused('The hub did not answer. Check your connection and try again.'); });
+    if (!response.ok) throw refused(response.error);
+    return response;
   };
-  const enrolling = button.dataset.mode === 'enroll';
   button.addEventListener('click', async () => {
     button.disabled = true;
     say('Waiting for your passkey.');
     try {
       const asked = await post(button.dataset.options, {});
-      if (!asked.ok) throw new Error(asked.error);
       const options = asked.options;
       const credential = enrolling
         ? await navigator.credentials.create({ publicKey: { ...options, challenge: bytes(options.challenge), user: { ...options.user, id: bytes(options.user.id) }, excludeCredentials: ids(options.excludeCredentials) } })
@@ -49,11 +63,10 @@ export const OWNER_SCRIPT = `(() => {
         next: button.dataset.next,
         credential: { id: credential.id, rawId: text(credential.rawId), type: credential.type, authenticatorAttachment: credential.authenticatorAttachment || undefined, clientExtensionResults: credential.getClientExtensionResults(), response },
       });
-      if (!done.ok) throw new Error(done.error);
       say('Done.');
       location.assign(done.next);
     } catch (error) {
-      say(error && error.name === 'NotAllowedError' ? 'The passkey was not used. Try again.' : (error && error.message) || 'That did not work. Try again.');
+      say(explain(error));
       button.disabled = false;
     }
   });
@@ -63,7 +76,7 @@ export const OWNER_SCRIPT = `(() => {
  * SHA-256 of `OWNER_SCRIPT`, in base64. A change to the script needs the new
  * hash here: `test/hub-owner.test.ts` works it out and compares.
  */
-export const OWNER_SCRIPT_HASH = '1VGh0YCkn3sb54Zs/5PSCbk/qp1dmt3WBZNPb8mAOW8=';
+export const OWNER_SCRIPT_HASH = 'qUZFa72VP7gCjyggnDOdhr5FKpcbKQsMgW/m2umh3Pk=';
 
 /**
  * Sent with the pages that carry the script. Only the one script and the

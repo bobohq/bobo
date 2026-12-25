@@ -116,7 +116,9 @@ export class HubObject extends DurableObject<Env> {
     });
     const setup: App = createSetup({
       store,
-      token: env.SETUP_TOKEN,
+      // Windows PowerShell can put a byte order mark before what it pipes to
+      // `wrangler secret put`. Nobody can see it, and no token has one.
+      token: env.SETUP_TOKEN?.replace(/^\uFEFF/, ''),
       readRules,
       writeRules,
       approvalSecret,

@@ -54,10 +54,10 @@ export function firstRunPage(problem?: string): string {
   return page(
     `${failed ? 'Not accepted: ' : ''}Set up ${PRODUCT_NAME}`,
     `<h1>Set up ${PRODUCT_NAME}</h1>
-${failed ? `<p class="warn" id="problem">${escapeHtml(problem)}</p>\n` : ''}<p>First, show that this hub is yours: paste its setup token. Next you add a passkey on this phone, and from then on you sign in with that.</p>
+${failed ? `<p class="warn" id="problem">${escapeHtml(problem)}</p>\n` : ''}<p>To show that this hub is yours, paste its setup token. Next you add a passkey on this phone.</p>
 <form method="post" action="${FIRST_RUN_PATH}">
 <label for="token">Setup token</label>
-<p class="hint" id="token-hint">32 or more characters. You gave it to the hub from your computer when you deployed it: ${gettingStarted('cloudflare-secrets', 'step 2 of Getting started')}.</p>
+<p class="hint" id="token-hint">32 or more characters. You made it in ${gettingStarted('cloudflare-secrets', 'step 2 of Getting started')}.</p>
 <input type="password" id="token" name="token" required minlength="32" maxlength="1024" autocomplete="current-password" autocapitalize="off" spellcheck="false"${problem === NOT_ACCEPTED ? ' aria-invalid="true"' : ''} aria-describedby="${failed ? 'problem ' : ''}token-hint">
 <button type="submit" class="main">Continue</button>
 </form>

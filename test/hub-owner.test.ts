@@ -393,6 +393,6 @@ describe('what the passkey page says when it fails', () => {
   it("shows the hub's own words as they are, and says so when the hub is not reached", async () => {
     expect(await press('enroll', { ok: false, error: 'This link does not work.' })).toBe('This link does not work.');
     expect(await press('sign-in', { ok: false })).toBe('That did not work. Try again.');
-    expect(await press('sign-in', 'nothing')).toBe('The hub did not answer. Check your connection and try again.');
+    expect(await press('sign-in', 'nothing')).toBe('The hub did not answer as it should. Check your connection and try again.');
   });
 });

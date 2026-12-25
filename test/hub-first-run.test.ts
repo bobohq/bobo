@@ -89,6 +89,9 @@ describe('the first-run page', () => {
     expect(html).toContain(`<form method="post" action="${FIRST_RUN_PATH}">`);
     expect(html).toContain('<input type="password" id="token" name="token"');
     expect(html).toContain('32 or more characters');
+    // Short, so that the keyboard of a phone leaves the button in sight.
+    const above = html.slice(html.indexOf('</h1>'), html.indexOf('<input')).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    expect(above.length).toBeLessThanOrEqual(180);
     expect(html).not.toContain('<script');
   });
 

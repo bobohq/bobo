@@ -147,19 +147,22 @@ try {
   }
   assert.notEqual(secrets.SETUP_TOKEN, secrets.APPROVAL_SECRET);
   tell('wrangler secret put handed over both secrets whole');
+  let kept = secrets.SETUP_TOKEN;
   if (windows) {
     const token = secrets.SETUP_TOKEN;
     const line = block(kind, 'secret put SETUP_TOKEN').split('\n').find((each) => each.includes('SETUP_TOKEN'));
     await type(`[Console]::InputEncoding = [Text.Encoding]::UTF8\n${line}\n[Console]::InputEncoding = [Text.Encoding]::GetEncoding(437)`);
     if (secrets.SETUP_TOKEN === `\uFEFF${token}`) {
-      note('In a Windows console set to UTF-8, PowerShell puts a byte order mark before the setup token. The hub then has another token than $T, and refuses $T.');
+      // The hub below starts with the mark, and must take $T all the same.
+      kept = secrets.SETUP_TOKEN;
+      tell('PowerShell put a byte order mark before the setup token. The hub runs with it from here on');
     } else {
       assert.equal(secrets.SETUP_TOKEN, token);
     }
     secrets.SETUP_TOKEN = token;
   }
 
-  const hub = await startHub(folder, port, { setupToken: secrets.SETUP_TOKEN, approvalSecret: secrets.APPROVAL_SECRET });
+  const hub = await startHub(folder, port, { setupToken: kept, approvalSecret: secrets.APPROVAL_SECRET });
   running.push(hub);
 
   // Step 3, from the terminal.

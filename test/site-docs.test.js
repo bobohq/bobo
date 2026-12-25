@@ -938,6 +938,12 @@ describe('docs pages: honest about what exists', () => {
       }
     });
 
+    it('says what to type on a Windows PC that refuses npm and npx, before the first step', () => {
+      const start = html.slice(html.indexOf('npm ci</code></pre>'), html.indexOf('id="cloudflare-deploy"'));
+      expect(start).toContain('running scripts is disabled, type <code>npm.cmd ci</code>');
+      expect(start).toContain('type <code>npx.cmd</code> where a step says <code>npx</code>, and <code>npm.cmd</code> where it says <code>npm</code>');
+    });
+
     it('step 3 says how the token gets onto the phone before the picture that pastes it', () => {
       const step = html.slice(html.indexOf('<h3 id="cloudflare-passkey">'), html.indexOf('<h3 id="cloudflare-rules">'));
       const order = ['First get the setup token onto your phone', 'echo "$T"', '/setup/start</code>', '/steps/step-3-passkey.png'].map((words) => step.indexOf(words));

@@ -42,7 +42,7 @@ export const OWNER_SCRIPT = `(() => {
   const post = async (url, body) => {
     const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' })
       .then((answer) => answer.json())
-      .catch(() => { throw refused('The hub did not answer. Check your connection and try again.'); });
+      .catch(() => { throw refused('The hub did not answer as it should. Check your connection and try again.'); });
     if (!response.ok) throw refused(response.error);
     return response;
   };
@@ -76,7 +76,7 @@ export const OWNER_SCRIPT = `(() => {
  * SHA-256 of `OWNER_SCRIPT`, in base64. A change to the script needs the new
  * hash here: `test/hub-owner.test.ts` works it out and compares.
  */
-export const OWNER_SCRIPT_HASH = 'qUZFa72VP7gCjyggnDOdhr5FKpcbKQsMgW/m2umh3Pk=';
+export const OWNER_SCRIPT_HASH = 'K21NhZOjxmDtCZ7u75nsc6Z5a9IYvX41lZ4jgT+7d9g=';
 
 /**
  * Sent with the pages that carry the script. Only the one script and the

@@ -198,6 +198,7 @@ export async function waitForReply(
   signal?: AbortSignal,
 ): Promise<ReplyWait> {
   const sleep = deps.sleep ?? pause;
+  const gone = (): boolean => signal?.aborted === true;
   const wait = Math.min(Math.max(0, Math.floor(seconds)), MAX_WAIT_SECONDS) * 1000;
   const until = deps.now().getTime() + wait;
   // Bounded by count as well as by the clock, so a clock that stands still
@@ -209,7 +210,7 @@ export async function waitForReply(
     const { question, settled } = standing;
     // `held` is not open here: it returns at once, so the caller may finish, and has to hear of everything.
     const mail = await inboxMail(deps.store, caller.id, question, settled === undefined);
-    if (signal?.aborted === true) return { status: 'waiting' };
+    if (gone()) return { status: 'waiting' };
     if (settled?.status === 'answered') handOver(deps.store, settled.reply.id);
     if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();
@@ -219,6 +220,8 @@ export async function waitForReply(
       return { status: 'blocked', ...waits(await inboxMail(deps.store, caller.id, question, false)) };
     }
 
+    // Again, because reading the rules takes a while. What nobody heard is not marked as told.
+    if (gone()) return { status: 'waiting' };
     const known = told(deps.store, messageId);
     const news = mail.some((id) => !known.has(id));
     for (const id of mail) known.add(id);

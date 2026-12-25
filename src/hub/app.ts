@@ -32,7 +32,7 @@ import {
 import { PRODUCT_NAME } from './brand';
 import type { Evaluate } from './decide';
 import { doorbellKeeper } from './doorbell-keep';
-import { doorbellRinger, type Doorbell } from './doorbell';
+import { deliveryRinger, doorbellRinger, type Doorbell } from './doorbell';
 import { bearerKey, identify, NO_KEY_IN_USE, type Caller } from './keys';
 import { namesInUse } from './names';
 import { buildMcpServer, type McpDeps } from './mcp';
@@ -45,6 +45,7 @@ import type { TelegramDeps } from './telegram';
 import { OWNER_PATH, ownerRoutes } from './owner';
 import { DEFAULT_MAX_TEXT_BYTES } from './pipeline';
 import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate';
+import { wasHandedOver } from './waiting';
 
 export interface HubOptions {
   store: Store;
@@ -177,6 +178,14 @@ export function createHub(options: HubOptions): Hub {
           ...(options.doorbellFetch === undefined ? {} : { fetch: options.doorbellFetch }),
           ...(options.waitUntil === undefined ? {} : { waitUntil: options.waitUntil }),
         });
+  const onDelivered =
+    ring === undefined
+      ? undefined
+      : deliveryRinger({
+          ring,
+          hasReply: (id) => wasHandedOver(options.store, id),
+          ...(options.waitUntil === undefined ? {} : { waitUntil: options.waitUntil }),
+        });
 
   const deps: McpDeps = {
     store: options.store,
@@ -189,7 +198,7 @@ export function createHub(options: HubOptions): Hub {
     rateLimits,
     ...(options.readRulesText === undefined ? {} : { readRulesText: options.readRulesText }),
     ...(options.onProposal === undefined ? {} : { onProposal: options.onProposal }),
-    ...(ring === undefined ? {} : { onDelivered: ring }),
+    ...(onDelivered === undefined ? {} : { onDelivered }),
     ...(links === undefined || onHeld === undefined
       ? {}
       : {
@@ -216,7 +225,7 @@ export function createHub(options: HubOptions): Hub {
     store: options.store,
     now,
     links,
-    ...(ring === undefined ? {} : { onDelivered: ring }),
+    ...(onDelivered === undefined ? {} : { onDelivered }),
   };
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
 

@@ -16,8 +16,14 @@
 // Ringing never holds up or changes a delivery. A ring that fails is not
 // tried again. Rings to one bot are at least `QUIET_MS` apart: a ring asked
 // for sooner is sent once at the end of that time.
+//
+// A bot that asked is often still there, in `wait_for_reply`, when the answer
+// comes. A ring would start it a second time, for an answer it has. So the ring
+// for a reply is held back `REPLY_RING_MS`, and dropped if a wait gave the
+// reply to the bot by then.
 
 import type { BotId } from '../policy';
+import type { StoredMessage } from '../store';
 import { isBotId } from './names';
 
 export interface Doorbell {
@@ -34,6 +40,8 @@ export const MAX_URL_LENGTH = 2048;
 export const RING_TIMEOUT_MS = 5000;
 /** Rings to one bot are at least this far apart. */
 export const QUIET_MS = 5000;
+/** The ring for a reply waits this long. A wait looks for the reply more often than that: see `POLL_MS` in waiting.ts. */
+export const REPLY_RING_MS = 2000;
 
 /**
  * What a ring says, besides the bot and the time. Fixed text of the hub's,
@@ -230,6 +238,15 @@ const pause = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
+/** Lets work run on past the response, and keeps its failure to itself. */
+const keeperOf =
+  (waitUntil: RingerDeps['waitUntil']) =>
+  (work: Promise<unknown>): void => {
+    const quiet = work.catch(() => undefined);
+    if (waitUntil === undefined) void quiet;
+    else waitUntil(quiet);
+  };
+
 export function doorbellRinger(deps: RingerDeps): Ring {
   const send = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? pause;
@@ -278,11 +295,7 @@ export function doorbellRinger(deps: RingerDeps): Ring {
     }
   };
 
-  const keep = (work: Promise<unknown>): void => {
-    const quiet = work.catch(() => undefined);
-    if (deps.waitUntil === undefined) void quiet;
-    else deps.waitUntil(quiet);
-  };
+  const keep = keeperOf(deps.waitUntil);
 
   return (bot) => {
     if (!deps.doorbells.has(bot) && deps.kept === undefined) return;
@@ -297,6 +310,28 @@ export function doorbellRinger(deps: RingerDeps): Ring {
       sleep(QUIET_MS - since).then(() => {
         queued.delete(bot);
         return ringNow(bot);
+      }),
+    );
+  };
+}
+
+export interface DeliveryDeps extends Pick<RingerDeps, 'sleep' | 'waitUntil'> {
+  ring: Ring;
+  /** Whether the bot that asked was given this reply already. */
+  hasReply: (id: string) => boolean;
+}
+
+/** Rings for a message at once, and for a reply only if the bot that asked did not get it from its wait. */
+export function deliveryRinger({ ring, hasReply, sleep = pause, waitUntil }: DeliveryDeps) {
+  const keep = keeperOf(waitUntil);
+  return ({ id, kind, to }: Pick<StoredMessage, 'id' | 'kind' | 'to'>): void => {
+    if (kind !== 'reply') {
+      ring(to);
+      return;
+    }
+    keep(
+      sleep(REPLY_RING_MS).then(() => {
+        if (!hasReply(id)) ring(to);
       }),
     );
   };

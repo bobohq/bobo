@@ -42,7 +42,7 @@ export const POLL_MS = 500;
 export const RECENT_MS = 10 * 60 * 1000;
 /** How many of the newest messages of the inbox are looked at. */
 const AMONG = 20;
-/** For how many questions of one store it is remembered what a wait has told of. */
+/** For how many questions of one store it is remembered what a wait has told of, and how many answers it gave. */
 const REMEMBERED = 500;
 
 /** What the stored messages say of a question that is not open any more, or waits for the owner. */
@@ -144,6 +144,20 @@ function told(store: Store, question: string): Set<string> {
   return messages;
 }
 
+const handed = new WeakMap<Store, Set<string>>();
+
+/** Remembers that a wait gave this answer to the bot that asked. In memory only, and the newest ones only. */
+function handOver(store: Store, reply: string): void {
+  const replies = handed.get(store) ?? new Set<string>();
+  handed.set(store, replies);
+  replies.add(reply);
+  const [oldest] = replies;
+  if (replies.size > REMEMBERED && oldest !== undefined) replies.delete(oldest);
+}
+
+/** Whether a wait gave this answer to the bot that asked, so that nothing has to wake it for that. */
+export const wasHandedOver = (store: Store, reply: string): boolean => handed.get(store)?.has(reply) === true;
+
 const waits = (mail: readonly string[]): { inbox_waiting?: true } => (mail.length === 0 ? {} : { inbox_waiting: true });
 
 /**
@@ -185,6 +199,7 @@ export async function waitForReply(
     // One that waits for the owner may still be answered. The others here are over.
     const open = settled === undefined || settled.status === 'held';
     const mail = await inboxMail(deps.store, caller.id, question, open);
+    if (settled?.status === 'answered') handOver(deps.store, settled.reply.id);
     if (settled !== undefined) return { ...settled, ...waits(mail) };
     const left = until - deps.now().getTime();
     const last = left <= 0 || looks <= 0;
